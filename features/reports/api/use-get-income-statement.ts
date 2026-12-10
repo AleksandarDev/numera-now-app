@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 
 import { client } from '@/lib/hono';
@@ -14,6 +14,7 @@ export const useGetIncomeStatement = () => {
 
     const query = useQuery({
         queryKey: ['income-statement', { from: queryFrom, to: queryTo }],
+        placeholderData: keepPreviousData,
         queryFn: async () => {
             const response = await client.api.reports['income-statement'].$get({
                 query: {

@@ -427,7 +427,7 @@ export default function TransactionsPage() {
     }
 
     return (
-        <div className="mx-auto -mt-12 md:-mt-24 w-full max-w-screen-2xl pb-10">
+        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
             <Card>
                 <CardHeader className="gap-y-2 flex-row items-center justify-between">
                     <CardTitle>Transactions</CardTitle>

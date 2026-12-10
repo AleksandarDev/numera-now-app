@@ -25,12 +25,18 @@ export function formatCurrency(value: number) {
     }).format(value);
 }
 
+/**
+ * Percentage change from `previous` to `current`. The sign follows the
+ * direction the value moved (up = positive, down = negative), also when
+ * `previous` is negative or zero.
+ */
 export function calculatePercentageChange(current: number, previous: number) {
     if (previous === 0) {
-        return previous === current ? 0 : 100;
+        if (current === 0) return 0;
+        return current > 0 ? 100 : -100;
     }
 
-    return ((current - previous) / previous) * 100;
+    return ((current - previous) / Math.abs(previous)) * 100;
 }
 
 export function fillMissingDays(

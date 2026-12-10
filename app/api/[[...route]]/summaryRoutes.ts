@@ -246,9 +246,11 @@ const app = new Hono().get(
             lastPeriod.income,
         );
 
+        // Compare spending by magnitude so "spent more" reads as an increase
+        // (expenses are typically stored as negative amounts).
         const expensesChange = calculatePercentageChange(
-            currentPeriod.expenses,
-            lastPeriod.expenses,
+            Math.abs(currentPeriod.expenses),
+            Math.abs(lastPeriod.expenses),
         );
 
         const remainingChange = calculatePercentageChange(

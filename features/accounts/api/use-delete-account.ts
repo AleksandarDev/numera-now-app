@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
+import { throwIfNotOk } from '@/lib/api-response';
 import { client } from '@/lib/hono';
 
 type ResponseType = InferResponseType<
@@ -16,6 +17,7 @@ export const useDeleteAccount = (id?: string) => {
             const response = await client.api.accounts[':id'].$delete({
                 param: { id },
             });
+            await throwIfNotOk(response, 'Failed to delete account');
             return await response.json();
         },
         onSuccess: () => {
@@ -24,8 +26,8 @@ export const useDeleteAccount = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
-        onError: () => {
-            toast.error('Failed to delete account');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to delete account');
         },
     });
 

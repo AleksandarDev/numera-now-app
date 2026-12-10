@@ -17,7 +17,7 @@ export function DashboardSync() {
     const { widgets, setWidgets, isInitialized, setInitialized, isEditMode } =
         useDashboardStore();
     const isFirstLoad = useRef(true);
-    const hasLoadedFromDb = useRef(false);
+    const hasSyncedFromDb = useRef(false);
     const previousWidgetsRef = useRef<string>('');
 
     // Load initial data from database
@@ -25,51 +25,57 @@ export function DashboardSync() {
         if (!isLoading && dashboardData && isFirstLoad.current) {
             isFirstLoad.current = false;
 
-            // If user has saved layout, use it; otherwise use default
+            // If user has saved layout, use it; otherwise keep the default
+            // layout already in the store. Either way, record what the
+            // baseline is so later edits are detected and saved. (New users
+            // get an empty list from the API and must still be able to save.)
             if (
                 dashboardData.widgets &&
                 Array.isArray(dashboardData.widgets) &&
                 dashboardData.widgets.length > 0
             ) {
                 setWidgets(dashboardData.widgets);
-                // Store the initial state to compare against later
                 previousWidgetsRef.current = JSON.stringify(
                     dashboardData.widgets,
                 );
-                hasLoadedFromDb.current = true;
+            } else {
+                previousWidgetsRef.current = JSON.stringify(
+                    useDashboardStore.getState().widgets,
+                );
             }
+            hasSyncedFromDb.current = true;
 
             setInitialized(true);
         }
     }, [isLoading, dashboardData, setWidgets, setInitialized]);
 
-    // Sync changes to database (debounced)
-    // Only saves if widgets have actually changed since last save
+    // Sync changes to database. Debounced while editing; flushed right away
+    // when the user leaves edit mode so the last change is never dropped.
+    // Only saves if widgets have actually changed since the last save.
     useEffect(() => {
-        // Don't save until we're initialized AND have loaded from DB
-        if (!isInitialized || !hasLoadedFromDb.current) {
+        if (!isInitialized || !hasSyncedFromDb.current) {
             return;
         }
 
-        // Don't save changes when not in edit mode
-        if (!isEditMode) {
-            return;
-        }
-
-        // Check if widgets have actually changed
         const currentWidgetsJson = JSON.stringify(widgets);
         if (currentWidgetsJson === previousWidgetsRef.current) {
-            // No changes, skip save
             return;
         }
 
-        const timeoutId = setTimeout(() => {
-            // Update the ref to prevent duplicate saves
+        const save = () => {
+            // Update the ref first to prevent duplicate saves
             previousWidgetsRef.current = currentWidgetsJson;
             updateLayout({
                 widgets,
             });
-        }, 1000); // Debounce for 1 second
+        };
+
+        if (!isEditMode) {
+            save();
+            return;
+        }
+
+        const timeoutId = setTimeout(save, 1000);
 
         return () => clearTimeout(timeoutId);
     }, [widgets, isInitialized, isEditMode, updateLayout]);

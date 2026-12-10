@@ -50,16 +50,26 @@ type DataCardProps = BoxVariants &
         value?: number;
         dateRange: string;
         percentageChange?: number;
+        /** Set to false for metrics where an increase is bad (e.g. expenses). */
+        increaseIsGood?: boolean;
     };
 
 export const DataCard = ({
     title,
     value = 0,
     percentageChange = 0,
+    increaseIsGood = true,
     icon: Icon,
     variant,
     dateRange,
 }: DataCardProps) => {
+    const isImprovement = increaseIsGood
+        ? percentageChange > 0
+        : percentageChange < 0;
+    const isDecline = increaseIsGood
+        ? percentageChange < 0
+        : percentageChange > 0;
+
     return (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-x-4">
@@ -91,8 +101,8 @@ export const DataCard = ({
                 <p
                     className={cn(
                         'line-clamp-1 text-sm text-muted-foreground',
-                        percentageChange > 0 && 'text-emerald-500',
-                        percentageChange < 0 && 'text-rose-500',
+                        isImprovement && 'text-emerald-600',
+                        isDecline && 'text-rose-600',
                     )}
                 >
                     {formatPercentage(percentageChange, { addPrefix: true })}{' '}

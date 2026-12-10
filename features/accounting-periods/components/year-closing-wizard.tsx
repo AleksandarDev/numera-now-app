@@ -16,6 +16,7 @@ import { useCreateClosingEntries } from '@/features/accounting-periods/api/use-c
 import { usePreviewClosing } from '@/features/accounting-periods/api/use-preview-closing';
 import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-year-closing-wizard';
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts';
+import { convertAmountFromMiliunits, formatCurrency } from '@/lib/utils';
 
 export const YearClosingWizard = () => {
     const { isOpen, onClose } = useYearClosingWizard();
@@ -260,9 +261,11 @@ export const YearClosingWizard = () => {
                                             Total Income:
                                         </span>
                                         <span>
-                                            {(
-                                                previewData.totalIncome / 100
-                                            ).toFixed(2)}
+                                            {formatCurrency(
+                                                convertAmountFromMiliunits(
+                                                    previewData.totalIncome,
+                                                ),
+                                            )}
                                         </span>
                                     </div>
                                     <div className="flex justify-between">
@@ -270,17 +273,21 @@ export const YearClosingWizard = () => {
                                             Total Expenses:
                                         </span>
                                         <span>
-                                            {(
-                                                previewData.totalExpenses / 100
-                                            ).toFixed(2)}
+                                            {formatCurrency(
+                                                convertAmountFromMiliunits(
+                                                    previewData.totalExpenses,
+                                                ),
+                                            )}
                                         </span>
                                     </div>
                                     <div className="flex justify-between border-t pt-2 font-bold">
                                         <span>Net Result:</span>
                                         <span>
-                                            {(
-                                                previewData.netResult / 100
-                                            ).toFixed(2)}
+                                            {formatCurrency(
+                                                convertAmountFromMiliunits(
+                                                    previewData.netResult,
+                                                ),
+                                            )}
                                         </span>
                                     </div>
                                 </div>

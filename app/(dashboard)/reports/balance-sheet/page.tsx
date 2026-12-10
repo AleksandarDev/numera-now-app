@@ -1,5 +1,6 @@
 'use client';
 
+import { UTCDate } from '@date-fns/utc';
 import {
     Card,
     CardContent,
@@ -8,9 +9,10 @@ import {
 } from '@signalco/ui-primitives/Card';
 import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
-import { format } from 'date-fns';
+import { format, isValid, parse } from 'date-fns';
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import { DateFilter } from '@/components/date-filter';
+import { parseAsString, useQueryState } from 'nuqs';
+import { DatePicker } from '@/components/date-picker';
 import { useGetBalanceSheet } from '@/features/reports/api/use-get-balance-sheet';
 import { cn, formatCurrency } from '@/lib/utils';
 
@@ -107,6 +109,25 @@ function renderAccountNode(node: AccountNode): React.ReactElement {
     );
 }
 
+// The balance sheet is a point-in-time report, so it takes a single
+// "as of" date (?asOf=yyyy-MM-dd) rather than a from/to range.
+function AsOfDatePicker() {
+    const [asOf, setAsOf] = useQueryState('asOf', parseAsString);
+    const parsed = asOf ? parse(asOf, 'yyyy-MM-dd', new Date()) : undefined;
+    const value = parsed && isValid(parsed) ? parsed : new Date();
+
+    return (
+        <div className="w-full sm:w-64">
+            <DatePicker
+                value={value}
+                onChange={(date) =>
+                    setAsOf(date ? format(date, 'yyyy-MM-dd') : null)
+                }
+            />
+        </div>
+    );
+}
+
 export default function BalanceSheetPage() {
     const balanceSheet = useGetBalanceSheet();
 
@@ -146,12 +167,12 @@ export default function BalanceSheetPage() {
                     {data && (
                         <p className="text-sm text-muted-foreground">
                             As of{' '}
-                            {format(new Date(data.asOfDate), 'MMM dd, yyyy')}
+                            {format(new UTCDate(data.asOfDate), 'MMM dd, yyyy')}
                         </p>
                     )}
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <DateFilter />
+                    <AsOfDatePicker />
                     {data && (
                         <Stack spacing={4}>
                             {/* Warning if unbalanced */}

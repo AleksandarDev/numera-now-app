@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono';
 import { toast } from 'sonner';
+import { throwIfNotOk } from '@/lib/api-response';
 import { client } from '@/lib/hono';
 
 type ResponseType = InferResponseType<
@@ -17,14 +18,15 @@ export const useDeleteAccountingPeriod = () => {
             ].$delete({
                 param: { id },
             });
+            await throwIfNotOk(response, 'Failed to delete accounting period');
             return await response.json();
         },
         onSuccess: () => {
             toast.success('Accounting period deleted');
             queryClient.invalidateQueries({ queryKey: ['accounting-periods'] });
         },
-        onError: () => {
-            toast.error('Failed to delete accounting period');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to delete accounting period');
         },
     });
 
