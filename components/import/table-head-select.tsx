@@ -30,7 +30,7 @@ export const TableHeadSelect = ({
             <SelectTrigger
                 className={cn(
                     'border-none bg-transparent capitalize outline-none focus:ring-transparent focus:ring-offset-0',
-                    currentSelection && 'font-bold text-black',
+                    currentSelection && 'font-bold text-foreground',
                 )}
             >
                 <SelectValue placeholder="Skip" />

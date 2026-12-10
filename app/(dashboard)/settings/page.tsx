@@ -26,6 +26,7 @@ import { DocumentTypesSettingsCard } from '@/components/document-types-settings-
 import { OpenFinancesSettingsCard } from '@/components/open-finances-settings-card';
 import { ReconciliationSettingsCard } from '@/components/reconciliation-settings-card';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { StripeIntegrationCard } from '@/components/stripe-integration-card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -195,6 +196,31 @@ function DefaultCustomerCountrySettings() {
     );
 }
 
+function AppearanceSettings() {
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Appearance</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                    Choose how Numera looks on this device
+                </p>
+            </CardHeader>
+            <CardContent>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <p className="text-sm font-medium">Theme</p>
+                        <p className="text-xs text-muted-foreground">
+                            System follows your device&apos;s light or dark
+                            setting
+                        </p>
+                    </div>
+                    <ThemeToggle showLabels />
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 function TagsSection() {
     const newTag = useNewTag();
     const deleteTags = useBulkDeleteTags();
@@ -269,6 +295,7 @@ function SettingsSections() {
             </TabsList>
 
             <TabsContent value="general" className="mt-0 space-y-4">
+                <AppearanceSettings />
                 <DefaultCustomerCountrySettings />
                 <TagsSection />
             </TabsContent>
@@ -303,7 +330,7 @@ export default function SettingsPage() {
             <Suspense
                 fallback={
                     <div className="flex h-[500px] w-full items-center justify-center">
-                        <Loader2 className="size-6 animate-spin text-slate-300" />
+                        <Loader2 className="size-6 animate-spin text-muted-foreground" />
                     </div>
                 }
             >

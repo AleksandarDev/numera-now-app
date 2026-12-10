@@ -1,6 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { formatCurrency } from '@/lib/utils';
+import { Amount } from '@/components/amount';
 
 type SplitAccount = {
     id: string;
@@ -60,12 +59,7 @@ export const SplitAccountsColumn = ({
             )}
             <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
             {typeof amount === 'number' ? (
-                <Badge
-                    variant={amount < 0 ? 'destructive' : 'primary'}
-                    className="px-3 py-2 text-sm"
-                >
-                    {formatCurrency(amount)}
-                </Badge>
+                <Amount value={amount} tone="negative" pill />
             ) : (
                 <span className="text-xs text-muted-foreground">—</span>
             )}

@@ -4,7 +4,7 @@ import { Button } from '@signalco/ui-primitives/Button';
 import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { AlertCircle, ArrowRight, CheckCircle, Undo2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
 import {
     Dialog,
     DialogContent,
@@ -15,42 +15,23 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    nextTransactionStatus,
+    TRANSACTION_STATUS_INFO as STATUS_INFO,
+    TRANSACTION_STATUSES as STATUS_ORDER,
+    type StatusTone,
+    type TransactionStatus,
+    transactionStatusRank,
+} from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
 
-type TransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
-
-const STATUS_INFO: Record<
-    TransactionStatus,
-    { label: string; description: string; color: string }
-> = {
-    draft: {
-        label: 'Draft',
-        description: 'Transaction is being prepared',
-        color: 'bg-gray-100 text-gray-700 border-gray-300',
-    },
-    pending: {
-        label: 'Pending',
-        description: 'Transaction is pending confirmation',
-        color: 'bg-yellow-100 text-yellow-700 border-yellow-300',
-    },
-    completed: {
-        label: 'Completed',
-        description: 'Transaction has been completed',
-        color: 'bg-blue-100 text-blue-700 border-blue-300',
-    },
-    reconciled: {
-        label: 'Reconciled',
-        description: 'Transaction has been reconciled',
-        color: 'bg-green-100 text-green-700 border-green-300',
-    },
+/** Current step circle, in the status's tone. */
+const currentStepTone: Record<StatusTone, string> = {
+    neutral: 'border-border bg-muted text-muted-foreground',
+    warning: 'border-warning/40 bg-warning-soft text-warning',
+    info: 'border-info/40 bg-info-soft text-info',
+    positive: 'border-positive/40 bg-positive-soft text-positive',
 };
-
-const STATUS_ORDER: TransactionStatus[] = [
-    'draft',
-    'pending',
-    'completed',
-    'reconciled',
-];
 
 interface StatusProgressionProps {
     currentStatus: TransactionStatus;
@@ -90,11 +71,8 @@ export function StatusProgression({
     const [unreconcileReason, setUnreconcileReason] = useState('');
     const [uncompleteReason, setUncompleteReason] = useState('');
 
-    const currentIndex = STATUS_ORDER.indexOf(currentStatus);
-    const nextStatus =
-        currentIndex < STATUS_ORDER.length - 1
-            ? STATUS_ORDER[currentIndex + 1]
-            : null;
+    const currentIndex = transactionStatusRank(currentStatus);
+    const nextStatus = nextTransactionStatus(currentStatus);
 
     // Check if document requirements block progression
     const getDocumentBlocker = (): string | null => {
@@ -304,10 +282,8 @@ export function StatusProgression({
                     {currentStatus === 'reconciled' ? (
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <CheckCircle className="w-5 h-5 text-green-600" />
-                                <Badge className={STATUS_INFO.reconciled.color}>
-                                    Reconciled
-                                </Badge>
+                                <CheckCircle className="size-5 text-positive" />
+                                <StatusBadge status="reconciled" />
                                 <p className="text-sm text-muted-foreground">
                                     Transaction is locked
                                 </p>
@@ -343,25 +319,27 @@ export function StatusProgression({
                                                         className={cn(
                                                             'w-10 h-10 rounded-full border-2 flex items-center justify-center transition-all',
                                                             isCurrent &&
-                                                                STATUS_INFO[
-                                                                    status
-                                                                ].color,
+                                                                currentStepTone[
+                                                                    STATUS_INFO[
+                                                                        status
+                                                                    ].tone
+                                                                ],
                                                             isPast &&
-                                                                'bg-green-50 border-green-300',
+                                                                'border-positive/40 bg-positive-soft',
                                                             !isCurrent &&
                                                                 !isPast &&
-                                                                'bg-gray-50 border-gray-300',
+                                                                'border-border bg-muted/50',
                                                         )}
                                                     >
                                                         {isPast ? (
-                                                            <CheckCircle className="w-5 h-5 text-green-600" />
+                                                            <CheckCircle className="size-5 text-positive" />
                                                         ) : (
                                                             <span
                                                                 className={cn(
                                                                     'text-sm font-semibold',
                                                                     isCurrent
                                                                         ? ''
-                                                                        : 'text-gray-400',
+                                                                        : 'text-muted-foreground',
                                                                 )}
                                                             >
                                                                 {index + 1}
@@ -392,8 +370,8 @@ export function StatusProgression({
                                                     className={cn(
                                                         'flex-1 h-0.5 mx-2 mt-5',
                                                         index < currentIndex
-                                                            ? 'bg-green-300'
-                                                            : 'bg-gray-300',
+                                                            ? 'bg-positive/40'
+                                                            : 'bg-border',
                                                     )}
                                                 />
                                             )}
@@ -406,13 +384,7 @@ export function StatusProgression({
                             <div>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-1">
-                                        <Badge
-                                            className={
-                                                STATUS_INFO[currentStatus].color
-                                            }
-                                        >
-                                            {STATUS_INFO[currentStatus].label}
-                                        </Badge>
+                                        <StatusBadge status={currentStatus} />
                                         <p className="text-sm text-muted-foreground">
                                             {
                                                 STATUS_INFO[currentStatus]
@@ -469,7 +441,7 @@ export function StatusProgression({
                                 </div>
                                 {isAutoDraftToPendingBlocked && (
                                     <p className="mt-2 text-xs text-muted-foreground">
-                                        Automatic status is enabled: Draft &gt;
+                                        Automatic status is enabled: Draft →
                                         Pending. Save the transaction once
                                         required fields are filled.
                                     </p>
@@ -478,18 +450,18 @@ export function StatusProgression({
 
                             {/* Document Blockers */}
                             {isDocumentBlocked && (
-                                <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+                                <div className="rounded-lg border border-warning/30 bg-warning-soft p-4">
                                     <div className="flex items-start gap-2">
-                                        <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
+                                        <AlertCircle className="mt-0.5 size-5 shrink-0 text-warning" />
                                         <div>
-                                            <p className="text-sm font-medium text-amber-900 mb-2">
+                                            <p className="mb-2 text-sm font-medium text-foreground">
                                                 Cannot reconcile. Missing
                                                 required documents:
                                             </p>
-                                            <p className="text-sm text-amber-800">
+                                            <p className="text-sm text-foreground/80">
                                                 {documentBlocker}
                                             </p>
-                                            <p className="text-xs text-amber-600 mt-2">
+                                            <p className="mt-2 text-xs text-muted-foreground">
                                                 {minRequiredDocuments === 0
                                                     ? `${attachedRequiredTypes}/${requiredDocumentTypes} required document types attached`
                                                     : `${attachedRequiredTypes}/${Math.min(minRequiredDocuments, requiredDocumentTypes)} minimum required (of ${requiredDocumentTypes} types)`}
@@ -502,15 +474,15 @@ export function StatusProgression({
                             {/* Reconciliation Blockers */}
                             {isReconcileBlocked &&
                                 reconciliationBlockers.length > 0 && (
-                                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+                                    <div className="rounded-lg border border-warning/30 bg-warning-soft p-4">
                                         <div className="flex items-start gap-2">
-                                            <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5" />
+                                            <AlertCircle className="mt-0.5 size-5 shrink-0 text-warning" />
                                             <div>
-                                                <p className="text-sm font-medium text-amber-900 mb-2">
+                                                <p className="mb-2 text-sm font-medium text-foreground">
                                                     Cannot reconcile yet. Please
                                                     complete:
                                                 </p>
-                                                <ul className="text-sm text-amber-800 space-y-1 list-disc list-inside">
+                                                <ul className="list-inside list-disc space-y-1 text-sm text-foreground/80">
                                                     {reconciliationBlockers.map(
                                                         (blocker) => (
                                                             <li key={blocker}>

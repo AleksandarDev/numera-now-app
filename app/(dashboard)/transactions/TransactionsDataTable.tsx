@@ -38,10 +38,10 @@ export function TransactionsDataTable({
         const displayStatus =
             transaction.splitSummary?.status ?? transaction.status;
         if (displayStatus === 'draft') {
-            return 'bg-gray-50 hover:bg-gray-100 opacity-60 italic';
+            return 'bg-muted/50 hover:bg-muted opacity-60 italic';
         }
         if (transaction.splitType === 'child') {
-            return 'bg-slate-50 hover:bg-slate-100';
+            return 'bg-muted/30 hover:bg-muted/60';
         }
         const effectiveStatus =
             transaction.splitSummary?.status ?? transaction.status;
@@ -49,7 +49,7 @@ export function TransactionsDataTable({
             return '';
         }
         return hasValidationIssues(transaction)
-            ? 'bg-red-50 hover:bg-red-100'
+            ? 'bg-destructive/5 hover:bg-destructive/10'
             : '';
     };
 

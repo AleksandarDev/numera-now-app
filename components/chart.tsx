@@ -1,17 +1,6 @@
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import {
-    AreaChart,
-    BarChart3,
-    FileSearch,
-    LineChart,
-    Loader2,
-} from 'lucide-react';
+import { AreaChart, BarChart3, LineChart } from 'lucide-react';
 import { useState } from 'react';
+import { ChartCard } from '@/components/chart-card';
 import {
     Select,
     SelectContent,
@@ -41,9 +30,10 @@ export const Chart = ({ data = [] }: ChartProps) => {
         setChartType(type);
     };
     return (
-        <Card>
-            <CardHeader className="flex justify-between space-y-2 lg:flex-row lg:items-center lg:space-y-0">
-                <CardTitle>Transactions</CardTitle>
+        <ChartCard
+            title="Transactions"
+            empty={data.length === 0}
+            actions={
                 <Select defaultValue={chartType} onValueChange={onTypeChange}>
                     <SelectTrigger className="rounded-md px-3 lg:w-auto">
                         <SelectValue placeholder="Chart type" />
@@ -75,41 +65,21 @@ export const Chart = ({ data = [] }: ChartProps) => {
                         </SelectItem>
                     </SelectContent>
                 </Select>
-            </CardHeader>
-
-            <CardContent>
-                {data.length === 0 ? (
-                    <div className="flex h-[350px] w-full flex-col items-center justify-center gap-y-4">
-                        <FileSearch className="size-6 text-muted-foreground" />
-                        <p className="text-sm text-muted-foreground">
-                            No data for this period.
-                        </p>
-                    </div>
-                ) : (
-                    <>
-                        {chartType === 'area' && <AreaVariant data={data} />}
-                        {chartType === 'bar' && <BarVariant data={data} />}
-                        {chartType === 'line' && <LineVariant data={data} />}
-                    </>
-                )}
-            </CardContent>
-        </Card>
+            }
+        >
+            {chartType === 'area' && <AreaVariant data={data} />}
+            {chartType === 'bar' && <BarVariant data={data} />}
+            {chartType === 'line' && <LineVariant data={data} />}
+        </ChartCard>
     );
 };
 
 export const ChartLoading = () => {
     return (
-        <Card>
-            <CardHeader className="flex justify-between space-y-2 lg:flex-row lg:items-center lg:space-y-0">
-                <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-8 w-full lg:w-[120px]" />
-            </CardHeader>
-
-            <CardContent>
-                <div className="flex h-[350px] w-full items-center justify-center">
-                    <Loader2 className="size-6 animate-spin text-slate-300" />
-                </div>
-            </CardContent>
-        </Card>
+        <ChartCard
+            title={<Skeleton className="h-7 w-48" />}
+            actions={<Skeleton className="h-8 w-full lg:w-[120px]" />}
+            loading
+        />
     );
 };

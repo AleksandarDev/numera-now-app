@@ -2,8 +2,7 @@ import { Row } from '@signalco/ui-primitives/Row';
 import { Typography } from '@signalco/ui-primitives/Typography';
 import { ChevronRight } from 'lucide-react';
 import { AccountName } from '@/components/account-name';
-import { Badge } from '@/components/ui/badge';
-import { formatCurrency } from '@/lib/utils';
+import { Amount } from '@/components/amount';
 import type { ValidationIssue } from './validation';
 import { ValidationIndicator } from './validation-indicator';
 
@@ -86,12 +85,7 @@ export const AccountColumn = ({
                     <AccountName account={account} accountCode={accountCode} />
                 </Row>
                 <span aria-hidden="true" />
-                <Badge
-                    variant={amount < 0 ? 'destructive' : 'primary'}
-                    className="px-3 py-2 text-sm"
-                >
-                    {formatCurrency(amount)}
-                </Badge>
+                <Amount value={amount} tone="negative" pill />
             </div>
         );
 
@@ -128,12 +122,7 @@ export const AccountColumn = ({
                     />
                 </Row>
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <Badge
-                    variant={amount < 0 ? 'destructive' : 'primary'}
-                    className="px-3 py-2 text-sm"
-                >
-                    {formatCurrency(amount)}
-                </Badge>
+                <Amount value={amount} tone="negative" pill />
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
                 <Row spacing={1}>
                     {debitAccountIsOpen === false && (
@@ -213,12 +202,7 @@ export const AccountColumn = ({
                     </Row>
                 )}
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <Badge
-                    variant={amount < 0 ? 'destructive' : 'primary'}
-                    className="px-3 py-2 text-sm"
-                >
-                    {formatCurrency(amount)}
-                </Badge>
+                <Amount value={amount} tone="negative" pill />
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
                 {debitAccount ? (
                     <Row spacing={1}>
@@ -271,12 +255,7 @@ export const AccountColumn = ({
                 message="Transaction has no accounts specified. Accounts are required."
                 severity="error"
             />
-            <Badge
-                variant={amount < 0 ? 'destructive' : 'primary'}
-                className="px-3 py-2 text-sm"
-            >
-                {formatCurrency(amount)}
-            </Badge>
+            <Amount value={amount} tone="negative" pill />
         </Row>
     );
 };

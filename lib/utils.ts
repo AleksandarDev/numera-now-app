@@ -17,11 +17,15 @@ export function convertAmountToMiliunits(amount: number) {
 // Tolerance for floating point comparisons in currency amounts
 export const AMOUNT_TOLERANCE = 0.01;
 
-export function formatCurrency(value: number) {
+export function formatCurrency(
+    value: number,
+    options?: Pick<Intl.NumberFormatOptions, 'signDisplay'>,
+) {
     return Intl.NumberFormat('en-us', {
         style: 'currency',
         currency: 'EUR',
         minimumFractionDigits: 2,
+        ...options,
     }).format(value);
 }
 

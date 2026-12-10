@@ -60,20 +60,19 @@ export const AmountInput = ({
                             type="button"
                             onClick={onReverseValue}
                             className={cn(
-                                'absolute left-1.5 top-1.5 flex items-center justify-center rounded-md bg-slate-400 p-2 transition hover:bg-slate-500',
-                                isIncome &&
-                                    'bg-emerald-500 hover:bg-emerald-600',
-                                isExpense && 'bg-rose-500 hover:bg-rose-600',
+                                'absolute left-1.5 top-1.5 flex items-center justify-center rounded-md bg-muted-foreground p-2 transition hover:bg-muted-foreground/80',
+                                isIncome && 'bg-positive hover:bg-positive/90',
+                                isExpense && 'bg-negative hover:bg-negative/90',
                             )}
                         >
                             {!parsedValue && (
-                                <Info className="size-3 text-white" />
+                                <Info className="size-3 text-background" />
                             )}
                             {isIncome && (
-                                <PlusCircle className="size-3 text-white" />
+                                <PlusCircle className="size-3 text-positive-foreground" />
                             )}
                             {isExpense && (
-                                <MinusCircle className="size-3 text-white" />
+                                <MinusCircle className="size-3 text-negative-foreground" />
                             )}
                         </button>
                     </TooltipTrigger>

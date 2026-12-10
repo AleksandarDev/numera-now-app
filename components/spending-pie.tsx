@@ -1,11 +1,6 @@
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { FileSearch, Loader2, PieChart, Radar, Target } from 'lucide-react';
+import { PieChart, Radar, Target } from 'lucide-react';
 import { useState } from 'react';
+import { ChartCard } from '@/components/chart-card';
 import {
     Select,
     SelectContent,
@@ -34,10 +29,10 @@ export const SpendingPie = ({ data = [] }: SpendingPieProps) => {
         setChartType(type);
     };
     return (
-        <Card>
-            <CardHeader className="flex justify-between space-y-2 lg:flex-row lg:items-center lg:space-y-0">
-                <CardTitle>Tags</CardTitle>
-
+        <ChartCard
+            title="Tags"
+            empty={data.length === 0}
+            actions={
                 <Select defaultValue={chartType} onValueChange={onTypeChange}>
                     <SelectTrigger className="rounded-md px-3 lg:w-auto">
                         <SelectValue placeholder="Chart type" />
@@ -69,44 +64,21 @@ export const SpendingPie = ({ data = [] }: SpendingPieProps) => {
                         </SelectItem>
                     </SelectContent>
                 </Select>
-            </CardHeader>
-
-            <CardContent>
-                {data.length === 0 ? (
-                    <div className="flex h-[350px] w-full flex-col items-center justify-center gap-y-4">
-                        <FileSearch className="size-6 text-muted-foreground" />
-
-                        <p className="text-sm text-muted-foreground">
-                            No data for this period.
-                        </p>
-                    </div>
-                ) : (
-                    <>
-                        {chartType === 'pie' && <PieVariant data={data} />}
-                        {chartType === 'radar' && <RadarVariant data={data} />}
-                        {chartType === 'radial' && (
-                            <RadialVariant data={data} />
-                        )}
-                    </>
-                )}
-            </CardContent>
-        </Card>
+            }
+        >
+            {chartType === 'pie' && <PieVariant data={data} />}
+            {chartType === 'radar' && <RadarVariant data={data} />}
+            {chartType === 'radial' && <RadialVariant data={data} />}
+        </ChartCard>
     );
 };
 
 export const SpendingPieLoading = () => {
     return (
-        <Card>
-            <CardHeader className="flex justify-between space-y-2 lg:flex-row lg:items-center lg:space-y-0">
-                <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-8 w-full lg:w-[120px]" />
-            </CardHeader>
-
-            <CardContent>
-                <div className="flex h-[350px] w-full items-center justify-center">
-                    <Loader2 className="size-6 animate-spin text-slate-300" />
-                </div>
-            </CardContent>
-        </Card>
+        <ChartCard
+            title={<Skeleton className="h-7 w-48" />}
+            actions={<Skeleton className="h-8 w-full lg:w-[120px]" />}
+            loading
+        />
     );
 };

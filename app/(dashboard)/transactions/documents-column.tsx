@@ -91,10 +91,10 @@ export const DocumentsColumn = ({
                                 isInteractive &&
                                     'cursor-pointer hover:bg-accent transition-colors',
                                 showWarning &&
-                                    'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100',
+                                    'border-warning/30 bg-warning-soft text-warning hover:bg-warning-soft/80',
                                 isReconciled &&
                                     hasAllRequiredDocuments &&
-                                    'border-green-300 bg-green-50 text-green-700 hover:bg-green-100',
+                                    'border-positive/30 bg-positive-soft text-positive hover:bg-positive-soft/80',
                             )}
                             data-row-interactive={
                                 isInteractive ? 'true' : undefined
@@ -106,7 +106,7 @@ export const DocumentsColumn = ({
                         </Badge>
                         {showWarning && (
                             <AlertTriangle
-                                className="h-4 w-4 text-amber-500"
+                                className="size-4 text-warning"
                                 data-row-interactive={
                                     isInteractive ? 'true' : undefined
                                 }
@@ -125,15 +125,15 @@ export const DocumentsColumn = ({
                                 className={cn(
                                     'text-xs',
                                     showWarning
-                                        ? 'text-amber-600'
-                                        : 'text-green-600',
+                                        ? 'text-warning'
+                                        : 'text-positive',
                                 )}
                             >
                                 {getRequirementMessage()}
                             </p>
                         )}
                         {showWarning && (
-                            <p className="text-xs text-amber-600">
+                            <p className="text-xs text-warning">
                                 {getWarningMessage()}
                             </p>
                         )}

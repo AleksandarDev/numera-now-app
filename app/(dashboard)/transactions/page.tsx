@@ -492,7 +492,7 @@ export default function TransactionsPage() {
             />
             <Card>
                 <CardContent noHeader className="space-y-4">
-                    <div className="flex flex-col items-stretch gap-y-2 md:flex-row md:gap-x-2 md:gap-y-0">
+                    <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-start">
                         <DataTableSearch
                             filterKey="payeeCustomerName"
                             placeholder="Filter transactions..."
@@ -507,7 +507,7 @@ export default function TransactionsPage() {
                     <Suspense
                         fallback={
                             <div className="flex h-[500px] w-full items-center justify-center">
-                                <Loader2 className="size-6 animate-spin text-slate-300" />
+                                <Loader2 className="size-6 animate-spin text-muted-foreground" />
                             </div>
                         }
                     >

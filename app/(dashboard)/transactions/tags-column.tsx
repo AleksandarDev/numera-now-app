@@ -53,7 +53,7 @@ export const TagsColumn = ({ id, tags, readOnly = false }: TagsColumnProps) => {
                             'inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium',
                             'hover:opacity-80 transition-opacity',
                             'max-w-[100px] overflow-hidden',
-                            !tag.color && 'bg-blue-100 text-blue-800',
+                            !tag.color && 'bg-info-soft text-info',
                         )}
                         style={
                             badgeColors

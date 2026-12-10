@@ -2,7 +2,7 @@
 
 import { AlertCircle, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -21,16 +21,11 @@ import {
     getNextStatus,
     useAdvanceStatus,
 } from '@/features/transactions/api/use-advance-status';
+import {
+    TRANSACTION_STATUS_INFO,
+    toTransactionStatus,
+} from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
-
-type TransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
-
-const STATUS_LABELS: Record<TransactionStatus, string> = {
-    draft: 'Draft',
-    pending: 'Pending',
-    completed: 'Completed',
-    reconciled: 'Reconciled',
-};
 
 type StatusColumnProps = {
     transactionId: string;
@@ -68,36 +63,12 @@ export const StatusColumn = ({
     const advanceStatusMutation = useAdvanceStatus();
     const settingsQuery = useGetSettings();
 
-    const currentStatus = (status ?? 'pending') as TransactionStatus;
+    const currentStatus = toTransactionStatus(status);
     const nextStatus = getNextStatus(currentStatus);
     const canAdvance = canAdvanceStatus(currentStatus);
 
-    const statusVariants = {
-        draft: 'secondary',
-        pending: 'outline',
-        completed: 'outline',
-        reconciled: 'outline',
-    } as const;
-
-    const statusColors = {
-        draft: 'text-muted-foreground',
-        pending: 'text-yellow-600',
-        completed: 'text-blue-600',
-        reconciled: 'text-green-600',
-    } as const;
-
     if (readOnly) {
-        return (
-            <Badge
-                variant={statusVariants[currentStatus] || 'outline'}
-                className={cn(statusColors[currentStatus])}
-            >
-                {currentStatus
-                    ? currentStatus.charAt(0).toUpperCase() +
-                      currentStatus.slice(1)
-                    : 'Pending'}
-            </Badge>
-        );
+        return <StatusBadge status={currentStatus} />;
     }
 
     const autoDraftToPending = settingsQuery.data?.autoDraftToPending ?? false;
@@ -184,21 +155,15 @@ export const StatusColumn = ({
             <TooltipProvider>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Badge
-                            variant={statusVariants[currentStatus] || 'outline'}
+                        <StatusBadge
+                            status={currentStatus}
                             data-row-interactive="true"
-                            className={cn(statusColors[currentStatus])}
-                        >
-                            {currentStatus
-                                ? currentStatus.charAt(0).toUpperCase() +
-                                  currentStatus.slice(1)
-                                : 'Pending'}
-                        </Badge>
+                        />
                     </TooltipTrigger>
                     {isAutoDraftToPendingBlocked && (
                         <TooltipContent className="max-w-xs">
                             <p>
-                                Automatic status is enabled for Draft  Pending.
+                                Automatic status is enabled for Draft → Pending.
                                 Fill required fields and save to move to
                                 Pending.
                             </p>
@@ -217,30 +182,33 @@ export const StatusColumn = ({
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <DropdownMenuTrigger asChild>
-                            <Badge
-                                variant={
-                                    statusVariants[currentStatus] || 'outline'
-                                }
+                            <StatusBadge
+                                status={currentStatus}
                                 data-row-interactive="true"
                                 className={cn(
-                                    statusColors[currentStatus] || '',
-                                    'cursor-pointer hover:opacity-80 transition-opacity',
-                                    documentBlock.blocked && 'border-amber-300',
+                                    'cursor-pointer transition-opacity hover:opacity-80',
+                                    documentBlock.blocked &&
+                                        'border-warning/60',
                                 )}
-                            >
-                                {documentBlock.blocked && (
-                                    <AlertCircle className="mr-1 h-3 w-3 text-amber-500" />
-                                )}
-                                {currentStatus
-                                    ? currentStatus.charAt(0).toUpperCase() +
-                                      currentStatus.slice(1)
-                                    : 'Pending'}
-                            </Badge>
+                                leading={
+                                    documentBlock.blocked && (
+                                        <>
+                                            <AlertCircle
+                                                className="mr-1 size-3 text-warning"
+                                                aria-hidden="true"
+                                            />
+                                            <span className="sr-only">
+                                                Documents required.{' '}
+                                            </span>
+                                        </>
+                                    )
+                                }
+                            />
                         </DropdownMenuTrigger>
                     </TooltipTrigger>
                     {documentBlock.blocked && (
                         <TooltipContent className="max-w-xs">
-                            <p className="text-amber-600">
+                            <p className="text-warning">
                                 {documentBlock.message}
                             </p>
                         </TooltipContent>
@@ -257,11 +225,11 @@ export const StatusColumn = ({
                         <ArrowRight className="mr-2 size-4" />
                         {documentBlock.blocked ? (
                             <span className="flex items-center gap-1">
-                                <AlertCircle className="h-3 w-3 text-amber-500" />
+                                <AlertCircle className="size-3 text-warning" />
                                 Documents required
                             </span>
                         ) : (
-                            `Advance to ${STATUS_LABELS[nextStatus]}`
+                            `Advance to ${TRANSACTION_STATUS_INFO[nextStatus].label}`
                         )}
                     </DropdownMenuItem>
                 </DropdownMenuContent>

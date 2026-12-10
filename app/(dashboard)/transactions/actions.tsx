@@ -25,15 +25,10 @@ import { useDeleteTransaction } from '@/features/transactions/api/use-delete-tra
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { useConfirm } from '@/hooks/use-confirm';
-
-type TransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
-
-const STATUS_LABELS: Record<TransactionStatus, string> = {
-    draft: 'Draft',
-    pending: 'Pending',
-    completed: 'Completed',
-    reconciled: 'Reconciled',
-};
+import {
+    TRANSACTION_STATUS_INFO,
+    toTransactionStatus,
+} from '@/lib/transaction-status';
 
 type ActionsProps = {
     transaction: {
@@ -111,8 +106,7 @@ export const Actions = ({ transaction }: ActionsProps) => {
         }
     };
 
-    const currentStatus = (transaction.status ??
-        'pending') as TransactionStatus;
+    const currentStatus = toTransactionStatus(transaction.status);
     const nextStatus = getNextStatus(currentStatus);
     const canAdvance = canAdvanceStatus(currentStatus);
     const isCompleted = currentStatus === 'reconciled';
@@ -167,7 +161,8 @@ export const Actions = ({ transaction }: ActionsProps) => {
                             onClick={handleAdvanceStatus}
                         >
                             <ArrowRight className="mr-2 size-4" />
-                            Advance to {STATUS_LABELS[nextStatus]}
+                            Advance to{' '}
+                            {TRANSACTION_STATUS_INFO[nextStatus].label}
                         </DropdownMenuItem>
                     )}
 

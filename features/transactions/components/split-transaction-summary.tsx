@@ -1,8 +1,8 @@
 import { Button } from '@signalco/ui-primitives/Button';
+import { Amount } from '@/components/amount';
+import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
-import { formatCurrency } from '@/lib/utils';
-
-type SplitTransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
+import { toTransactionStatus } from '@/lib/transaction-status';
 
 export type SplitTransactionSummaryItem = {
     id: string;
@@ -29,31 +29,6 @@ type SplitTransactionSummaryProps = {
     documentCount?: number;
     currentTransactionId?: string | null;
     onOpenTransaction?: (id: string) => void;
-};
-
-const statusColors: Record<SplitTransactionStatus, string> = {
-    draft: 'text-muted-foreground',
-    pending: 'text-yellow-600',
-    completed: 'text-blue-600',
-    reconciled: 'text-green-600',
-};
-
-const getStatus = (status?: string | null): SplitTransactionStatus => {
-    if (
-        status === 'draft' ||
-        status === 'pending' ||
-        status === 'completed' ||
-        status === 'reconciled'
-    ) {
-        return status;
-    }
-
-    return 'pending';
-};
-
-const formatStatusLabel = (status?: string | null) => {
-    const normalized = getStatus(status);
-    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 };
 
 const formatDate = (date?: string | Date | null) => {
@@ -112,7 +87,7 @@ export const SplitTransactionSummary = ({
     currentTransactionId,
     onOpenTransaction,
 }: SplitTransactionSummaryProps) => {
-    const displayStatus = getStatus(status ?? transaction?.status);
+    const displayStatus = toTransactionStatus(status ?? transaction?.status);
     const displayTotal =
         totalAmount ?? parts.reduce((sum, part) => sum + (part.amount ?? 0), 0);
 
@@ -128,12 +103,7 @@ export const SplitTransactionSummary = ({
                             This transaction is part of a split group.
                         </div>
                     </div>
-                    <Badge
-                        variant="outline"
-                        className={statusColors[displayStatus]}
-                    >
-                        {formatStatusLabel(displayStatus)}
-                    </Badge>
+                    <StatusBadge status={displayStatus} />
                 </div>
                 <div className="grid gap-2 text-sm sm:grid-cols-2">
                     <div className="flex items-center justify-between gap-3">
@@ -150,7 +120,7 @@ export const SplitTransactionSummary = ({
                         <span className="text-muted-foreground">
                             Total amount
                         </span>
-                        <span>{formatCurrency(displayTotal)}</span>
+                        <Amount value={displayTotal} tone="none" />
                     </div>
                     <div className="flex items-center justify-between gap-3">
                         <span className="text-muted-foreground">Parts</span>
@@ -178,7 +148,7 @@ export const SplitTransactionSummary = ({
                 ) : (
                     <div className="divide-y">
                         {parts.map((part, index) => {
-                            const partStatus = getStatus(part.status);
+                            const partStatus = toTransactionStatus(part.status);
                             const isCurrent = part.id === currentTransactionId;
 
                             return (
@@ -215,16 +185,15 @@ export const SplitTransactionSummary = ({
                                     </div>
                                     <div className="flex items-center justify-between gap-3 sm:justify-end">
                                         <div className="text-right">
-                                            <div className="text-sm font-medium">
-                                                {formatCurrency(
-                                                    part.amount ?? 0,
-                                                )}
-                                            </div>
-                                            <div
-                                                className={`text-xs ${statusColors[partStatus]}`}
-                                            >
-                                                {formatStatusLabel(partStatus)}
-                                            </div>
+                                            <Amount
+                                                value={part.amount ?? 0}
+                                                tone="none"
+                                                className="block text-sm font-medium"
+                                            />
+                                            <StatusBadge
+                                                status={partStatus}
+                                                className="mt-1"
+                                            />
                                         </div>
                                         {onOpenTransaction && !isCurrent && (
                                             <Button

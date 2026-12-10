@@ -4,7 +4,7 @@ import type {
     Payload,
     ValueType,
 } from 'recharts/types/component/DefaultTooltipContent';
-import { formatCurrency } from '@/lib/utils';
+import { Amount } from '@/components/amount';
 
 export type TagTooltipProps = {
     active: boolean | undefined;
@@ -18,7 +18,7 @@ export const TagTooltip = ({ active, payload }: TagTooltipProps) => {
     const value = payload[0].value as number;
 
     return (
-        <div className="overflow-hidden rounded-sm border bg-white shadow-sm">
+        <div className="overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
             <div className="bg-muted p-2 px-3 text-sm text-muted-foreground">
                 {name}
             </div>
@@ -29,7 +29,7 @@ export const TagTooltip = ({ active, payload }: TagTooltipProps) => {
                 <div className="flex items-center justify-between gap-x-4">
                     <div className="flex items-center gap-x-2">
                         <div
-                            className="size-1.5 rounded-full bg-rose-500"
+                            className="size-1.5 rounded-full bg-chart-2"
                             aria-hidden
                         />
 
@@ -38,9 +38,11 @@ export const TagTooltip = ({ active, payload }: TagTooltipProps) => {
                         </p>
                     </div>
 
-                    <p className="text-right text-sm font-medium">
-                        {formatCurrency(value * -1)}
-                    </p>
+                    <Amount
+                        value={value * -1}
+                        tone="none"
+                        className="text-right text-sm font-medium"
+                    />
                 </div>
             </div>
         </div>

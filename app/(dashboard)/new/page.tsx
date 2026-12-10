@@ -77,7 +77,7 @@ function NewTransactionContent() {
                 <CardContent noHeader className="space-y-4">
                     {isLoading ? (
                         <div className="flex h-[500px] w-full items-center justify-center">
-                            <Loader2 className="size-6 animate-spin text-slate-300" />
+                            <Loader2 className="size-6 animate-spin text-muted-foreground" />
                         </div>
                     ) : (
                         <Tabs
@@ -125,7 +125,7 @@ export default function NewTransactionPage() {
                 <PageShell>
                     <Card>
                         <CardContent className="flex h-[500px] w-full items-center justify-center">
-                            <Loader2 className="size-6 animate-spin text-slate-300" />
+                            <Loader2 className="size-6 animate-spin text-muted-foreground" />
                         </CardContent>
                     </Card>
                 </PageShell>

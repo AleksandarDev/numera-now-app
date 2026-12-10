@@ -11,7 +11,13 @@ import { formatPercentage } from '@/lib/utils';
 
 import { TagTooltip, type TagTooltipProps } from './tag-tooltip';
 
-const COLORS = ['#0062FF', '#12C6FF', '#FF647F', '#FF9354'];
+const COLORS = [
+    'hsl(var(--chart-1))',
+    'hsl(var(--chart-3))',
+    'hsl(var(--chart-2))',
+    'hsl(var(--chart-4))',
+    'hsl(var(--chart-5))',
+];
 
 type PieVariantProps = {
     data: {
@@ -95,7 +101,7 @@ export const PieVariant = ({ data }: PieVariantProps) => {
                     outerRadius={90}
                     innerRadius={60}
                     paddingAngle={2}
-                    fill="#8884d8"
+                    fill="hsl(var(--chart-5))"
                     dataKey="value"
                     labelLine={false}
                 >

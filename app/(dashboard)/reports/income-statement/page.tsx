@@ -5,12 +5,12 @@ import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
 import { format } from 'date-fns';
-import { Loader2 } from 'lucide-react';
+import { Amount } from '@/components/amount';
+import { CardSkeleton } from '@/components/card-skeleton';
 import { DateFilter } from '@/components/date-filter';
 import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { useGetIncomeStatement } from '@/features/reports/api/use-get-income-statement';
-import { cn, formatCurrency } from '@/lib/utils';
 
 type Account = {
     id: string;
@@ -89,15 +89,8 @@ function renderAccountNode(node: AccountNode): React.ReactElement {
                         </Typography>
                     )}
                 </div>
-                <Typography
-                    level="body1"
-                    mono
-                    className={cn(
-                        'font-medium',
-                        node.balance < 0 && 'text-red-600',
-                    )}
-                >
-                    {formatCurrency(node.balance)}
+                <Typography level="body1" className="font-medium">
+                    <Amount value={node.balance} tone="negative" />
                 </Typography>
             </div>
             {node.children.map((child) => renderAccountNode(child))}
@@ -115,11 +108,7 @@ export default function IncomeStatementPage() {
                     back={{ href: '/reports', label: 'Reports' }}
                     title="Income statement"
                 />
-                <Card>
-                    <CardContent className="flex items-center justify-center py-12">
-                        <Loader2 className="size-6 animate-spin text-slate-300" />
-                    </CardContent>
-                </Card>
+                <CardSkeleton rows={8} />
             </PageShell>
         );
     }
@@ -133,7 +122,7 @@ export default function IncomeStatementPage() {
                 />
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
-                        <p className="text-red-600">
+                        <p className="text-destructive">
                             Failed to load income statement
                         </p>
                     </CardContent>
@@ -178,7 +167,7 @@ export default function IncomeStatementPage() {
                                             data.incomeAccounts,
                                         ).map((node) => renderAccountNode(node))
                                     )}
-                                    <div className="flex justify-between items-center pt-2 border-t-2 border-gray-900 font-semibold">
+                                    <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
                                         <Typography
                                             level="body1"
                                             className="font-bold"
@@ -187,14 +176,12 @@ export default function IncomeStatementPage() {
                                         </Typography>
                                         <Typography
                                             level="body1"
-                                            mono
-                                            className={cn(
-                                                'font-bold',
-                                                data.totalIncome < 0 &&
-                                                    'text-red-600',
-                                            )}
+                                            className="font-bold"
                                         >
-                                            {formatCurrency(data.totalIncome)}
+                                            <Amount
+                                                value={data.totalIncome}
+                                                tone="negative"
+                                            />
                                         </Typography>
                                     </div>
                                 </div>
@@ -218,7 +205,7 @@ export default function IncomeStatementPage() {
                                             data.expenseAccounts,
                                         ).map((node) => renderAccountNode(node))
                                     )}
-                                    <div className="flex justify-between items-center pt-2 border-t-2 border-gray-900 font-semibold">
+                                    <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
                                         <Typography
                                             level="body1"
                                             className="font-bold"
@@ -227,21 +214,19 @@ export default function IncomeStatementPage() {
                                         </Typography>
                                         <Typography
                                             level="body1"
-                                            mono
-                                            className={cn(
-                                                'font-bold',
-                                                data.totalExpenses < 0 &&
-                                                    'text-red-600',
-                                            )}
+                                            className="font-bold"
                                         >
-                                            {formatCurrency(data.totalExpenses)}
+                                            <Amount
+                                                value={data.totalExpenses}
+                                                tone="negative"
+                                            />
                                         </Typography>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Net Income Section */}
-                            <div className="pt-4 border-t-4 border-gray-900">
+                            <div className="pt-4 border-t-4 border-foreground">
                                 <div className="flex justify-between items-center">
                                     <Typography
                                         level="h3"
@@ -251,15 +236,9 @@ export default function IncomeStatementPage() {
                                     </Typography>
                                     <Typography
                                         level="h3"
-                                        mono
-                                        className={cn(
-                                            'font-bold text-lg',
-                                            data.netIncome < 0
-                                                ? 'text-red-600'
-                                                : 'text-green-600',
-                                        )}
+                                        className="font-bold text-lg"
                                     >
-                                        {formatCurrency(data.netIncome)}
+                                        <Amount value={data.netIncome} />
                                     </Typography>
                                 </div>
                             </div>

@@ -3,20 +3,16 @@ import type { InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
 import { client } from '@/lib/hono';
+import {
+    nextTransactionStatus,
+    TRANSACTION_STATUS_INFO,
+    type TransactionStatus,
+} from '@/lib/transaction-status';
 import { convertAmountToMiliunits } from '@/lib/utils';
 
 type ResponseType = InferResponseType<
     (typeof client.api.transactions)[':id']['$patch']
 >;
-
-type TransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
-
-const STATUS_ORDER: TransactionStatus[] = [
-    'draft',
-    'pending',
-    'completed',
-    'reconciled',
-];
 
 /**
  * Hook to advance a transaction's status to the next state.
@@ -51,11 +47,7 @@ export const useAdvanceStatus = () => {
             currentStatus,
             transactionData,
         }) => {
-            const currentIndex = STATUS_ORDER.indexOf(currentStatus);
-            const nextStatus =
-                currentIndex < STATUS_ORDER.length - 1
-                    ? STATUS_ORDER[currentIndex + 1]
-                    : null;
+            const nextStatus = nextTransactionStatus(currentStatus);
 
             if (!nextStatus) {
                 throw new Error('Transaction is already at final status');
@@ -102,9 +94,12 @@ export const useAdvanceStatus = () => {
             return await response.json();
         },
         onSuccess: (_, variables) => {
-            const currentIndex = STATUS_ORDER.indexOf(variables.currentStatus);
-            const nextStatus = STATUS_ORDER[currentIndex + 1];
-            toast.success(`Status advanced to ${nextStatus}`);
+            const nextStatus = nextTransactionStatus(variables.currentStatus);
+            if (nextStatus) {
+                toast.success(
+                    `Status advanced to ${TRANSACTION_STATUS_INFO[nextStatus].label}`,
+                );
+            }
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id: variables.transactionId }],
             });
@@ -125,10 +120,7 @@ export const useAdvanceStatus = () => {
 export const getNextStatus = (
     currentStatus: TransactionStatus,
 ): TransactionStatus | null => {
-    const currentIndex = STATUS_ORDER.indexOf(currentStatus);
-    return currentIndex < STATUS_ORDER.length - 1
-        ? STATUS_ORDER[currentIndex + 1]
-        : null;
+    return nextTransactionStatus(currentStatus);
 };
 
 /**

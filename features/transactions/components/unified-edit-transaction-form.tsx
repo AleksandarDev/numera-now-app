@@ -525,7 +525,7 @@ export const UnifiedEditTransactionForm = ({
                         />
                     )}
                     {payeeText && !payeeCustomerId && (
-                        <p className="text-xs text-amber-600 mt-1">
+                        <p className="text-xs text-warning mt-1">
                             Imported payee:{' '}
                             <span className="font-medium">{payeeText}</span>
                         </p>
@@ -816,18 +816,18 @@ export const UnifiedEditTransactionForm = ({
                         className={cn(
                             'rounded-md border p-3 space-y-1',
                             isSplitBalanced
-                                ? 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950'
-                                : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950',
+                                ? 'border-positive/30 bg-positive-soft'
+                                : 'border-destructive/30 bg-destructive/10',
                         )}
                     >
                         <div className="flex justify-between text-sm">
                             <span className="font-medium">Summary</span>
                             {isSplitBalanced ? (
-                                <span className="text-green-600 dark:text-green-400 font-medium">
+                                <span className="text-positive font-medium">
                                     ✓ Balanced
                                 </span>
                             ) : (
-                                <span className="text-red-600 dark:text-red-400 font-medium">
+                                <span className="text-destructive font-medium">
                                     ⚠ Unbalanced
                                 </span>
                             )}
@@ -851,7 +851,7 @@ export const UnifiedEditTransactionForm = ({
                             </div>
                         </div>
                         {!isSplitBalanced && (
-                            <div className="text-xs text-red-600 dark:text-red-400 mt-1">
+                            <div className="text-xs text-destructive mt-1">
                                 Difference:{' '}
                                 {Math.abs(splitTotal - originalAmount).toFixed(
                                     2,

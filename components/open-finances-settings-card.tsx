@@ -190,14 +190,14 @@ export function OpenFinancesSettingsCard() {
 
                 {/* Instructions - Always visible */}
                 {!isEnabled && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 space-y-2">
+                    <div className="rounded-lg border border-info/30 bg-info-soft p-4 space-y-2">
                         <div className="flex items-start gap-2">
-                            <Info className="size-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                            <Info className="size-5 text-info mt-0.5 flex-shrink-0" />
                             <div className="space-y-2">
-                                <p className="text-sm font-medium text-blue-900">
+                                <p className="text-sm font-medium text-info">
                                     How to Share Your Financial Transparency
                                 </p>
-                                <ol className="text-xs text-blue-800 space-y-1 list-decimal list-inside">
+                                <ol className="text-xs text-foreground space-y-1 list-decimal list-inside">
                                     <li>
                                         Enable Open Finances using the toggle
                                         above
@@ -216,9 +216,9 @@ export function OpenFinancesSettingsCard() {
                                         website
                                     </li>
                                 </ol>
-                                <p className="text-xs text-blue-700 mt-2">
+                                <p className="text-xs text-muted-foreground mt-2">
                                     Your public page will be available at:{' '}
-                                    <code className="bg-blue-100 px-1 py-0.5 rounded text-blue-900">
+                                    <code className="bg-info/10 px-1 py-0.5 rounded text-foreground">
                                         {embedUrl ||
                                             '/open-finances/[your-user-id]'}
                                     </code>
@@ -371,10 +371,10 @@ export function OpenFinancesSettingsCard() {
                         </div>
 
                         {/* Sharing & Embedding Section - More Prominent */}
-                        <div className="rounded-lg border-2 border-green-200 bg-green-50 p-4 space-y-4">
+                        <div className="rounded-lg border-2 border-positive/30 bg-positive-soft p-4 space-y-4">
                             <div className="flex items-center gap-2">
-                                <Share2 className="size-5 text-green-700" />
-                                <h3 className="font-semibold text-green-900">
+                                <Share2 className="size-5 text-positive" />
+                                <h3 className="font-semibold text-positive">
                                     Share Your Transparency Page
                                 </h3>
                             </div>
@@ -382,10 +382,10 @@ export function OpenFinancesSettingsCard() {
                             <div className="space-y-3">
                                 {/* Public URL */}
                                 <div>
-                                    <Label className="text-green-900">
+                                    <Label className="text-foreground">
                                         Public URL
                                     </Label>
-                                    <p className="text-xs text-green-700 mb-2">
+                                    <p className="text-xs text-muted-foreground mb-2">
                                         Share this link directly with your
                                         stakeholders or on social media
                                     </p>
@@ -393,7 +393,7 @@ export function OpenFinancesSettingsCard() {
                                         <Input
                                             value={embedUrl}
                                             readOnly
-                                            className="flex-1 bg-white"
+                                            className="flex-1 bg-background"
                                         />
                                         <Button
                                             variant="outlined"
@@ -424,10 +424,10 @@ export function OpenFinancesSettingsCard() {
                                 {/* Embed Code */}
                                 {allowEmbedding && (
                                     <div>
-                                        <Label className="text-green-900">
+                                        <Label className="text-foreground">
                                             Embed Code
                                         </Label>
-                                        <p className="text-xs text-green-700 mb-2">
+                                        <p className="text-xs text-muted-foreground mb-2">
                                             Copy this code to embed the
                                             transparency page on your website
                                         </p>
@@ -435,7 +435,7 @@ export function OpenFinancesSettingsCard() {
                                             <Textarea
                                                 value={embedCode}
                                                 readOnly
-                                                className="flex-1 font-mono text-xs bg-white"
+                                                className="flex-1 font-mono text-xs bg-background"
                                                 rows={3}
                                             />
                                             <Button
@@ -457,7 +457,7 @@ export function OpenFinancesSettingsCard() {
                                 )}
 
                                 {/* Usage Instructions */}
-                                <div className="text-xs text-green-800 bg-green-100 p-3 rounded-md">
+                                <div className="text-xs text-foreground bg-positive/10 p-3 rounded-md">
                                     <p className="font-medium mb-1">
                                         💡 Quick Guide:
                                     </p>

@@ -42,7 +42,7 @@ function CustomerLabel({ option }: { option: CustomerComboboxOption }) {
         <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{option.label}</span>
             {!option.isComplete && (
-                <span className="whitespace-nowrap text-xs font-medium text-orange-600">
+                <span className="whitespace-nowrap text-xs font-medium text-warning">
                     (Incomplete)
                 </span>
             )}

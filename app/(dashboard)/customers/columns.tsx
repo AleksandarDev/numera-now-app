@@ -210,7 +210,7 @@ export const columns: ColumnDef<ResponseType>[] = [
                     href={website}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex max-w-48 items-center gap-1 truncate text-sm text-blue-600 hover:underline"
+                    className="inline-flex max-w-48 items-center gap-1 truncate text-sm text-info hover:underline"
                 >
                     <span className="truncate">
                         {formatWebsiteLabel(website)}

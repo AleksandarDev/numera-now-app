@@ -27,12 +27,12 @@ export const AreaVariant = ({ data }: AreaVariantProps) => {
                     <linearGradient id="income" x1="0" y1="0" x2="0" y2="1">
                         <stop
                             offset="2%"
-                            stopColor="#3d82f6"
+                            stopColor="hsl(var(--chart-1))"
                             stopOpacity={0.8}
                         />
                         <stop
                             offset="98%"
-                            stopColor="#3d82f6"
+                            stopColor="hsl(var(--chart-1))"
                             stopOpacity={0}
                         />
                     </linearGradient>
@@ -40,12 +40,12 @@ export const AreaVariant = ({ data }: AreaVariantProps) => {
                     <linearGradient id="expenses" x1="0" y1="0" x2="0" y2="1">
                         <stop
                             offset="2%"
-                            stopColor="#f43f5e"
+                            stopColor="hsl(var(--chart-2))"
                             stopOpacity={0.8}
                         />
                         <stop
                             offset="98%"
-                            stopColor="#f43f5e"
+                            stopColor="hsl(var(--chart-2))"
                             stopOpacity={0}
                         />
                     </linearGradient>
@@ -76,7 +76,7 @@ export const AreaVariant = ({ data }: AreaVariantProps) => {
                     dataKey="income"
                     stackId="income"
                     strokeWidth={2}
-                    stroke="#3d82f6"
+                    stroke="hsl(var(--chart-1))"
                     fill="url(#income)"
                     className="drop-shadow-sm"
                 />
@@ -86,7 +86,7 @@ export const AreaVariant = ({ data }: AreaVariantProps) => {
                     dataKey="expenses"
                     stackId="expenses"
                     strokeWidth={2}
-                    stroke="#f43f5e"
+                    stroke="hsl(var(--chart-2))"
                     fill="url(#expenses)"
                     className="drop-shadow-sm"
                 />

@@ -15,10 +15,10 @@ import { CountUp } from './count-up';
 const boxVariant = cva('shrink-0 rounded-md p-3', {
     variants: {
         variant: {
-            default: 'bg-blue-500/20',
-            success: 'bg-emerald-500/20',
-            danger: 'bg-rose-500/20',
-            warning: 'bg-yellow-500/20',
+            default: 'bg-info-soft',
+            success: 'bg-positive-soft',
+            danger: 'bg-negative-soft',
+            warning: 'bg-warning-soft',
         },
     },
     defaultVariants: {
@@ -29,10 +29,10 @@ const boxVariant = cva('shrink-0 rounded-md p-3', {
 const iconVariant = cva('size-6', {
     variants: {
         variant: {
-            default: 'fill-blue-500',
-            success: 'fill-emerald-500',
-            danger: 'fill-rose-500',
-            warning: 'fill-yellow-500',
+            default: 'fill-info',
+            success: 'fill-positive',
+            danger: 'fill-negative',
+            warning: 'fill-warning',
         },
     },
     defaultVariants: {
@@ -87,7 +87,7 @@ export const DataCard = ({
             </CardHeader>
 
             <CardContent>
-                <h1 className="mb-2 line-clamp-1 break-all text-2xl font-bold">
+                <p className="mb-2 line-clamp-1 break-all text-2xl font-bold tabular-nums">
                     <CountUp
                         preserveValue
                         start={0}
@@ -96,13 +96,13 @@ export const DataCard = ({
                         decimalPlaces={2}
                         formattingFn={formatCurrency}
                     />
-                </h1>
+                </p>
 
                 <p
                     className={cn(
                         'line-clamp-1 text-sm text-muted-foreground',
-                        isImprovement && 'text-emerald-600',
-                        isDecline && 'text-rose-600',
+                        isImprovement && 'text-positive',
+                        isDecline && 'text-negative',
                     )}
                 >
                     {formatPercentage(percentageChange, { addPrefix: true })}{' '}

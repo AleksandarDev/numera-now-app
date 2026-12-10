@@ -68,8 +68,8 @@ export default function OpenFinancesPage() {
             <div className="min-h-screen flex items-center justify-center">
                 <div className="p-8">
                     <div className="flex items-center space-x-3">
-                        <Loader2 className="size-6 animate-spin text-slate-600" />
-                        <span className="text-slate-600">
+                        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                        <span className="text-muted-foreground">
                             Loading financial data...
                         </span>
                     </div>
@@ -84,10 +84,10 @@ export default function OpenFinancesPage() {
                 <div className="p-8 max-w-md w-full">
                     <div className="text-center space-y-3">
                         <div className="text-6xl">🔒</div>
-                        <h1 className="text-2xl font-bold text-slate-800">
+                        <h1 className="text-2xl font-bold text-foreground">
                             Not Available
                         </h1>
-                        <p className="text-slate-600">{error}</p>
+                        <p className="text-muted-foreground">{error}</p>
                     </div>
                 </div>
             </div>
@@ -104,10 +104,10 @@ export default function OpenFinancesPage() {
 
     // Icon mapping for each metric
     const metricIcons: Record<string, React.ReactNode> = {
-        revenue: <ArrowUpIcon className="size-8 text-slate-400" />,
-        expenses: <ArrowDownIcon className="size-8 text-slate-400" />,
-        profit: <TrendingUpIcon className="size-8 text-slate-400" />,
-        balance: <WalletIcon className="size-8 text-slate-400" />,
+        revenue: <ArrowUpIcon className="size-8 text-muted-foreground" />,
+        expenses: <ArrowDownIcon className="size-8 text-muted-foreground" />,
+        profit: <TrendingUpIcon className="size-8 text-muted-foreground" />,
+        balance: <WalletIcon className="size-8 text-muted-foreground" />,
     };
 
     return (
@@ -115,11 +115,11 @@ export default function OpenFinancesPage() {
             <div className="max-w-4xl mx-auto space-y-8">
                 {/* Header */}
                 <div className="text-center space-y-4">
-                    <h1 className="text-4xl font-bold text-slate-900">
+                    <h1 className="text-4xl font-bold text-foreground">
                         {data.pageTitle || 'Financial Transparency'}
                     </h1>
                     {data.pageDescription && (
-                        <p className="text-lg text-slate-600 max-w-2xl mx-auto">
+                        <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
                             {data.pageDescription}
                         </p>
                     )}
@@ -131,14 +131,14 @@ export default function OpenFinancesPage() {
                         {enabledMetrics.map(([key, config]) => (
                             <Card
                                 key={key}
-                                className="p-6 bg-white hover:shadow-lg transition-shadow"
+                                className="p-6 bg-card hover:shadow-lg transition-shadow"
                             >
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="flex-1 space-y-2">
-                                        <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wide">
+                                        <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
                                             {config.label}
                                         </h3>
-                                        <p className="text-3xl font-bold text-slate-900">
+                                        <p className="text-3xl font-bold text-foreground">
                                             {config.value || 'N/A'}
                                         </p>
                                     </div>
@@ -151,14 +151,14 @@ export default function OpenFinancesPage() {
                     </div>
                 ) : (
                     <Card className="p-8 text-center">
-                        <p className="text-slate-600">
+                        <p className="text-muted-foreground">
                             No metrics have been configured for public display.
                         </p>
                     </Card>
                 )}
 
                 {/* Real-time data notice */}
-                <div className="text-center text-xs text-slate-400 italic">
+                <div className="text-center text-xs text-muted-foreground italic">
                     Real-time data calculated from transactions as of{' '}
                     {new Date().toLocaleString()}.
                 </div>
@@ -166,7 +166,7 @@ export default function OpenFinancesPage() {
                 {/* Footer */}
                 <a
                     href="https://www.numera.now"
-                    className="flex items-center justify-center gap-2 text-xs text-slate-400 pt-8"
+                    className="flex items-center justify-center gap-2 text-xs text-muted-foreground pt-8"
                 >
                     <span>Powered by</span>
                     <Image
