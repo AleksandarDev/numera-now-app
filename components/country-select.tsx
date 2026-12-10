@@ -1,16 +1,10 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
-import { Input } from '@/components/ui/input';
 import {
-    Select,
-    SelectContent,
-    SelectGroup,
-    SelectItem,
-    SelectLabel,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+    Combobox,
+    type ComboboxOption,
+    type ComboboxTriggerProps,
+} from '@/components/ui/combobox';
 import {
     type Country,
     countryGroups,
@@ -18,7 +12,7 @@ import {
     getCountryGroup,
 } from '@/lib/countries';
 
-type CountrySelectProps = {
+type CountrySelectProps = ComboboxTriggerProps & {
     value?: string | null;
     onChange: (value: string) => void;
     disabled?: boolean;
@@ -26,12 +20,28 @@ type CountrySelectProps = {
     className?: string;
 };
 
+type CountryComboboxOption = ComboboxOption & { flag: string };
+
+const countryOptions: CountryComboboxOption[] = countryGroups.flatMap((group) =>
+    group.countries.map((country) => ({
+        value: country.code,
+        label: country.name,
+        keywords: [country.code],
+        group: group.label,
+        flag: country.flag,
+    })),
+);
+
+const groupFlags = new Map(
+    countryGroups.map((group) => [group.label, group.flag]),
+);
+
 function CountryDisplay({ country }: { country: Country }) {
     const group = getCountryGroup(country.code);
     return (
         <span className="flex items-center gap-2">
             <span>{country.flag}</span>
-            <span>{country.name}</span>
+            <span className="truncate">{country.name}</span>
             {group?.flag && (
                 <span className="text-xs opacity-60">{group.flag}</span>
             )}
@@ -45,76 +55,42 @@ export function CountrySelect({
     disabled,
     placeholder = 'Select country...',
     className,
+    ...triggerProps
 }: CountrySelectProps) {
-    const [search, setSearch] = useState('');
-    const inputRef = useRef<HTMLInputElement>(null);
-
-    const filteredGroups = useMemo(() => {
-        if (!search) return countryGroups;
-        const lowerSearch = search.toLowerCase();
-        return countryGroups
-            .map((group) => ({
-                ...group,
-                countries: group.countries.filter(
-                    (c) =>
-                        c.name.toLowerCase().includes(lowerSearch) ||
-                        c.code.toLowerCase().includes(lowerSearch),
-                ),
-            }))
-            .filter((group) => group.countries.length > 0);
-    }, [search]);
-
-    const selectedCountry = value ? getCountryByCode(value) : undefined;
-
     return (
-        <Select
-            value={value ?? undefined}
-            onValueChange={onChange}
+        <Combobox
+            {...triggerProps}
+            options={countryOptions}
+            value={value}
+            onChange={onChange}
             disabled={disabled}
-        >
-            <SelectTrigger className={className}>
-                <SelectValue placeholder={placeholder}>
-                    {selectedCountry && (
-                        <CountryDisplay country={selectedCountry} />
-                    )}
-                </SelectValue>
-            </SelectTrigger>
-            <SelectContent
-                startDecorator={
-                    <div className="p-2 border-b">
-                        <Input
-                            ref={inputRef}
-                            placeholder="Search countries..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            onKeyDown={(e) => e.stopPropagation()}
-                            className="h-8"
-                        />
-                    </div>
-                }
-            >
-                {filteredGroups.map((group) => (
-                    <SelectGroup key={group.label}>
-                        <SelectLabel className="flex items-center gap-2">
-                            {group.flag && <span>{group.flag}</span>}
-                            <span>{group.label}</span>
-                        </SelectLabel>
-                        {group.countries.map((country) => (
-                            <SelectItem key={country.code} value={country.code}>
-                                <span className="flex items-center gap-2">
-                                    <span>{country.flag}</span>
-                                    <span>{country.name}</span>
-                                </span>
-                            </SelectItem>
-                        ))}
-                    </SelectGroup>
-                ))}
-                {filteredGroups.length === 0 && (
-                    <div className="py-6 text-center text-sm text-muted-foreground">
-                        No countries found.
-                    </div>
-                )}
-            </SelectContent>
-        </Select>
+            placeholder={placeholder}
+            searchPlaceholder="Search countries..."
+            emptyText="No countries found."
+            className={className}
+            renderGroupHeading={(group) => {
+                const flag = groupFlags.get(group);
+                return (
+                    <span className="flex items-center gap-2">
+                        {flag && <span>{flag}</span>}
+                        <span>{group}</span>
+                    </span>
+                );
+            }}
+            renderValue={(option) => {
+                const country = getCountryByCode(option.value);
+                return country ? (
+                    <CountryDisplay country={country} />
+                ) : (
+                    option.label
+                );
+            }}
+            renderOption={(option) => (
+                <span className="flex items-center gap-2">
+                    <span>{option.flag}</span>
+                    <span className="truncate">{option.label}</span>
+                </span>
+            )}
+        />
     );
 }

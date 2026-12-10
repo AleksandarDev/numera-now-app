@@ -1,9 +1,12 @@
 'use client';
 
 import { useMemo } from 'react';
-import type { MultiValue } from 'react-select';
-import CreatableSelect from 'react-select/creatable';
-
+import {
+    Combobox,
+    ComboboxChip,
+    type ComboboxOption,
+    type ComboboxTriggerProps,
+} from '@/components/ui/combobox';
 import { getTagBadgeColors } from '@/lib/utils';
 
 type TagOption = {
@@ -13,7 +16,7 @@ type TagOption = {
     suggested?: boolean;
 };
 
-type TagMultiSelectProps = {
+type TagMultiSelectProps = ComboboxTriggerProps & {
     onChange: (values: string[]) => void;
     onCreate?: (value: string) => void;
     options?: TagOption[];
@@ -22,6 +25,10 @@ type TagMultiSelectProps = {
     placeholder?: string;
     onMenuOpen?: () => void;
     onMenuClose?: () => void;
+};
+
+type TagComboboxOption = ComboboxOption & {
+    color?: string | null;
 };
 
 export const TagMultiSelect = ({
@@ -33,99 +40,65 @@ export const TagMultiSelect = ({
     placeholder,
     onMenuOpen,
     onMenuClose,
+    ...triggerProps
 }: TagMultiSelectProps) => {
-    const onSelect = (selectedOptions: MultiValue<TagOption>) => {
-        onChange(selectedOptions.map((option) => option.value));
-    };
-
-    const formattedValue = useMemo(() => {
-        return options.filter((option) => value.includes(option.value));
-    }, [options, value]);
+    const comboboxOptions = useMemo(() => {
+        const hasSuggestions = options.some((option) => option.suggested);
+        return options.map<TagComboboxOption>((option) => ({
+            value: option.value,
+            label: option.label,
+            color: option.color,
+            group: hasSuggestions
+                ? option.suggested
+                    ? 'Suggested'
+                    : 'Tags'
+                : undefined,
+        }));
+    }, [options]);
 
     return (
-        <CreatableSelect
-            isMulti
+        <Combobox
+            {...triggerProps}
+            multiple
+            options={comboboxOptions}
+            value={value}
+            onChange={onChange}
+            onCreate={onCreate}
+            disabled={disabled}
             placeholder={placeholder}
-            className="text-sm"
-            styles={{
-                control: (base) => ({
-                    ...base,
-                    borderColor: '#e2e8f0',
-                    minHeight: '40px',
-                    ':hover': {
-                        borderColor: '#e2e8f0',
-                    },
-                }),
-                multiValue: (base, { data }) => {
-                    const badgeColors = data.color
-                        ? getTagBadgeColors(data.color)
-                        : null;
-                    return {
-                        ...base,
-                        backgroundColor:
-                            badgeColors?.backgroundColor ?? '#dbeafe',
-                        border: 'none',
-                        borderRadius: '9999px',
-                        padding: '0 2px',
-                    };
-                },
-                multiValueLabel: (base, { data }) => {
-                    const badgeColors = data.color
-                        ? getTagBadgeColors(data.color)
-                        : null;
-                    return {
-                        ...base,
-                        color: badgeColors?.textColor ?? '#1e40af',
-                        fontWeight: 500,
-                        fontSize: '10px',
-                        padding: '0 2px',
-                    };
-                },
-                multiValueRemove: (base, { data }) => {
-                    const badgeColors = data.color
-                        ? getTagBadgeColors(data.color)
-                        : null;
-                    return {
-                        ...base,
-                        color: badgeColors?.textColor ?? '#1e40af',
-                        borderRadius: '0 9999px 9999px 0',
-                        ':hover': {
-                            backgroundColor: 'rgba(0, 0, 0, 0.1)',
-                            color: badgeColors?.textColor ?? '#1e40af',
-                        },
-                        padding: '0 2px',
-                    };
-                },
-            }}
-            value={formattedValue}
-            onChange={onSelect}
-            options={options}
-            onCreateOption={onCreate}
-            isDisabled={disabled}
-            onMenuOpen={onMenuOpen}
-            onMenuClose={onMenuClose}
-            formatOptionLabel={(option, { context }) => {
-                if (context !== 'menu') {
-                    return option.label;
-                }
-
+            searchPlaceholder="Search tags..."
+            emptyText="No tags found"
+            onOpenChange={(open) => (open ? onMenuOpen?.() : onMenuClose?.())}
+            renderOption={(option) => (
+                <span className="flex min-w-0 items-center gap-2">
+                    {option.color && (
+                        <span
+                            aria-hidden
+                            className="size-3 shrink-0 rounded-full"
+                            style={{ backgroundColor: option.color }}
+                        />
+                    )}
+                    <span className="truncate">{option.label}</span>
+                </span>
+            )}
+            renderChip={(option, { remove, disabled: chipDisabled }) => {
+                const colors = option.color
+                    ? getTagBadgeColors(option.color)
+                    : null;
                 return (
-                    <div className="flex items-center justify-between w-full gap-2">
-                        <div className="flex items-center gap-2">
-                            {option.color && (
-                                <div
-                                    className="w-3 h-3 rounded-full"
-                                    style={{ backgroundColor: option.color }}
-                                />
-                            )}
-                            <span>{option.label}</span>
-                        </div>
-                        {option.suggested && (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                Suggested
-                            </span>
-                        )}
-                    </div>
+                    <ComboboxChip
+                        label={option.label}
+                        onRemove={remove}
+                        disabled={chipDisabled}
+                        style={
+                            colors
+                                ? {
+                                      backgroundColor: colors.backgroundColor,
+                                      color: colors.textColor,
+                                  }
+                                : undefined
+                        }
+                    />
                 );
             }}
         />
