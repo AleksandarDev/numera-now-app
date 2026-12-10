@@ -7,11 +7,28 @@ import {
     type NumeraMcpContext,
 } from './context.ts';
 import {
+    registerDocumentMcpMetadataTools,
+    registerDocumentMcpReadTools,
+    registerDocumentMcpWriteTools,
+} from './document-tools.ts';
+import { canUseMcpScope } from './finance-tool-dispatcher.ts';
+import type { McpFinanceCall } from './finance-tool-types.ts';
+import {
     type McpMutationServices,
     registerMutationMcpTools,
 } from './mutation-tools.ts';
-import { MCP_SESSION_SCOPE, MCP_WRITE_SCOPE } from './oauth.ts';
+import {
+    MCP_FILE_READ_SCOPE,
+    MCP_MANAGE_SCOPE,
+    MCP_WRITE_SCOPE,
+} from './oauth.ts';
 import { type McpReadServices, registerReadMcpTools } from './read-tools.ts';
+import { registerRecordMcpWriteTools } from './record-tools.ts';
+import { registerReportMcpReadTools } from './report-tools.ts';
+import {
+    registerTransactionMcpReadTools,
+    registerTransactionMcpWriteTools,
+} from './transaction-tools.ts';
 
 export const NUMERA_MCP_SERVER_NAME = 'numera-now';
 export const NUMERA_MCP_SERVER_VERSION = '0.1.0';
@@ -19,6 +36,7 @@ export const NUMERA_MCP_SERVER_VERSION = '0.1.0';
 export type NumeraMcpServerOptions = {
     readServices?: McpReadServices;
     mutationServices?: McpMutationServices;
+    callFinance?: McpFinanceCall;
 };
 
 export const registerBaseMcpTools = (
@@ -62,12 +80,23 @@ export const createNumeraMcpServer = (
     if (options.readServices) {
         registerReadMcpTools(server, context, options.readServices);
     }
-    const scopes = context.authInfo.scopes;
-    if (
-        options.mutationServices &&
-        (scopes.includes(MCP_WRITE_SCOPE) || scopes.includes(MCP_SESSION_SCOPE))
-    ) {
+    if (options.mutationServices && canUseMcpScope(context, MCP_WRITE_SCOPE)) {
         registerMutationMcpTools(server, context, options.mutationServices);
+    }
+
+    const call = options.callFinance;
+    if (call) {
+        registerTransactionMcpReadTools(server, call);
+        registerReportMcpReadTools(server, call);
+        registerDocumentMcpMetadataTools(server, call);
+        if (canUseMcpScope(context, MCP_FILE_READ_SCOPE)) {
+            registerDocumentMcpReadTools(server, call);
+        }
+        if (canUseMcpScope(context, MCP_MANAGE_SCOPE)) {
+            registerTransactionMcpWriteTools(server, call);
+            registerRecordMcpWriteTools(server, call);
+            registerDocumentMcpWriteTools(server, call);
+        }
     }
 
     return server;

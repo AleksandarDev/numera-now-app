@@ -576,32 +576,32 @@ export const insertTransactionSchema = createInsertSchema(transactions, {
     splitType: z.enum(['parent', 'child']).optional(),
 });
 
-export const createTransactionSchema = insertTransactionSchema
-    .omit({
-        id: true,
-        statusChangedAt: true,
-        statusChangedBy: true,
-        deletedAt: true,
-        deletedBy: true,
-        deleteReason: true,
-        restoredAt: true,
-        restoredBy: true,
-        restoreReason: true,
-    })
-    .refine(
-        (data) => {
-            // For draft transactions, allow missing fields
-            if (data.status === 'draft') {
-                return true;
-            }
-            // For non-draft transactions, ensure at least payee or payeeCustomerId is provided
-            return !!data.payee || !!data.payeeCustomerId;
-        },
-        {
-            message:
-                'Please select a payee or customer to complete the transaction.',
-        },
-    );
+export const transactionMutationFieldsSchema = insertTransactionSchema.omit({
+    id: true,
+    statusChangedAt: true,
+    statusChangedBy: true,
+    deletedAt: true,
+    deletedBy: true,
+    deleteReason: true,
+    restoredAt: true,
+    restoredBy: true,
+    restoreReason: true,
+});
+
+export const createTransactionSchema = transactionMutationFieldsSchema.refine(
+    (data) => {
+        // For draft transactions, allow missing fields
+        if (data.status === 'draft') {
+            return true;
+        }
+        // For non-draft transactions, ensure at least payee or payeeCustomerId is provided
+        return !!data.payee || !!data.payeeCustomerId;
+    },
+    {
+        message:
+            'Please select a payee or customer to complete the transaction.',
+    },
+);
 
 // Transaction status history table
 export const transactionStatusHistory = pgTable(

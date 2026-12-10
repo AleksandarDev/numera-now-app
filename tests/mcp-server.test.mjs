@@ -99,11 +99,12 @@ const createMockMutationServices = () => {
     };
 };
 
-const connectWithScopes = async (testContext, scopes) => {
+const connectWithScopes = async (testContext, scopes, callFinance) => {
     const mutations = createMockMutationServices();
     const server = createNumeraMcpServer(createTestContext(scopes), {
         readServices: createMockReadServices().services,
         mutationServices: mutations.services,
+        callFinance,
     });
     const client = new Client({ name: 'numera-test-client', version: '0.1.0' });
     const [clientTransport, serverTransport] =
@@ -296,6 +297,51 @@ test('OAuth write scope exposes mutations with the existing purge confirmation',
         {
             name: 'deleteTransaction',
             input: { userId: 'user_test_123', id: 'transaction_1' },
+        },
+    ]);
+});
+
+test('expanded MCP capabilities get tool discovery only after separate consent', async (t) => {
+    const calls = [];
+    const callFinance = async (route) => {
+        calls.push(route);
+        return {
+            content: [{ type: 'text', text: 'ok' }],
+        };
+    };
+    const { client: existingClient } = await connectWithScopes(
+        t,
+        ['numera:read', 'numera:write'],
+        callFinance,
+    );
+    const existing = (await existingClient.listTools()).tools.map(
+        (tool) => tool.name,
+    );
+    assert.ok(existing.includes('numera_get_balance_sheet'));
+    assert.ok(existing.includes('numera_get_split_group'));
+    assert.ok(existing.includes('numera_delete_transaction'));
+    assert.ok(!existing.includes('numera_import_transactions'));
+    assert.ok(!existing.includes('numera_get_document_download_url'));
+    const { client } = await connectWithScopes(
+        t,
+        ['numera:read', 'numera:manage', 'numera:files:read'],
+        callFinance,
+    );
+    const enabled = (await client.listTools()).tools.map((tool) => tool.name);
+    assert.ok(enabled.includes('numera_prepare_document_upload'));
+    assert.ok(enabled.includes('numera_get_document_download_url'));
+    assert.ok(enabled.includes('numera_import_transactions'));
+    assert.ok(!enabled.includes('numera_delete_transaction'));
+    const report = await client.callTool({
+        name: 'numera_get_income_statement',
+        arguments: { from: '2026-01-01', to: '2026-12-10' },
+    });
+    assert.equal(report.isError, undefined);
+    assert.deepEqual(calls, [
+        {
+            method: 'GET',
+            path: '/reports/income-statement',
+            query: { from: '2026-01-01', to: '2026-12-10' },
         },
     ]);
 });

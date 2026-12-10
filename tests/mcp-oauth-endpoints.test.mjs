@@ -97,7 +97,7 @@ test('public registration and authorization support a loopback port chosen by th
         code_challenge: challenge,
         state: 'request-state',
         resource,
-        scope: 'offline_access numera:read',
+        scope: 'offline_access numera:files:read numera:manage',
     });
     const authorization = await request('authorize', {}, params);
     assert.equal(authorization.status, 303);
@@ -113,7 +113,7 @@ test('public registration and authorization support a loopback port chosen by th
                 name: 'Codex',
                 redirectUri: callback,
                 resource,
-                scopes: ['numera:read'],
+                scopes: ['numera:read', 'numera:manage', 'numera:files:read'],
                 state: 'request-state',
                 codeChallenge: challenge,
             },

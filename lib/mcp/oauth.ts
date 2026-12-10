@@ -1,9 +1,18 @@
 export const MCP_READ_SCOPE = 'numera:read';
 export const MCP_WRITE_SCOPE = 'numera:write';
+export const MCP_MANAGE_SCOPE = 'numera:manage';
+export const MCP_FILE_READ_SCOPE = 'numera:files:read';
 export const MCP_SESSION_SCOPE = 'numera:user';
 export const MCP_OAUTH_ACCESS_TOKEN_PREFIX = 'numera_at_';
 
-export type McpScope = typeof MCP_READ_SCOPE | typeof MCP_WRITE_SCOPE;
+export const MCP_OAUTH_SCOPES = [
+    MCP_READ_SCOPE,
+    MCP_WRITE_SCOPE,
+    MCP_MANAGE_SCOPE,
+    MCP_FILE_READ_SCOPE,
+] as const;
+
+export type McpScope = (typeof MCP_OAUTH_SCOPES)[number];
 
 export type McpOAuthConfig = {
     issuer: string;
@@ -78,7 +87,7 @@ export const protectedResourceMetadata = (config: McpOAuthConfig) => ({
     resource: config.resource,
     resource_name: 'Numera',
     authorization_servers: [config.issuer],
-    scopes_supported: [MCP_READ_SCOPE, MCP_WRITE_SCOPE],
+    scopes_supported: MCP_OAUTH_SCOPES,
     bearer_methods_supported: ['header'],
 });
 
@@ -95,7 +104,7 @@ export const authorizationServerMetadata = (config: McpOAuthConfig) => {
         code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['none'],
         revocation_endpoint_auth_methods_supported: ['none'],
-        scopes_supported: [MCP_READ_SCOPE, MCP_WRITE_SCOPE],
+        scopes_supported: MCP_OAUTH_SCOPES,
         authorization_response_iss_parameter_supported: true,
     };
 };

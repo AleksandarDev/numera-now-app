@@ -1,14 +1,42 @@
 import { UTCDate } from '@date-fns/utc';
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { endOfDay, parse, startOfYear } from 'date-fns';
-import { and, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import {
+    and,
+    eq,
+    gte,
+    inArray,
+    isNull,
+    lte,
+    ne,
+    notExists,
+    or,
+    sql,
+} from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { db } from '@/db/drizzle';
 import { accounts, transactions } from '@/db/schema';
 import { calculateAccountBalance } from '@/lib/accounting';
+import { clerkMiddleware, getAuth } from '@/lib/finance-route-auth';
+
+const hasNoForeignAccounts = (userId: string) =>
+    notExists(
+        db
+            .select({ id: accounts.id })
+            .from(accounts)
+            .where(
+                and(
+                    ne(accounts.userId, userId),
+                    or(
+                        eq(accounts.id, transactions.accountId),
+                        eq(accounts.id, transactions.debitAccountId),
+                        eq(accounts.id, transactions.creditAccountId),
+                    ),
+                ),
+            ),
+    );
 
 const app = new Hono()
     .get(
@@ -81,6 +109,7 @@ const app = new Hono()
                     .from(transactions)
                     .where(
                         and(
+                            hasNoForeignAccounts(auth.userId),
                             inArray(
                                 transactions.debitAccountId,
                                 nonReadOnlyAccountIds,
@@ -108,6 +137,7 @@ const app = new Hono()
                     .from(transactions)
                     .where(
                         and(
+                            hasNoForeignAccounts(auth.userId),
                             inArray(
                                 transactions.creditAccountId,
                                 nonReadOnlyAccountIds,
@@ -326,6 +356,7 @@ const app = new Hono()
                     .from(transactions)
                     .where(
                         and(
+                            hasNoForeignAccounts(auth.userId),
                             inArray(
                                 transactions.debitAccountId,
                                 nonReadOnlyAccountIds,
@@ -352,6 +383,7 @@ const app = new Hono()
                     .from(transactions)
                     .where(
                         and(
+                            hasNoForeignAccounts(auth.userId),
                             inArray(
                                 transactions.creditAccountId,
                                 nonReadOnlyAccountIds,

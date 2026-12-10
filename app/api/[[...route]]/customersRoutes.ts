@@ -1,17 +1,12 @@
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
-import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, ne, or, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import { db } from '@/db/drizzle';
-import {
-    auditEvents,
-    customerIbans,
-    customers,
-    insertCustomerSchema,
-} from '@/db/schema';
+import { auditEvents, customerIbans, customers } from '@/db/schema';
 import { type AuditAction, writeAuditEvent } from '@/lib/audit';
 import {
     fetchCustomerAvatarImage,
@@ -28,6 +23,15 @@ import {
     getCustomerProfileRevertConflicts,
     type SnapshotRecord,
 } from '@/lib/customer-lifecycle';
+import {
+    createCustomerPayload,
+    updateCustomerPayload,
+} from '@/lib/finance-record-schemas';
+import {
+    clerkMiddleware,
+    getAuth,
+    getFinanceRouteSource,
+} from '@/lib/finance-route-auth';
 import { listCustomers } from '@/lib/services/finance-entities';
 
 type DeletedMode = 'include' | 'only';
@@ -35,16 +39,14 @@ type CustomerRow = typeof customers.$inferSelect;
 type CustomerIbanRow = typeof customerIbans.$inferSelect;
 type CustomerUpdate = Partial<typeof customers.$inferInsert>;
 
-type CustomerData = {
-    name?: string | null;
-    website?: string | null;
-    avatarImage?: string | null;
-    vatNumber?: string | null;
-    address?: string | null;
-    contactEmail?: string | null;
-    contactTelephone?: string | null;
-    country?: string | null;
-};
+const requiredProfileFields = [
+    'name',
+    'vatNumber',
+    'address',
+    'contactEmail',
+    'contactTelephone',
+    'country',
+] as const;
 
 const customerLifecycleSchema = z.object({
     reason: z.string().max(500).optional(),
@@ -54,55 +56,42 @@ const customerRevertSchema = customerLifecycleSchema.extend({
     auditEventId: z.string().min(1),
 });
 
-const customerPayloadSchema = insertCustomerSchema
-    .omit({
-        id: true,
-        userId: true,
-        isComplete: true,
-        isDeleted: true,
-        deletedAt: true,
-        deletedBy: true,
-        deleteReason: true,
-        restoredAt: true,
-        restoredBy: true,
-        restoreReason: true,
-        avatarImage: true,
-    })
-    .extend({
-        name: z.string().min(1),
-        website: z.string().max(2048).nullable().optional(),
-    });
-
-type CustomerPayload = z.infer<typeof customerPayloadSchema>;
-type CustomerWriteValues = CustomerPayload & {
-    website: string | null;
-    avatarImage: string | null;
+type CustomerPatch = z.infer<typeof updateCustomerPayload>;
+type CustomerWebsiteFields = {
+    website?: string | null;
+    avatarImage?: string | null;
 };
 
-const isCustomerComplete = (customer: CustomerData): boolean => {
-    return !!(
-        customer.name &&
-        customer.vatNumber &&
-        customer.address &&
-        customer.contactEmail &&
-        customer.contactTelephone &&
-        customer.country
+const isCustomerComplete = (customer: CustomerPatch) =>
+    requiredProfileFields.every((field) => Boolean(customer[field]));
+
+const isCustomerCompleteAfterPatch = (values: CustomerPatch) => {
+    const checks = requiredProfileFields.map((field) =>
+        values[field] === undefined
+            ? sql`nullif(${customers[field]}, '') IS NOT NULL`
+            : sql`${Boolean(values[field])}::boolean`,
     );
+
+    return sql<boolean>`(${sql.join(checks, sql` AND `)})`;
 };
 
-const prepareCustomerWriteValues = async (
-    values: CustomerPayload,
+const prepareCustomerWriteValues = async <Payload extends CustomerPatch>(
+    values: Payload,
     existingCustomer?: CustomerRow | null,
 ): Promise<
     | {
           ok: true;
-          values: CustomerWriteValues;
+          values: Payload & CustomerWebsiteFields;
       }
     | {
           ok: false;
           error: string;
       }
 > => {
+    if (existingCustomer && values.website === undefined) {
+        return { ok: true, values };
+    }
+
     const submittedWebsite = values.website?.trim() ?? '';
     const website = normalizeCustomerWebsite(submittedWebsite);
 
@@ -327,6 +316,63 @@ const writeCustomerIbanAuditEvent = async ({
         },
         revertedFromEventId,
     });
+};
+
+const writeOwnFirmCustomer = async ({
+    userId,
+    customerId,
+    statement,
+    source,
+}: {
+    userId: string;
+    customerId: string;
+    statement: BatchItem<'pg'> & { _: { result: CustomerRow[] } };
+    source: string;
+}) => {
+    const activeOwnFirm = and(
+        eq(customers.userId, userId),
+        eq(customers.isOwnFirm, true),
+        eq(customers.isDeleted, false),
+    );
+    const selectedOwnFirm = db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(and(activeOwnFirm, eq(customers.id, customerId)));
+
+    // Serialize concurrent selections and commit the new designation and the
+    // previous designation changes together.
+    const [, [customer], unmarked] = await db.batch([
+        db.execute(sql`
+            SELECT pg_advisory_xact_lock(
+                hashtext('numera.customer.own-firm'),
+                hashtext(${userId})
+            )
+        `),
+        statement,
+        db
+            .update(customers)
+            .set({ isOwnFirm: false })
+            .where(
+                and(
+                    activeOwnFirm,
+                    ne(customers.id, customerId),
+                    exists(selectedOwnFirm),
+                ),
+            )
+            .returning(),
+    ]);
+
+    for (const updatedRow of unmarked) {
+        await writeCustomerAuditEvent({
+            action: 'update',
+            userId,
+            before: { ...updatedRow, isOwnFirm: true },
+            after: updatedRow,
+            source,
+        });
+    }
+
+    return customer;
 };
 
 const unmarkOtherOwnFirmCustomers = async ({
@@ -1128,7 +1174,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator('json', customerPayloadSchema),
+        zValidator('json', createCustomerPayload),
         async (ctx) => {
             const auth = getAuth(ctx);
             const values = ctx.req.valid('json');
@@ -1144,29 +1190,34 @@ const app = new Hono()
 
             const isComplete = isCustomerComplete(preparedValues.values);
 
-            if (values.isOwnFirm) {
-                await unmarkOtherOwnFirmCustomers({
-                    userId: auth.userId,
-                    source: 'customers_create_unmark_own_firm',
-                });
-            }
-
-            const [data] = await db
+            const customerId = createId();
+            const statement = db
                 .insert(customers)
                 .values({
-                    id: createId(),
+                    id: customerId,
                     userId: auth.userId,
                     isComplete,
                     ...preparedValues.values,
                 })
                 .returning();
+            const data = values.isOwnFirm
+                ? await writeOwnFirmCustomer({
+                      userId: auth.userId,
+                      customerId,
+                      statement,
+                      source: getFinanceRouteSource(
+                          ctx,
+                          'customers_create_unmark_own_firm',
+                      ),
+                  })
+                : (await statement)[0];
 
             await writeCustomerAuditEvent({
                 action: 'create',
                 userId: auth.userId,
                 before: null,
                 after: data,
-                source: 'customers_create',
+                source: getFinanceRouteSource(ctx, 'customers_create'),
             });
 
             return ctx.json({ data });
@@ -1181,7 +1232,7 @@ const app = new Hono()
                 id: z.string().optional(),
             }),
         ),
-        zValidator('json', customerPayloadSchema),
+        zValidator('json', updateCustomerPayload),
         async (ctx) => {
             const auth = getAuth(ctx);
             const { id } = ctx.req.valid('param');
@@ -1193,6 +1244,13 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            if (Object.keys(values).length === 0) {
+                return ctx.json(
+                    { error: 'No customer changes supplied.' },
+                    400,
+                );
             }
 
             const existingCustomer = await getAuthorizedCustomer({
@@ -1212,31 +1270,42 @@ const app = new Hono()
                 return ctx.json({ error: preparedValues.error }, 400);
             }
 
-            const isComplete = isCustomerComplete(preparedValues.values);
-
-            if (values.isOwnFirm) {
-                await unmarkOtherOwnFirmCustomers({
-                    userId: auth.userId,
-                    exceptId: id,
-                    source: 'customers_update_unmark_own_firm',
-                });
-            }
-
-            const [data] = await db
+            const statement = db
                 .update(customers)
                 .set({
-                    isComplete,
+                    isComplete: isCustomerCompleteAfterPatch(values),
                     ...preparedValues.values,
                 })
-                .where(eq(customers.id, id))
+                .where(
+                    and(
+                        eq(customers.id, id),
+                        eq(customers.userId, auth.userId),
+                        customerDeletedFilter(),
+                    ),
+                )
                 .returning();
+            const data = values.isOwnFirm
+                ? await writeOwnFirmCustomer({
+                      userId: auth.userId,
+                      customerId: id,
+                      statement,
+                      source: getFinanceRouteSource(
+                          ctx,
+                          'customers_update_unmark_own_firm',
+                      ),
+                  })
+                : (await statement)[0];
+
+            if (!data) {
+                return ctx.json({ error: 'Not found.' }, 404);
+            }
 
             await writeCustomerAuditEvent({
                 action: 'update',
                 userId: auth.userId,
                 before: existingCustomer,
                 after: data,
-                source: 'customers_update',
+                source: getFinanceRouteSource(ctx, 'customers_update'),
             });
 
             return ctx.json({ data });

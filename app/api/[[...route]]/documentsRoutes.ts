@@ -1,7 +1,6 @@
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
-import { aliasedTable, and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { aliasedTable, and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
@@ -13,12 +12,15 @@ import {
     documentTypes,
     transactions,
 } from '@/db/schema';
-import { writeAuditEvent } from '@/lib/audit';
+import { buildAuditEventValues, writeAuditEvent } from '@/lib/audit';
 import {
     deleteDocument,
     generateDownloadUrl,
+    generateMcpDocumentDownloadUrl,
+    generateMcpDocumentUploadUrl,
     generateStandaloneUploadUrl,
     generateUploadUrl,
+    inspectMcpDocumentUpload,
     verifyStoragePathOwnership,
 } from '@/lib/azure-storage';
 import { categorizeDocument } from '@/lib/document-categorization';
@@ -27,11 +29,26 @@ import {
     createDocumentSoftDeletePatch,
     DOCUMENT_SOFT_DELETE_BLOB_POLICY,
 } from '@/lib/document-lifecycle';
+import {
+    clerkMiddleware,
+    getAuth,
+    getFinanceRouteSource,
+    getMcpFinanceActor,
+} from '@/lib/finance-route-auth';
 import { listDocuments } from '@/lib/services/finance-entities';
+import {
+    createMcpDocumentUpload,
+    getMcpDocumentStoragePath,
+    isMcpUploadExtensionValid,
+    matchesMcpUploadFormat,
+    mcpDocumentUploadSchema,
+    readMcpDocumentUpload,
+} from '@/lib/services/mcp-document-upload';
 
 const getAuthorizedTransaction = async (
     transactionId: string,
     userId: string,
+    requireAllAccountsOwned = false,
 ) => {
     const creditAccounts = aliasedTable(accounts, 'creditAccounts');
     const debitAccounts = aliasedTable(accounts, 'debitAccounts');
@@ -65,6 +82,22 @@ const getAuthorizedTransaction = async (
                         eq(transactions.statusChangedBy, userId),
                     ),
                 ),
+                requireAllAccountsOwned
+                    ? and(
+                          or(
+                              isNull(transactions.accountId),
+                              eq(accounts.userId, userId),
+                          ),
+                          or(
+                              isNull(transactions.creditAccountId),
+                              eq(creditAccounts.userId, userId),
+                          ),
+                          or(
+                              isNull(transactions.debitAccountId),
+                              eq(debitAccounts.userId, userId),
+                          ),
+                      )
+                    : undefined,
                 isNull(transactions.deletedAt),
             ),
         );
@@ -207,10 +240,12 @@ const getAuthorizedDocument = async ({
     id,
     userId,
     deleted,
+    requireUploader = false,
 }: {
     id: string;
     userId: string;
     deleted?: 'include' | 'only';
+    requireUploader?: boolean;
 }) => {
     const [doc] = await db
         .select()
@@ -224,6 +259,8 @@ const getAuthorizedDocument = async ({
     if (doc.uploadedBy === userId) {
         return doc;
     }
+
+    if (requireUploader) return null;
 
     if (doc.transactionId) {
         const transaction = await getAuthorizedTransaction(
@@ -344,7 +381,243 @@ const getOrAutoCategorizeDocumentType = async (
     };
 };
 
+const isOwnedDocumentType = async (id: string, userId: string) => {
+    const [documentType] = await db
+        .select({ id: documentTypes.id })
+        .from(documentTypes)
+        .where(and(eq(documentTypes.id, id), eq(documentTypes.userId, userId)));
+    return !!documentType;
+};
+
+const saveMcpDocument = async (
+    intent: NonNullable<ReturnType<typeof readMcpDocumentUpload>>,
+    storagePath: string,
+) => {
+    const newDocument = {
+        id: intent.id,
+        transactionId: intent.transactionId,
+        documentTypeId: intent.documentTypeId,
+        fileName: intent.fileName,
+        fileSize: intent.fileSize,
+        mimeType: intent.mimeType,
+        storagePath,
+        uploadedBy: intent.userId,
+    };
+    const event = buildAuditEventValues({
+        userId: intent.userId,
+        actorUserId: intent.userId,
+        actorType: 'user',
+        action: 'create',
+        resourceType: 'document',
+        resourceId: intent.id,
+        resourceLabel: intent.fileName,
+        after: newDocument,
+        sourceMetadata: { source: 'mcp' },
+    });
+
+    // Neon HTTP does not support interactive transactions. Keep the document,
+    // optional link and audit event in one statement, including on concurrent retries.
+    const inserted = await db.execute(sql`
+        WITH new_document AS (
+            INSERT INTO documents (
+                id, transaction_id, document_type_id, file_name, file_size, mime_type,
+                storage_path, uploaded_by
+            ) VALUES (
+                ${newDocument.id}, ${newDocument.transactionId}, ${newDocument.documentTypeId},
+                ${newDocument.fileName}, ${newDocument.fileSize}, ${newDocument.mimeType},
+                ${newDocument.storagePath}, ${newDocument.uploadedBy}
+            )
+            ON CONFLICT (id) DO NOTHING
+            RETURNING id, transaction_id
+        ), new_link AS (
+            INSERT INTO document_transaction_links (id, document_id, transaction_id)
+            SELECT ${createId()}, id, transaction_id FROM new_document WHERE transaction_id IS NOT NULL
+        ), new_audit_event AS (
+            INSERT INTO audit_events (
+                id, user_id, actor_user_id, actor_type, action, resource_type,
+                resource_id, resource_label, "after", field_delta, source_metadata
+            )
+            SELECT ${event.id}, ${event.userId}, ${event.actorUserId}, ${event.actorType},
+                ${event.action}, ${event.resourceType}, id, ${event.resourceLabel},
+                ${JSON.stringify(event.after)}::jsonb, ${JSON.stringify(event.fieldDelta)}::jsonb,
+                ${JSON.stringify(event.sourceMetadata)}::jsonb
+            FROM new_document
+        )
+        SELECT id FROM new_document
+    `);
+    const data = await getAuthorizedDocument({
+        id: intent.id,
+        userId: intent.userId,
+        deleted: 'include',
+        requireUploader: true,
+    });
+    return { data, created: inserted.rows.length > 0 };
+};
+
 const app = new Hono()
+    .post('/mcp-uploads', async (ctx) => {
+        const actor = getMcpFinanceActor(ctx);
+        if (!actor) return ctx.notFound();
+        const parsed = mcpDocumentUploadSchema.safeParse(
+            await readJsonPayload(ctx),
+        );
+        if (!parsed.success) {
+            return ctx.json({ error: 'Invalid document upload details.' }, 422);
+        }
+        const input = parsed.data;
+        if (!isMcpUploadExtensionValid(input)) {
+            return ctx.json(
+                { error: 'The file extension must match the MIME type.' },
+                422,
+            );
+        }
+        if (
+            input.transactionId &&
+            !(await getAuthorizedTransaction(
+                input.transactionId,
+                actor.userId,
+                true,
+            ))
+        ) {
+            return ctx.json({ error: 'Transaction not found.' }, 404);
+        }
+
+        let documentTypeId: string;
+        try {
+            documentTypeId = await getOrAutoCategorizeDocumentType(
+                input.documentTypeId,
+                input.fileName,
+                actor.userId,
+            );
+        } catch (error) {
+            if (error instanceof Error) {
+                return ctx.json(
+                    { error: 'Could not load document types.' },
+                    500,
+                );
+            }
+            return ctx.json(
+                {
+                    error: 'Choose a type from numera_list_document_types. If you have no types, add one in Numera Settings under Document Types.',
+                },
+                400,
+            );
+        }
+        if (!(await isOwnedDocumentType(documentTypeId, actor.userId))) {
+            return ctx.json({ error: 'Document type not found.' }, 404);
+        }
+
+        try {
+            const { uploadExpiresAt, uploadId, storagePath } =
+                createMcpDocumentUpload({
+                    ...input,
+                    userId: actor.userId,
+                    transactionId: input.transactionId ?? null,
+                    documentTypeId,
+                });
+            return ctx.json(
+                {
+                    data: {
+                        uploadId,
+                        uploadUrl: generateMcpDocumentUploadUrl(
+                            storagePath,
+                            uploadExpiresAt,
+                        ),
+                        expiresAt: uploadExpiresAt.toISOString(),
+                        method: 'PUT',
+                        requiredHeaders: {
+                            'Content-Type': input.mimeType,
+                            'If-None-Match': '*',
+                            'x-ms-blob-type': 'BlockBlob',
+                        },
+                    },
+                },
+                201,
+            );
+        } catch {
+            return ctx.json(
+                { error: 'Failed to prepare the document upload.' },
+                500,
+            );
+        }
+    })
+    .post('/mcp-uploads/complete', async (ctx) => {
+        const actor = getMcpFinanceActor(ctx);
+        if (!actor) return ctx.notFound();
+        const parsed = z
+            .object({ uploadId: z.string().min(1).max(4096) })
+            .safeParse(await readJsonPayload(ctx));
+        const intent = parsed.success
+            ? readMcpDocumentUpload(parsed.data.uploadId, actor.userId)
+            : null;
+        if (!intent)
+            return ctx.json(
+                { error: 'Upload link is invalid or expired.' },
+                400,
+            );
+
+        const existing = await getAuthorizedDocument({
+            id: intent.id,
+            userId: actor.userId,
+            deleted: 'include',
+            requireUploader: true,
+        });
+        if (existing) return ctx.json({ data: existing });
+        if (
+            intent.transactionId &&
+            !(await getAuthorizedTransaction(
+                intent.transactionId,
+                actor.userId,
+                true,
+            ))
+        ) {
+            return ctx.json({ error: 'Transaction not found.' }, 404);
+        }
+        if (!(await isOwnedDocumentType(intent.documentTypeId, actor.userId))) {
+            return ctx.json({ error: 'Document type not found.' }, 404);
+        }
+
+        try {
+            const storagePath = getMcpDocumentStoragePath(intent);
+            const blob = await inspectMcpDocumentUpload(storagePath, intent);
+            if (blob.status === 'missing') {
+                return ctx.json(
+                    {
+                        error: 'Upload the file to the signed URL before completing.',
+                    },
+                    409,
+                );
+            }
+            if (
+                blob.status !== 'uploaded' ||
+                !matchesMcpUploadFormat(blob.header, intent.mimeType)
+            ) {
+                return ctx.json(
+                    {
+                        error: 'Uploaded file type or size differs from the declared file.',
+                    },
+                    422,
+                );
+            }
+            const { data, created } = await saveMcpDocument(
+                intent,
+                storagePath,
+            );
+            if (!data)
+                return ctx.json(
+                    { error: 'Failed to register the document.' },
+                    500,
+                );
+            return ctx.json({ data }, created ? 201 : 200);
+        } catch {
+            return ctx.json(
+                {
+                    error: 'Failed to verify or register the document upload.',
+                },
+                500,
+            );
+        }
+    })
     // Get all documents (with filters)
     .get(
         '/',
@@ -667,6 +940,7 @@ const app = new Hono()
     // Get download URL for a document
     .get('/:id/download-url', clerkMiddleware(), async (ctx) => {
         const auth = getAuth(ctx);
+        const mcpActor = getMcpFinanceActor(ctx);
         const { id } = ctx.req.param();
         const deleted = parseDeletedMode(ctx);
 
@@ -678,19 +952,40 @@ const app = new Hono()
             const doc = await getAuthorizedDocument({
                 id,
                 userId: auth.userId,
-                deleted,
+                deleted: mcpActor ? undefined : deleted,
+                requireUploader: !!mcpActor,
             });
 
-            if (!doc) {
+            if (
+                !doc ||
+                (mcpActor &&
+                    (!verifyStoragePathOwnership(
+                        doc.storagePath,
+                        auth.userId,
+                    ) ||
+                        doc.storagePath
+                            .split('/')
+                            .some(
+                                (part) =>
+                                    !/^[-.\w]+$/u.test(part) ||
+                                    part === '.' ||
+                                    part === '..',
+                            )))
+            ) {
                 return ctx.json({ error: 'Document not found.' }, 404);
             }
 
-            const downloadUrl = generateDownloadUrl(doc.storagePath);
+            const downloadUrl = mcpActor
+                ? generateMcpDocumentDownloadUrl(doc.storagePath)
+                : generateDownloadUrl(doc.storagePath);
 
             return ctx.json({
                 data: {
                     downloadUrl,
                     fileName: doc.fileName,
+                    ...(mcpActor
+                        ? { mimeType: doc.mimeType, expiresInSeconds: 300 }
+                        : {}),
                 },
             });
         } catch (error) {
@@ -722,6 +1017,7 @@ const app = new Hono()
                 const doc = await getAuthorizedDocument({
                     id,
                     userId: auth.userId,
+                    requireUploader: !!getMcpFinanceActor(ctx),
                 });
 
                 if (!doc) {
@@ -762,7 +1058,7 @@ const app = new Hono()
                     userId: auth.userId,
                     before: doc,
                     after: updatedDoc,
-                    source: 'documents_update',
+                    source: getFinanceRouteSource(ctx, 'documents_update'),
                 });
 
                 return ctx.json({ data: updatedDoc });
@@ -1070,6 +1366,7 @@ const app = new Hono()
             const auth = getAuth(ctx);
             const { id } = ctx.req.valid('param');
             const { transactionId } = ctx.req.valid('json');
+            const fromMcp = !!getMcpFinanceActor(ctx);
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
@@ -1080,6 +1377,7 @@ const app = new Hono()
                 const doc = await getAuthorizedDocument({
                     id,
                     userId: auth.userId,
+                    requireUploader: fromMcp,
                 });
 
                 if (!doc) {
@@ -1090,6 +1388,7 @@ const app = new Hono()
                 const transaction = await getAuthorizedTransaction(
                     transactionId,
                     auth.userId,
+                    fromMcp,
                 );
 
                 if (!transaction) {
@@ -1114,7 +1413,7 @@ const app = new Hono()
                     userId: auth.userId,
                     before: doc,
                     after: updatedDoc,
-                    source: 'documents_link',
+                    source: getFinanceRouteSource(ctx, 'documents_link'),
                 });
 
                 return ctx.json({ data: updatedDoc });
@@ -1138,6 +1437,7 @@ const app = new Hono()
         async (ctx) => {
             const auth = getAuth(ctx);
             const { id } = ctx.req.valid('param');
+            const fromMcp = !!getMcpFinanceActor(ctx);
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
@@ -1147,6 +1447,7 @@ const app = new Hono()
                 const doc = await getAuthorizedDocument({
                     id,
                     userId: auth.userId,
+                    requireUploader: fromMcp,
                 });
 
                 if (!doc) {
@@ -1171,11 +1472,18 @@ const app = new Hono()
                 const transactionId = payload.success
                     ? payload.data.transactionId
                     : undefined;
+                if (fromMcp && !transactionId) {
+                    return ctx.json(
+                        { error: 'Choose a transaction to detach.' },
+                        400,
+                    );
+                }
 
                 if (transactionId) {
                     const transaction = await getAuthorizedTransaction(
                         transactionId,
                         auth.userId,
+                        fromMcp,
                     );
 
                     if (!transaction) {
@@ -1222,7 +1530,7 @@ const app = new Hono()
                     userId: auth.userId,
                     before: doc,
                     after: updatedDoc,
-                    source: 'documents_unlink',
+                    source: getFinanceRouteSource(ctx, 'documents_unlink'),
                 });
 
                 return ctx.json({ data: updatedDoc });

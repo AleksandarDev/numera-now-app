@@ -1,5 +1,4 @@
 import { UTCDate } from '@date-fns/utc';
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
 import {
@@ -8,10 +7,12 @@ import {
     asc,
     desc,
     eq,
+    gte,
     ilike,
     inArray,
     isNotNull,
     isNull,
+    lte,
     or,
     sql,
 } from 'drizzle-orm';
@@ -19,16 +20,24 @@ import { type Context, Hono } from 'hono';
 import { type ZodIssue, z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
+    accountingPeriods,
     accounts,
     createTransactionSchema,
     customers,
     settings,
     tags,
+    transactionMutationFieldsSchema,
     transactionStatusHistory,
     transactions,
     transactionTags,
 } from '@/db/schema';
+import { validateDateNotInClosedPeriod } from '@/lib/accounting-periods';
 import { writeAuditEvent } from '@/lib/audit';
+import {
+    clerkMiddleware,
+    getAuth,
+    getMcpFinanceActor,
+} from '@/lib/finance-route-auth';
 import { listTransactions } from '@/lib/services/finance-entities';
 import {
     createTransactionRestorePatch,
@@ -66,6 +75,127 @@ const transactionLifecycleSchema = z.object({
 const transactionPurgeSchema = transactionLifecycleSchema.extend({
     confirm: z.literal(true),
 });
+
+const transactionEditSchema = transactionMutationFieldsSchema.partial().extend({
+    status: z.enum(['draft', 'pending', 'completed', 'reconciled']).optional(),
+    tagIds: z.array(z.string()).optional(),
+});
+
+const accountReferences = (values: {
+    accountId?: string | null;
+    creditAccountId?: string | null;
+    debitAccountId?: string | null;
+}) =>
+    [values.accountId, values.creditAccountId, values.debitAccountId].filter(
+        (id): id is string => Boolean(id),
+    );
+
+const statusOrder = ['draft', 'pending', 'completed', 'reconciled'];
+
+const getReferenceError = async (
+    userId: string,
+    references: {
+        payeeCustomerId?: string | null;
+        tagIds?: string[];
+    }[],
+): Promise<string | null> => {
+    const customerIds = [
+        ...new Set(
+            references
+                .map(({ payeeCustomerId }) => payeeCustomerId)
+                .filter((id): id is string => Boolean(id)),
+        ),
+    ];
+    const tagIds = [...new Set(references.flatMap((row) => row.tagIds ?? []))];
+    if (customerIds.length > 0) {
+        const found = await db
+            .select({ id: customers.id })
+            .from(customers)
+            .where(
+                and(
+                    eq(customers.userId, userId),
+                    eq(customers.isDeleted, false),
+                    inArray(customers.id, customerIds),
+                ),
+            );
+        if (found.length !== customerIds.length) {
+            return 'One or more customers were not found in your Numera account.';
+        }
+    }
+
+    if (tagIds.length > 0) {
+        const found = await db
+            .select({ id: tags.id })
+            .from(tags)
+            .where(and(eq(tags.userId, userId), inArray(tags.id, tagIds)));
+        if (found.length !== tagIds.length) {
+            return 'One or more tags were not found in your Numera account.';
+        }
+    }
+    return null;
+};
+
+const loadWriteAccounts = async (userId: string, ids: string[]) => {
+    const uniqueIds = [...new Set(ids)];
+    const found =
+        uniqueIds.length === 0
+            ? []
+            : await db
+                  .select({
+                      id: accounts.id,
+                      name: accounts.name,
+                      accountType: accounts.accountType,
+                      isReadOnly: accounts.isReadOnly,
+                  })
+                  .from(accounts)
+                  .where(
+                      and(
+                          inArray(accounts.id, uniqueIds),
+                          eq(accounts.userId, userId),
+                      ),
+                  );
+    if (found.length !== uniqueIds.length) {
+        return {
+            error: 'One or more accounts were not found in your Numera account.',
+        };
+    }
+    const readOnly = found.filter((account) => account.isReadOnly);
+    if (readOnly.length > 0) {
+        return {
+            error: `Cannot use read-only account(s) in transactions: ${readOnly.map((account) => account.name).join(', ')}`,
+        };
+    }
+    return { accounts: new Map(found.map((account) => [account.id, account])) };
+};
+
+const validateImportDates = async (
+    userId: string,
+    dates: Date[],
+): Promise<string | null> => {
+    const sorted = dates.toSorted((a, b) => a.getTime() - b.getTime());
+    if (sorted.length === 0) return null;
+    const closed = await db
+        .select({
+            startDate: accountingPeriods.startDate,
+            endDate: accountingPeriods.endDate,
+        })
+        .from(accountingPeriods)
+        .where(
+            and(
+                eq(accountingPeriods.userId, userId),
+                eq(accountingPeriods.status, 'closed'),
+                lte(accountingPeriods.startDate, sorted[sorted.length - 1]),
+                gte(accountingPeriods.endDate, sorted[0]),
+            ),
+        );
+    const blocked = closed.find(({ startDate, endDate }) =>
+        dates.some((date) => date >= startDate && date <= endDate),
+    );
+    if (!blocked) return null;
+    const start = blocked.startDate.toISOString().slice(0, 10);
+    const end = blocked.endDate.toISOString().slice(0, 10);
+    return `An import date falls within a closed accounting period (${start} to ${end}).`;
+};
 
 const readJsonPayload = async (ctx: Context) => {
     const contentType = ctx.req.header('content-type') ?? '';
@@ -240,79 +370,73 @@ const writeTransactionLifecycleAuditEvents = async ({
     }
 };
 
-// Helper function to record status change
-const recordStatusChange = async (
+const statusChangeValues = (
     transactionId: string,
     fromStatus: string | null,
     toStatus: string,
     changedBy: string,
     notes?: string,
-) => {
-    await db.insert(transactionStatusHistory).values({
-        id: createId(),
-        transactionId,
-        fromStatus,
-        toStatus,
-        changedBy,
-        notes,
-    });
-};
+) => ({
+    id: createId(),
+    transactionId,
+    fromStatus,
+    toStatus,
+    changedBy,
+    notes,
+});
 
-// Helper function to open an account and all its parent accounts
-const openAccountAndParents = async (accountId: string, userId: string) => {
-    if (!accountId) return;
-
-    // Get the account to check its code and current status
-    const [account] = await db
-        .select({ code: accounts.code, isOpen: accounts.isOpen })
-        .from(accounts)
-        .where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
-
-    if (!account) return;
-
-    // Get all accounts that need to be opened (this account and its parents)
-    const accountsToOpen: string[] = [];
-
-    if (account.code) {
-        // Find all parent accounts by code prefix
-        for (let i = 1; i <= account.code.length; i++) {
-            const codePrefix = account.code.substring(0, i);
-            const parentAccounts = await db
-                .select({ id: accounts.id })
-                .from(accounts)
-                .where(
-                    and(
-                        eq(accounts.code, codePrefix),
-                        eq(accounts.userId, userId),
-                        eq(accounts.isOpen, false), // Only get closed accounts
-                    ),
-                );
-
-            accountsToOpen.push(...parentAccounts.map((acc) => acc.id));
-        }
-    } else if (!account.isOpen) {
-        // If account has no code but is closed, open it
-        accountsToOpen.push(accountId);
-    }
-
-    // Open all the accounts that need to be opened
-    if (accountsToOpen.length > 0) {
-        await db
-            .update(accounts)
-            .set({ isOpen: true })
+const reverseTransactionStatus = async ({
+    id,
+    date,
+    fromStatus,
+    toStatus,
+    userId,
+    notes,
+}: {
+    id: string;
+    date: Date;
+    fromStatus: string;
+    toStatus: string;
+    userId: string;
+    notes: string;
+}) => {
+    const updated = db.$with('reversed_transaction').as(
+        db
+            .update(transactions)
+            .set({
+                status: toStatus,
+                statusChangedAt: new UTCDate(),
+                statusChangedBy: userId,
+            })
             .where(
                 and(
-                    inArray(accounts.id, accountsToOpen),
-                    eq(accounts.userId, userId),
+                    eq(transactions.id, id),
+                    eq(transactions.date, date),
+                    eq(transactions.status, fromStatus),
+                    isNull(transactions.deletedAt),
                 ),
-            );
-    }
+            )
+            .returning(),
+    );
+    const historyId = createId();
+    const history = db.$with('reversed_transaction_history').as(
+        db
+            .insert(transactionStatusHistory)
+            .select(sql`
+            select ${historyId}::text, ${updated.id}, ${fromStatus}::text, ${updated.status},
+                now(), ${userId}::text, ${notes}::text
+            from ${updated}
+        `)
+            .returning({ id: transactionStatusHistory.id }),
+    );
+    const [saved] = await db.with(updated, history).select().from(updated);
+    return saved;
 };
 
-// Optimized helper function to open multiple accounts and their parents in batch
-const openAccountsAndParentsBatch = async (
+const prepareAccountsToOpen = async (
     accountIds: string[],
     userId: string,
+    split?: { parentId: string; groupId: string },
 ) => {
     // Filter out empty/null values and dedupe
     const uniqueAccountIds = [...new Set(accountIds.filter(Boolean))];
@@ -369,19 +493,26 @@ const openAccountsAndParentsBatch = async (
         accountIdsToOpen.push(...parentAccounts.map((acc) => acc.id));
     }
 
-    // Dedupe and open all accounts in a single update
     const uniqueIdsToOpen = [...new Set(accountIdsToOpen)];
-    if (uniqueIdsToOpen.length > 0) {
-        await db
+    if (uniqueIdsToOpen.length === 0) return undefined;
+    return {
+        query: db
             .update(accounts)
             .set({ isOpen: true })
             .where(
                 and(
                     inArray(accounts.id, uniqueIdsToOpen),
                     eq(accounts.userId, userId),
+                    split
+                        ? sql`exists (
+                    select 1 from ${transactions}
+                    where ${transactions.id} = ${split.parentId}
+                        and ${transactions.splitGroupId} = ${split.groupId}
+                )`
+                        : undefined,
                 ),
-            );
-    }
+            ),
+    };
 };
 
 const app = new Hono()
@@ -1056,69 +1187,17 @@ const app = new Hono()
                 );
             }
 
-            // Check if any of the accounts are read-only
-            const accountIds = [
-                values.accountId,
-                values.creditAccountId,
-                values.debitAccountId,
-            ].filter(Boolean) as string[];
-            const uniqueAccountIds = [...new Set(accountIds)];
-            const accountMap = new Map<
-                string,
-                {
-                    id: string;
-                    name: string;
-                    isReadOnly: boolean;
-                    accountType: string;
-                }
-            >();
-            if (uniqueAccountIds.length > 0) {
-                const accountsToCheck = await db
-                    .select({
-                        id: accounts.id,
-                        name: accounts.name,
-                        isReadOnly: accounts.isReadOnly,
-                        accountType: accounts.accountType,
-                    })
-                    .from(accounts)
-                    .where(
-                        and(
-                            inArray(accounts.id, uniqueAccountIds),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
-
-                if (accountsToCheck.length !== uniqueAccountIds.length) {
-                    const foundIds = new Set(
-                        accountsToCheck.map((account) => account.id),
-                    );
-                    const missingIds = uniqueAccountIds.filter(
-                        (accountId) => !foundIds.has(accountId),
-                    );
-                    return ctx.json(
-                        {
-                            error: `Account(s) not found or not owned by user: ${missingIds.join(', ')}`,
-                        },
-                        400,
-                    );
-                }
-
-                for (const acc of accountsToCheck) {
-                    accountMap.set(acc.id, acc);
-                }
-
-                const readOnlyAccounts = accountsToCheck.filter(
-                    (acc) => acc.isReadOnly,
-                );
-                if (readOnlyAccounts.length > 0) {
-                    return ctx.json(
-                        {
-                            error: `Cannot use read-only account(s) in transactions: ${readOnlyAccounts.map((a) => a.name).join(', ')}`,
-                        },
-                        400,
-                    );
-                }
-            }
+            const referenceError = await getReferenceError(auth.userId, [
+                values,
+            ]);
+            if (referenceError) return ctx.json({ error: referenceError }, 400);
+            const checked = await loadWriteAccounts(
+                auth.userId,
+                accountReferences(values),
+            );
+            if (checked.error !== undefined)
+                return ctx.json({ error: checked.error }, 400);
+            const accountMap = checked.accounts;
 
             if (doubleEntryMode) {
                 if (values.creditAccountId) {
@@ -1162,19 +1241,10 @@ const app = new Hono()
                 }
             }
 
-            // Open accounts and their parents if they are closed
-            if (values.accountId) {
-                await openAccountAndParents(values.accountId, auth.userId);
-            }
-            if (values.creditAccountId) {
-                await openAccountAndParents(
-                    values.creditAccountId,
-                    auth.userId,
-                );
-            }
-            if (values.debitAccountId) {
-                await openAccountAndParents(values.debitAccountId, auth.userId);
-            }
+            const openAccounts = await prepareAccountsToOpen(
+                accountReferences(values),
+                auth.userId,
+            );
 
             const transactionId = createId();
             let status = values.status || 'draft';
@@ -1200,7 +1270,7 @@ const app = new Hono()
                 payeeCustomerId: transactionValues.payeeCustomerId || null,
             };
 
-            const [data] = await db
+            const insertTransaction = db
                 .insert(transactions)
                 .values({
                     id: transactionId,
@@ -1210,26 +1280,34 @@ const app = new Hono()
                     statusChangedBy: auth.userId,
                 })
                 .returning();
-
-            // Insert tags if provided
-            if (tagIds && tagIds.length > 0) {
-                await db.insert(transactionTags).values(
-                    tagIds.map((tagId) => ({
-                        id: createId(),
-                        transactionId: transactionId,
-                        tagId: tagId,
-                    })),
+            const insertHistory = db
+                .insert(transactionStatusHistory)
+                .values(
+                    statusChangeValues(
+                        transactionId,
+                        null,
+                        status,
+                        auth.userId,
+                        'Transaction created',
+                    ),
                 );
-            }
-
-            // Record initial status in history
-            await recordStatusChange(
-                transactionId,
-                null,
-                status,
-                auth.userId,
-                'Transaction created',
-            );
+            const selectedTags = [...new Set(tagIds)];
+            const [[data]] = await db.batch([
+                insertTransaction,
+                insertHistory,
+                ...(openAccounts ? [openAccounts.query] : []),
+                ...(selectedTags.length > 0
+                    ? [
+                          db.insert(transactionTags).values(
+                              selectedTags.map((tagId) => ({
+                                  id: createId(),
+                                  transactionId,
+                                  tagId,
+                              })),
+                          ),
+                      ]
+                    : []),
+            ]);
 
             return ctx.json({ data });
         },
@@ -1237,7 +1315,7 @@ const app = new Hono()
     .post(
         '/bulk-create',
         clerkMiddleware(),
-        zValidator('json', z.array(createTransactionSchema)),
+        zValidator('json', z.array(createTransactionSchema).min(1)),
         async (ctx) => {
             const auth = getAuth(ctx);
             const values = ctx.req.valid('json');
@@ -1285,71 +1363,19 @@ const app = new Hono()
                 }
             }
 
-            // Check if any of the accounts are read-only
-            const allAccountIds = values
-                .flatMap((v) => [
-                    v.accountId,
-                    v.creditAccountId,
-                    v.debitAccountId,
-                ])
-                .filter(Boolean) as string[];
-            const uniqueAccountIds = [...new Set(allAccountIds)];
-            const accountMap = new Map<
-                string,
-                {
-                    id: string;
-                    name: string;
-                    isReadOnly: boolean;
-                    accountType: string;
-                }
-            >();
-            if (uniqueAccountIds.length > 0) {
-                const accountsToCheck = await db
-                    .select({
-                        id: accounts.id,
-                        name: accounts.name,
-                        isReadOnly: accounts.isReadOnly,
-                        accountType: accounts.accountType,
-                    })
-                    .from(accounts)
-                    .where(
-                        and(
-                            inArray(accounts.id, uniqueAccountIds),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
+            const referenceError = await getReferenceError(auth.userId, values);
+            if (referenceError) return ctx.json({ error: referenceError }, 400);
+            const periodError = await validateImportDates(
+                auth.userId,
+                values.map((value) => value.date),
+            );
+            if (periodError) return ctx.json({ error: periodError }, 400);
 
-                if (accountsToCheck.length !== uniqueAccountIds.length) {
-                    const foundIds = new Set(
-                        accountsToCheck.map((account) => account.id),
-                    );
-                    const missingIds = uniqueAccountIds.filter(
-                        (accountId) => !foundIds.has(accountId),
-                    );
-                    return ctx.json(
-                        {
-                            error: `Account(s) not found or not owned by user: ${missingIds.join(', ')}`,
-                        },
-                        400,
-                    );
-                }
-
-                for (const acc of accountsToCheck) {
-                    accountMap.set(acc.id, acc);
-                }
-
-                const readOnlyAccounts = accountsToCheck.filter(
-                    (acc) => acc.isReadOnly,
-                );
-                if (readOnlyAccounts.length > 0) {
-                    return ctx.json(
-                        {
-                            error: `Cannot use read-only account(s) in transactions: ${readOnlyAccounts.map((a) => a.name).join(', ')}`,
-                        },
-                        400,
-                    );
-                }
-            }
+            const allAccountIds = values.flatMap(accountReferences);
+            const checked = await loadWriteAccounts(auth.userId, allAccountIds);
+            if (checked.error !== undefined)
+                return ctx.json({ error: checked.error }, 400);
+            const accountMap = checked.accounts;
 
             if (doubleEntryMode) {
                 for (const value of values) {
@@ -1399,23 +1425,39 @@ const app = new Hono()
                 }
             }
 
-            // Open accounts and their parents for all transactions (batched for efficiency)
-            await openAccountsAndParentsBatch(allAccountIds, auth.userId);
+            const openAccounts = await prepareAccountsToOpen(
+                allAccountIds,
+                auth.userId,
+            );
 
-            const data = await db
-                .insert(transactions)
-                .values(
-                    values.map((value) => ({
-                        id: createId(),
-                        ...value,
-                        // Convert empty strings to null for foreign key fields
-                        accountId: value.accountId || null,
-                        creditAccountId: value.creditAccountId || null,
-                        debitAccountId: value.debitAccountId || null,
-                        payeeCustomerId: value.payeeCustomerId || null,
-                    })),
-                )
-                .returning();
+            const importedRows = values.map((value) => ({
+                id: createId(),
+                ...value,
+                accountId: value.accountId || null,
+                creditAccountId: value.creditAccountId || null,
+                debitAccountId: value.debitAccountId || null,
+                payeeCustomerId: value.payeeCustomerId || null,
+                status: value.status ?? 'pending',
+                statusChangedAt: new UTCDate(),
+                statusChangedBy: auth.userId,
+            }));
+            const [data] = await db.batch([
+                db.insert(transactions).values(importedRows).returning(),
+                db
+                    .insert(transactionStatusHistory)
+                    .values(
+                        importedRows.map((row) =>
+                            statusChangeValues(
+                                row.id,
+                                null,
+                                row.status,
+                                auth.userId,
+                                'Transaction imported',
+                            ),
+                        ),
+                    ),
+                ...(openAccounts ? [openAccounts.query] : []),
+            ]);
 
             return ctx.json({ data });
         },
@@ -1639,30 +1681,22 @@ const app = new Hono()
                 id: z.string().optional(),
             }),
         ),
-        zValidator(
-            'json',
-            createTransactionSchema.and(
-                z.object({ tagIds: z.array(z.string()).optional() }),
-            ),
-            (result, ctx) => {
-                if (!result.success) {
-                    const errors = result.error.issues.map((issue) => {
-                        const path = issue.path.join('.');
-                        return path
-                            ? `${path}: ${issue.message}`
-                            : issue.message;
-                    });
-                    logValidationIssues(result.error.issues);
-                    return ctx.json(
-                        {
-                            error: errors.join('; '),
-                            validationErrors: result.error.issues,
-                        },
-                        400,
-                    );
-                }
-            },
-        ),
+        zValidator('json', transactionEditSchema, (result, ctx) => {
+            if (!result.success) {
+                const errors = result.error.issues.map((issue) => {
+                    const path = issue.path.join('.');
+                    return path ? `${path}: ${issue.message}` : issue.message;
+                });
+                logValidationIssues(result.error.issues);
+                return ctx.json(
+                    {
+                        error: errors.join('; '),
+                        validationErrors: result.error.issues,
+                    },
+                    400,
+                );
+            }
+        }),
         async (ctx) => {
             const auth = getAuth(ctx);
             const { id } = ctx.req.valid('param');
@@ -1689,6 +1723,8 @@ const app = new Hono()
                 .select({
                     status: transactions.status,
                     date: transactions.date,
+                    splitType: transactions.splitType,
+                    accountId: transactions.accountId,
                     creditAccountId: transactions.creditAccountId,
                     debitAccountId: transactions.debitAccountId,
                     amount: transactions.amount,
@@ -1727,10 +1763,96 @@ const app = new Hono()
                 return ctx.json({ error: 'Transaction not found.' }, 404);
             }
 
+            const effective = {
+                date: values.date ?? existingTransaction.date,
+                amount: values.amount ?? existingTransaction.amount,
+                accountId:
+                    values.accountId !== undefined
+                        ? values.accountId
+                        : existingTransaction.accountId,
+                creditAccountId:
+                    values.creditAccountId !== undefined
+                        ? values.creditAccountId
+                        : existingTransaction.creditAccountId,
+                debitAccountId:
+                    values.debitAccountId !== undefined
+                        ? values.debitAccountId
+                        : existingTransaction.debitAccountId,
+                payee:
+                    values.payee !== undefined
+                        ? values.payee
+                        : existingTransaction.payee,
+                payeeCustomerId:
+                    values.payeeCustomerId !== undefined
+                        ? values.payeeCustomerId
+                        : existingTransaction.payeeCustomerId,
+                status: values.status ?? existingTransaction.status,
+            };
+            const mcp = getMcpFinanceActor(ctx);
+            const referenceError = await getReferenceError(auth.userId, [
+                {
+                    payeeCustomerId:
+                        values.payeeCustomerId ===
+                        existingTransaction.payeeCustomerId
+                            ? undefined
+                            : values.payeeCustomerId,
+                    tagIds: values.tagIds,
+                },
+            ]);
+            if (referenceError) return ctx.json({ error: referenceError }, 400);
+
+            if (
+                effective.status !== 'draft' &&
+                !effective.payee &&
+                !effective.payeeCustomerId
+            ) {
+                return ctx.json(
+                    {
+                        error: 'Please select a payee or customer to complete the transaction.',
+                    },
+                    400,
+                );
+            }
+
+            if (
+                mcp &&
+                values.status &&
+                values.status !== existingTransaction.status
+            ) {
+                const currentIndex = statusOrder.indexOf(
+                    existingTransaction.status,
+                );
+                if (
+                    currentIndex < 0 ||
+                    values.status !== statusOrder[currentIndex + 1]
+                ) {
+                    return ctx.json(
+                        {
+                            error: 'Advance the transaction one status at a time. Use the dedicated tools to reverse a completed or reconciled status.',
+                        },
+                        400,
+                    );
+                }
+                if (values.status === 'reconciled') {
+                    const { getReconciliationStatus } = await import(
+                        '@/lib/reconciliation'
+                    );
+                    const reconciliation = await getReconciliationStatus(
+                        id,
+                        auth.userId,
+                    );
+                    if (!reconciliation.isReconciled) {
+                        return ctx.json(
+                            {
+                                error: 'This transaction does not meet the reconciliation requirements.',
+                            },
+                            400,
+                        );
+                    }
+                }
+            }
+
             // Check if the existing transaction date is in a closed period
-            const { validateDateNotInClosedPeriod } = await import(
-                '@/lib/accounting-periods'
-            );
             const existingDateError = await validateDateNotInClosedPeriod(
                 existingTransaction.date,
                 auth.userId,
@@ -1740,7 +1862,10 @@ const app = new Hono()
             }
 
             // If the date is being changed, check if the new date is in a closed period
-            if (values.date && values.date !== existingTransaction.date) {
+            if (
+                values.date &&
+                values.date.getTime() !== existingTransaction.date.getTime()
+            ) {
                 const newDateError = await validateDateNotInClosedPeriod(
                     values.date,
                     auth.userId,
@@ -1753,6 +1878,8 @@ const app = new Hono()
             // For reconciled transactions, only allow tags and notes to be changed
             if (existingTransaction.status === 'reconciled') {
                 const financialFieldsChanged =
+                    (values.accountId !== undefined &&
+                        values.accountId !== existingTransaction.accountId) ||
                     (values.creditAccountId !== undefined &&
                         values.creditAccountId !==
                             existingTransaction.creditAccountId) ||
@@ -1785,6 +1912,8 @@ const app = new Hono()
             // For completed transactions, prevent changes to financial fields
             if (existingTransaction.status === 'completed') {
                 const financialFieldsChanged =
+                    (values.accountId !== undefined &&
+                        values.accountId !== existingTransaction.accountId) ||
                     (values.creditAccountId !== undefined &&
                         values.creditAccountId !==
                             existingTransaction.creditAccountId) ||
@@ -1825,8 +1954,8 @@ const app = new Hono()
             );
 
             // Validate double-entry mode requirements (skip for draft transactions)
-            if (doubleEntryMode && values.status !== 'draft') {
-                if (!values.creditAccountId || !values.debitAccountId) {
+            if (doubleEntryMode && effective.status !== 'draft') {
+                if (!effective.creditAccountId || !effective.debitAccountId) {
                     const error =
                         'Double-entry mode is enabled. Both credit and debit accounts are required.';
                     console.error('[PATCH /transactions/:id]', error, {
@@ -1835,7 +1964,7 @@ const app = new Hono()
                     });
                     return ctx.json({ error }, 400);
                 }
-                if (values.accountId) {
+                if (effective.accountId) {
                     const error =
                         'Double-entry mode is enabled. Use creditAccountId and debitAccountId instead of accountId.';
                     console.error('[PATCH /transactions/:id]', error);
@@ -1843,50 +1972,21 @@ const app = new Hono()
                 }
             }
 
-            // Check if any of the accounts are read-only
-            const accountIds = [
-                values.accountId,
-                values.creditAccountId,
-                values.debitAccountId,
-            ].filter(Boolean) as string[];
-            const accountMap = new Map<
-                string,
-                {
-                    id: string;
-                    name: string;
-                    isReadOnly: boolean;
-                    accountType: string;
-                }
-            >();
-            if (accountIds.length > 0) {
-                const accountsToCheck = await db
-                    .select({
-                        id: accounts.id,
-                        name: accounts.name,
-                        isReadOnly: accounts.isReadOnly,
-                        accountType: accounts.accountType,
-                    })
-                    .from(accounts)
-                    .where(
-                        and(
-                            inArray(accounts.id, accountIds),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
-
-                for (const acc of accountsToCheck) {
-                    accountMap.set(acc.id, acc);
-                }
-
-                const readOnlyAccounts = accountsToCheck.filter(
-                    (acc) => acc.isReadOnly,
+            if (mcp && effective.amount < 0 && !effective.accountId) {
+                return ctx.json(
+                    {
+                        error: 'When using debit and credit accounts, amount must be positive or zero.',
+                    },
+                    400,
                 );
-                if (readOnlyAccounts.length > 0) {
-                    const error = `Cannot use read-only account(s) in transactions: ${readOnlyAccounts.map((a) => a.name).join(', ')}`;
-                    console.error('[PATCH /transactions/:id]', error);
-                    return ctx.json({ error }, 400);
-                }
             }
+            const checked = await loadWriteAccounts(
+                auth.userId,
+                accountReferences(mcp ? effective : values),
+            );
+            if (checked.error !== undefined)
+                return ctx.json({ error: checked.error }, 400);
+            const accountMap = checked.accounts;
 
             if (doubleEntryMode) {
                 if (values.creditAccountId) {
@@ -1995,34 +2095,17 @@ const app = new Hono()
                 ...cleanedValues,
             };
 
-            if (autoDraftToPending && existingTransaction.status === 'draft') {
-                const effectivePayeeCustomerId =
-                    values.payeeCustomerId !== undefined
-                        ? values.payeeCustomerId
-                        : existingTransaction.payeeCustomerId;
-                const effectivePayee =
-                    values.payee !== undefined
-                        ? values.payee
-                        : existingTransaction.payee;
-                const effectiveCreditAccountId =
-                    values.creditAccountId !== undefined
-                        ? values.creditAccountId
-                        : existingTransaction.creditAccountId;
-                const effectiveDebitAccountId =
-                    values.debitAccountId !== undefined
-                        ? values.debitAccountId
-                        : existingTransaction.debitAccountId;
-
-                const hasPayee = !!effectivePayee || !!effectivePayeeCustomerId;
-                const hasRequiredAccounts =
-                    !doubleEntryMode ||
-                    (!!effectiveCreditAccountId && !!effectiveDebitAccountId);
-
-                if (hasPayee && hasRequiredAccounts) {
-                    updateData.status = 'pending';
-                    updateData.statusChangedAt = new UTCDate();
-                    updateData.statusChangedBy = auth.userId;
-                }
+            if (
+                autoDraftToPending &&
+                existingTransaction.status === 'draft' &&
+                effective.status === 'draft' &&
+                (effective.payee || effective.payeeCustomerId) &&
+                (!doubleEntryMode ||
+                    (effective.creditAccountId && effective.debitAccountId))
+            ) {
+                updateData.status = 'pending';
+                updateData.statusChangedAt = new UTCDate();
+                updateData.statusChangedBy = auth.userId;
             }
 
             // Track status changes
@@ -2035,72 +2118,146 @@ const app = new Hono()
                 updateData.statusChangedBy = auth.userId;
             }
 
-            const [data] = await db
-                .with(transactionsToUpdate)
-                .update(transactions)
-                .set(updateData)
-                .where(
-                    inArray(
-                        transactions.id,
-                        sql`(select id from ${transactionsToUpdate})`,
-                    ),
-                )
-                .returning();
-
-            if (!data) {
-                console.error(
-                    '[PATCH /transactions/:id] Transaction not found or not authorized:',
-                    { id },
-                );
-                return ctx.json(
-                    {
-                        error: "Transaction not found or you don't have permission to edit it.",
-                    },
-                    404,
-                );
+            if (
+                Object.values(updateData).every((value) => value === undefined)
+            ) {
+                if (tagIds === undefined) {
+                    return ctx.json(
+                        { error: 'Supply at least one field to update.' },
+                        400,
+                    );
+                }
+                updateData.date = existingTransaction.date;
             }
 
-            // Update tags if tagIds is provided
-            if (tagIds !== undefined) {
-                // Delete existing tags
-                await db
-                    .delete(transactionTags)
-                    .where(eq(transactionTags.transactionId, id));
+            const updated = db.$with('updated_transaction').as(
+                db
+                    .with(transactionsToUpdate)
+                    .update(transactions)
+                    .set(updateData)
+                    .where(
+                        and(
+                            inArray(
+                                transactions.id,
+                                sql`(select id from ${transactionsToUpdate})`,
+                            ),
+                            eq(transactions.date, existingTransaction.date),
+                            eq(transactions.amount, existingTransaction.amount),
+                            eq(transactions.status, existingTransaction.status),
+                            sql`${transactions.accountId} is not distinct from ${existingTransaction.accountId}`,
+                            sql`${transactions.creditAccountId} is not distinct from ${existingTransaction.creditAccountId}`,
+                            sql`${transactions.debitAccountId} is not distinct from ${existingTransaction.debitAccountId}`,
+                            sql`${transactions.payee} is not distinct from ${existingTransaction.payee}`,
+                            sql`${transactions.payeeCustomerId} is not distinct from ${existingTransaction.payeeCustomerId}`,
+                        ),
+                    )
+                    .returning(),
+            );
 
-                // Insert new tags
-                if (tagIds.length > 0) {
-                    await db.insert(transactionTags).values(
-                        tagIds.map((tagId) => ({
-                            id: createId(),
-                            transactionId: id,
-                            tagId: tagId,
-                        })),
+            const changes = [];
+            if (tagIds !== undefined) {
+                changes.push(
+                    db.$with('cleared_transaction_tags').as(
+                        db
+                            .delete(transactionTags)
+                            .where(
+                                inArray(
+                                    transactionTags.transactionId,
+                                    db.select({ id: updated.id }).from(updated),
+                                ),
+                            )
+                            .returning({ id: transactionTags.id }),
+                    ),
+                );
+                const tagRows = [...new Set(tagIds)].map((tagId) => ({
+                    id: createId(),
+                    tag_id: tagId,
+                }));
+                if (tagRows.length > 0) {
+                    changes.push(
+                        db.$with('replaced_transaction_tags').as(
+                            db
+                                .insert(transactionTags)
+                                .select(
+                                    db
+                                        .select({
+                                            id: sql<string>`new_tags.id`.as(
+                                                'tag_link_id',
+                                            ),
+                                            transactionId: updated.id,
+                                            tagId: sql<string>`new_tags.tag_id`.as(
+                                                'tag_id',
+                                            ),
+                                            createdAt: sql<Date>`now()`.as(
+                                                'created_at',
+                                            ),
+                                        })
+                                        .from(updated)
+                                        .crossJoin(
+                                            sql`jsonb_to_recordset(${JSON.stringify(tagRows)}::jsonb) as new_tags(id text, tag_id text)`,
+                                        ),
+                                )
+                                .returning({ id: transactionTags.id }),
+                        ),
                     );
                 }
             }
-
-            // Record status change in history if status changed
-            if (oldTransaction && data.status !== oldTransaction.status) {
-                const isAutomaticDraftToPending =
+            if (
+                updateData.status &&
+                updateData.status !== oldTransaction.status
+            ) {
+                const changeId = createId();
+                const automatic =
                     autoDraftToPending &&
                     oldTransaction.status === 'draft' &&
-                    data.status === 'pending';
-
-                await recordStatusChange(
-                    id,
-                    oldTransaction.status,
-                    data.status,
-                    auth.userId,
-                    isAutomaticDraftToPending
-                        ? 'Automatic status change'
-                        : undefined,
+                    updateData.status === 'pending';
+                changes.push(
+                    db.$with('updated_transaction_history').as(
+                        db
+                            .insert(transactionStatusHistory)
+                            .select(
+                                db
+                                    .select({
+                                        id: sql<string>`${changeId}::text`.as(
+                                            'change_id',
+                                        ),
+                                        transactionId: updated.id,
+                                        fromStatus:
+                                            sql<string>`${oldTransaction.status}::text`.as(
+                                                'from_status',
+                                            ),
+                                        toStatus: updated.status,
+                                        changedAt: sql<Date>`now()`.as(
+                                            'changed_at',
+                                        ),
+                                        changedBy:
+                                            sql<string>`${auth.userId}::text`.as(
+                                                'changed_by',
+                                            ),
+                                        notes: sql<
+                                            string | null
+                                        >`${automatic ? 'Automatic status change' : null}::text`.as(
+                                            'notes',
+                                        ),
+                                    })
+                                    .from(updated),
+                            )
+                            .returning({ id: transactionStatusHistory.id }),
+                    ),
                 );
-                logDebug('[PATCH /transactions/:id] Status changed:', {
-                    id,
-                    from: oldTransaction.status,
-                    to: data.status,
-                    automatic: isAutomaticDraftToPending,
-                });
+            }
+
+            const [data] = await db
+                .with(updated, ...changes)
+                .select()
+                .from(updated);
+            if (!data) {
+                return ctx.json(
+                    {
+                        error: 'The transaction changed. Read the updated record and retry.',
+                    },
+                    409,
+                );
             }
 
             logDebug('[PATCH /transactions/:id] Success:', {
@@ -2478,9 +2635,22 @@ const app = new Hono()
                     and(
                         eq(transactions.splitGroupId, splitGroupId),
                         or(
+                            isNull(transactions.accountId),
                             eq(accounts.userId, auth.userId),
+                        ),
+                        or(
+                            isNull(transactions.creditAccountId),
                             eq(creditAccounts.userId, auth.userId),
+                        ),
+                        or(
+                            isNull(transactions.debitAccountId),
                             eq(debitAccounts.userId, auth.userId),
+                        ),
+                        or(
+                            isNotNull(transactions.accountId),
+                            isNotNull(transactions.creditAccountId),
+                            isNotNull(transactions.debitAccountId),
+                            eq(transactions.statusChangedBy, auth.userId),
                         ),
                         isNull(transactions.deletedAt),
                     ),
@@ -2509,10 +2679,10 @@ const app = new Hono()
                 splits: z
                     .array(
                         z.object({
-                            amount: z.number(),
-                            accountId: z.string().optional(),
-                            creditAccountId: z.string().optional(),
-                            debitAccountId: z.string().optional(),
+                            amount: z.int32(),
+                            accountId: z.string().nullable().optional(),
+                            creditAccountId: z.string().nullable().optional(),
+                            debitAccountId: z.string().nullable().optional(),
                             notes: z.string().optional(),
                         }),
                     )
@@ -2525,6 +2695,34 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const periodError = await validateDateNotInClosedPeriod(
+                parentTransaction.date,
+                auth.userId,
+            );
+            if (periodError) return ctx.json({ error: periodError }, 400);
+            const referenceError = await getReferenceError(auth.userId, [
+                parentTransaction,
+            ]);
+            if (referenceError) return ctx.json({ error: referenceError }, 400);
+
+            if (getMcpFinanceActor(ctx)) {
+                const total = splits.reduce(
+                    (sum, split) => sum + split.amount,
+                    0,
+                );
+                if (
+                    Math.abs(total - parentTransaction.amount) >
+                    AMOUNT_TOLERANCE
+                ) {
+                    return ctx.json(
+                        {
+                            error: 'Total split amounts must equal the parent amount.',
+                        },
+                        400,
+                    );
+                }
             }
 
             // Check if double-entry mode is enabled
@@ -2554,34 +2752,13 @@ const app = new Hono()
                 }
             }
 
-            const splitAccountIds = splits
-                .flatMap((s) => [s.creditAccountId, s.debitAccountId])
-                .filter(Boolean) as string[];
-
-            const splitAccountMap = new Map<
-                string,
-                { id: string; name: string; accountType: string }
-            >();
-
-            if (splitAccountIds.length > 0) {
-                const accountsToCheck = await db
-                    .select({
-                        id: accounts.id,
-                        name: accounts.name,
-                        accountType: accounts.accountType,
-                    })
-                    .from(accounts)
-                    .where(
-                        and(
-                            inArray(accounts.id, splitAccountIds),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
-
-                for (const acc of accountsToCheck) {
-                    splitAccountMap.set(acc.id, acc);
-                }
-            }
+            const checked = await loadWriteAccounts(auth.userId, [
+                ...accountReferences(parentTransaction),
+                ...splits.flatMap(accountReferences),
+            ]);
+            if (checked.error !== undefined)
+                return ctx.json({ error: checked.error }, 400);
+            const splitAccountMap = checked.accounts;
 
             if (doubleEntryMode) {
                 for (const split of splits) {
@@ -2647,85 +2824,83 @@ const app = new Hono()
             }
 
             const splitGroupId = createId();
-            const status = parentTransaction.status || 'pending';
-
-            // Extract tagIds from parentTransaction before inserting
-            const { tagIds, ...parentTransactionValues } = parentTransaction;
-
-            // Create parent transaction
             const parentId = createId();
-            const [parent] = await db
-                .insert(transactions)
-                .values({
-                    id: parentId,
+            const status = parentTransaction.status || 'pending';
+            const { tagIds, ...parentTransactionValues } = parentTransaction;
+            const stamp = new UTCDate();
+            const rows = [
+                {
                     ...parentTransactionValues,
+                    id: parentId,
+                    accountId: parentTransactionValues.accountId || null,
+                    creditAccountId:
+                        parentTransactionValues.creditAccountId || null,
+                    debitAccountId:
+                        parentTransactionValues.debitAccountId || null,
+                    payeeCustomerId:
+                        parentTransactionValues.payeeCustomerId || null,
                     splitGroupId,
-                    splitType: 'parent',
+                    splitType: 'parent' as const,
                     status,
-                    statusChangedAt: new UTCDate(),
+                    statusChangedAt: stamp,
                     statusChangedBy: auth.userId,
-                })
-                .returning();
-
-            // Insert tags if provided
-            if (tagIds && tagIds.length > 0) {
-                await db.insert(transactionTags).values(
-                    tagIds.map((tagId) => ({
-                        id: createId(),
-                        transactionId: parentId,
-                        tagId: tagId,
-                    })),
-                );
-            }
-
-            // Record initial status in history
-            await recordStatusChange(
-                parentId,
-                null,
-                status,
-                auth.userId,
-                'Split transaction created',
-            );
-
-            // Create child transactions
-            const childTransactions = await db
-                .insert(transactions)
-                .values(
-                    splits.map((split) => ({
-                        id: createId(),
-                        date: parentTransactionValues.date,
-                        payee: parentTransactionValues.payee,
-                        payeeCustomerId:
-                            parentTransactionValues.payeeCustomerId,
-                        amount: split.amount,
-                        accountId: split.accountId,
-                        creditAccountId: split.creditAccountId,
-                        debitAccountId: split.debitAccountId,
-                        notes: split.notes,
-                        splitGroupId,
-                        splitType: 'child' as const,
-                        status,
-                        statusChangedAt: new UTCDate(),
-                        statusChangedBy: auth.userId,
-                    })),
-                )
-                .returning();
-
-            // Record initial status for all child transactions
-            for (const child of childTransactions) {
-                await recordStatusChange(
-                    child.id,
-                    null,
+                },
+                ...splits.map((split) => ({
+                    id: createId(),
+                    date: parentTransaction.date,
+                    payee: parentTransaction.payee,
+                    payeeCustomerId:
+                        parentTransactionValues.payeeCustomerId || null,
+                    amount: split.amount,
+                    accountId: split.accountId || null,
+                    creditAccountId: split.creditAccountId || null,
+                    debitAccountId: split.debitAccountId || null,
+                    notes: split.notes,
+                    splitGroupId,
+                    splitType: 'child' as const,
                     status,
-                    auth.userId,
-                    'Split transaction child created',
-                );
-            }
+                    statusChangedAt: stamp,
+                    statusChangedBy: auth.userId,
+                })),
+            ];
+            const selectedTags = [...new Set(tagIds)];
+            const [written] = await db.batch([
+                db.insert(transactions).values(rows).returning(),
+                db
+                    .insert(transactionStatusHistory)
+                    .values(
+                        rows.map((row) =>
+                            statusChangeValues(
+                                row.id,
+                                null,
+                                status,
+                                auth.userId,
+                                row.id === parentId
+                                    ? 'Split transaction created'
+                                    : 'Split transaction child created',
+                            ),
+                        ),
+                    ),
+                ...(selectedTags.length > 0
+                    ? [
+                          db.insert(transactionTags).values(
+                              selectedTags.map((tagId) => ({
+                                  id: createId(),
+                                  transactionId: parentId,
+                                  tagId,
+                              })),
+                          ),
+                      ]
+                    : []),
+            ]);
 
+            const parent = written.find((row) => row.id === parentId);
+            if (!parent)
+                throw new Error('The saved split transaction has no parent.');
             return ctx.json({
                 data: {
                     parent,
-                    children: childTransactions,
+                    children: written.filter((row) => row.id !== parentId),
                 },
             });
         },
@@ -2746,10 +2921,10 @@ const app = new Hono()
                 splits: z
                     .array(
                         z.object({
-                            amount: z.number(),
-                            accountId: z.string().optional(),
-                            creditAccountId: z.string().optional(),
-                            debitAccountId: z.string().optional(),
+                            amount: z.int32(),
+                            accountId: z.string().nullable().optional(),
+                            creditAccountId: z.string().nullable().optional(),
+                            debitAccountId: z.string().nullable().optional(),
                             notes: z.string().optional(),
                         }),
                     )
@@ -2836,6 +3011,16 @@ const app = new Hono()
                 );
             }
 
+            const periodError = await validateDateNotInClosedPeriod(
+                existingTransaction.date,
+                auth.userId,
+            );
+            if (periodError) return ctx.json({ error: periodError }, 400);
+            const referenceError = await getReferenceError(auth.userId, [
+                existingTransaction,
+            ]);
+            if (referenceError) return ctx.json({ error: referenceError }, 400);
+
             // Check if double-entry mode is enabled
             const [userSettings] = await db
                 .select()
@@ -2880,34 +3065,13 @@ const app = new Hono()
                 }
             }
 
-            const splitAccountIds = splits
-                .flatMap((s) => [s.creditAccountId, s.debitAccountId])
-                .filter(Boolean) as string[];
-
-            const splitAccountMap = new Map<
-                string,
-                { id: string; name: string; accountType: string }
-            >();
-
-            if (splitAccountIds.length > 0) {
-                const accountsToCheck = await db
-                    .select({
-                        id: accounts.id,
-                        name: accounts.name,
-                        accountType: accounts.accountType,
-                    })
-                    .from(accounts)
-                    .where(
-                        and(
-                            inArray(accounts.id, splitAccountIds),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
-
-                for (const acc of accountsToCheck) {
-                    splitAccountMap.set(acc.id, acc);
-                }
-            }
+            const checked = await loadWriteAccounts(auth.userId, [
+                ...accountReferences(existingTransaction),
+                ...splits.flatMap(accountReferences),
+            ]);
+            if (checked.error !== undefined)
+                return ctx.json({ error: checked.error }, 400);
+            const splitAccountMap = checked.accounts;
 
             if (doubleEntryMode) {
                 for (const split of splits) {
@@ -2973,94 +3137,110 @@ const app = new Hono()
             }
 
             const splitGroupId = createId();
-
-            // Get existing tags for the transaction
-            const existingTags = await db
-                .select({ tagId: transactionTags.tagId })
-                .from(transactionTags)
-                .where(eq(transactionTags.transactionId, id));
-
-            // Update the existing transaction to be a parent
-            await db
+            const splitRows = splits.map((split) => ({
+                id: createId(),
+                amount: split.amount,
+                account_id: split.accountId || null,
+                credit_account_id: split.creditAccountId || null,
+                debit_account_id: split.debitAccountId || null,
+                notes: split.notes,
+            }));
+            const updateParent = db
                 .update(transactions)
-                .set({
-                    splitGroupId,
-                    splitType: 'parent',
-                })
+                .set({ splitGroupId, splitType: 'parent' })
                 .where(
                     and(
                         eq(transactions.id, id),
                         isNull(transactions.deletedAt),
+                        isNull(transactions.splitGroupId),
+                        eq(transactions.status, existingTransaction.status),
+                        eq(transactions.date, existingTransaction.date),
+                        eq(transactions.amount, existingTransaction.amount),
+                        sql`${transactions.accountId} is not distinct from ${existingTransaction.accountId}`,
+                        sql`${transactions.creditAccountId} is not distinct from ${existingTransaction.creditAccountId}`,
+                        sql`${transactions.debitAccountId} is not distinct from ${existingTransaction.debitAccountId}`,
+                        sql`${transactions.payee} is not distinct from ${existingTransaction.payee}`,
+                        sql`${transactions.payeeCustomerId} is not distinct from ${existingTransaction.payeeCustomerId}`,
                     ),
-                );
-
-            // Record status change
-            await recordStatusChange(
-                id,
-                existingTransaction.status,
-                existingTransaction.status,
-                auth.userId,
-                'Transaction split',
-            );
-
-            // Create child transactions
-            const childTransactions = await db
-                .insert(transactions)
-                .values(
-                    splits.map((split) => ({
-                        id: createId(),
-                        date: existingTransaction.date,
-                        payee: existingTransaction.payee,
-                        payeeCustomerId: existingTransaction.payeeCustomerId,
-                        amount: split.amount,
-                        accountId: split.accountId,
-                        creditAccountId: split.creditAccountId,
-                        debitAccountId: split.debitAccountId,
-                        notes: split.notes,
-                        splitGroupId,
-                        splitType: 'child' as const,
-                        status: existingTransaction.status,
-                        statusChangedAt: new UTCDate(),
-                        statusChangedBy: auth.userId,
-                    })),
                 )
                 .returning();
 
-            // Copy tags to child transactions
-            if (existingTags.length > 0) {
-                for (const child of childTransactions) {
-                    await db.insert(transactionTags).values(
-                        existingTags.map((tag) => ({
-                            id: createId(),
-                            transactionId: child.id,
-                            tagId: tag.tagId,
-                        })),
-                    );
-                }
-            }
-
-            // Record initial status for all child transactions
-            for (const child of childTransactions) {
-                await recordStatusChange(
-                    child.id,
-                    null,
-                    existingTransaction.status,
-                    auth.userId,
-                    'Split transaction child created',
+            // The following writes depend on the parent update in the same batch.
+            // A concurrent edit or split leaves this attempt's group empty.
+            const insertChildren = db.execute(sql`
+                insert into ${transactions} (
+                    id, date, payee, payee_customer_id, amount, account_id,
+                    credit_account_id, debit_account_id, notes, split_group_id,
+                    split_type, status, status_changed_by
+                )
+                select part.id, parent.date, parent.payee, parent.payee_customer_id,
+                    part.amount, part.account_id, part.credit_account_id,
+                    part.debit_account_id, part.notes, parent.split_group_id,
+                    'child', parent.status, ${auth.userId}
+                from ${transactions} as parent
+                cross join jsonb_to_recordset(${JSON.stringify(splitRows)}::jsonb) as part(
+                    id text, amount integer, account_id text, credit_account_id text,
+                    debit_account_id text, notes text
+                )
+                where parent.id = ${id} and parent.split_group_id = ${splitGroupId}
+            `);
+            const copyTags = db.execute(sql`
+                insert into ${transactionTags} (id, transaction_id, tag_id)
+                select gen_random_uuid()::text, child.id, own_tags.tag_id
+                from ${transactions} as child
+                cross join (
+                    select distinct link.tag_id
+                    from ${transactionTags} as link
+                    join ${tags} as tag on tag.id = link.tag_id
+                    where link.transaction_id = ${id} and tag.user_id = ${auth.userId}
+                ) as own_tags
+                where child.split_group_id = ${splitGroupId} and child.split_type = 'child'
+            `);
+            const history = db.execute(sql`
+                insert into ${transactionStatusHistory} (
+                    id, transaction_id, from_status, to_status, changed_by, notes
+                )
+                select gen_random_uuid()::text, saved.id,
+                    case when saved.split_type = 'parent' then saved.status end,
+                    saved.status, ${auth.userId},
+                    case when saved.split_type = 'parent' then 'Transaction split'
+                        else 'Split transaction child created' end
+                from ${transactions} as saved
+                where saved.split_group_id = ${splitGroupId}
+            `);
+            const readChildren = db
+                .select()
+                .from(transactions)
+                .where(
+                    and(
+                        eq(transactions.splitGroupId, splitGroupId),
+                        eq(transactions.splitType, 'child'),
+                    ),
+                );
+            const openAccounts = await prepareAccountsToOpen(
+                splits.flatMap(accountReferences),
+                auth.userId,
+                { parentId: id, groupId: splitGroupId },
+            );
+            const [[parent], , , , children] = await db.batch([
+                updateParent,
+                insertChildren,
+                copyTags,
+                history,
+                readChildren,
+                ...(openAccounts ? [openAccounts.query] : []),
+            ]);
+            if (!parent) {
+                return ctx.json(
+                    {
+                        error: 'The transaction changed. Read the updated record and retry.',
+                    },
+                    409,
                 );
             }
 
-            // Open accounts if needed
-            const accountIdsToOpen = splits
-                .flatMap((s) => [s.creditAccountId, s.debitAccountId])
-                .filter(Boolean) as string[];
-            await openAccountsAndParentsBatch(accountIdsToOpen, auth.userId);
-
             return ctx.json({
-                data: {
-                    parent: existingTransaction,
-                    children: childTransactions,
-                },
+                data: { parent, children },
             });
         },
     )
@@ -3099,6 +3279,7 @@ const app = new Hono()
                 .select({
                     id: transactions.id,
                     status: transactions.status,
+                    date: transactions.date,
                 })
                 .from(transactions)
                 .leftJoin(accounts, eq(transactions.accountId, accounts.id))
@@ -3142,36 +3323,27 @@ const app = new Hono()
                 );
             }
 
-            // Update transaction status to completed (one step back from reconciled)
-            const [updatedTransaction] = await db
-                .update(transactions)
-                .set({
-                    status: 'completed',
-                    statusChangedAt: new UTCDate(),
-                    statusChangedBy: auth.userId,
-                })
-                .where(
-                    and(
-                        eq(transactions.id, id),
-                        isNull(transactions.deletedAt),
-                    ),
-                )
-                .returning();
-
-            // Record the unreconcile action in history with the reason
-            await recordStatusChange(
-                id,
-                'reconciled',
-                'completed',
+            const periodError = await validateDateNotInClosedPeriod(
+                existingTransaction.date,
                 auth.userId,
-                `Unreconciled: ${reason}`,
             );
-
-            logDebug('[POST /transactions/:id/unreconcile] Success:', {
+            if (periodError) return ctx.json({ error: periodError }, 400);
+            const updatedTransaction = await reverseTransactionStatus({
                 id,
-                reason,
-                newStatus: 'completed',
+                date: existingTransaction.date,
+                fromStatus: 'reconciled',
+                toStatus: 'completed',
+                userId: auth.userId,
+                notes: `Unreconciled: ${reason}`,
             });
+            if (!updatedTransaction) {
+                return ctx.json(
+                    {
+                        error: 'The transaction changed. Read the updated record and retry.',
+                    },
+                    409,
+                );
+            }
 
             return ctx.json({ data: updatedTransaction });
         },
@@ -3211,6 +3383,7 @@ const app = new Hono()
                 .select({
                     id: transactions.id,
                     status: transactions.status,
+                    date: transactions.date,
                 })
                 .from(transactions)
                 .leftJoin(accounts, eq(transactions.accountId, accounts.id))
@@ -3254,36 +3427,27 @@ const app = new Hono()
                 );
             }
 
-            // Update transaction status to pending (one step back from completed)
-            const [updatedTransaction] = await db
-                .update(transactions)
-                .set({
-                    status: 'pending',
-                    statusChangedAt: new UTCDate(),
-                    statusChangedBy: auth.userId,
-                })
-                .where(
-                    and(
-                        eq(transactions.id, id),
-                        isNull(transactions.deletedAt),
-                    ),
-                )
-                .returning();
-
-            // Record the uncomplete action in history with the reason
-            await recordStatusChange(
-                id,
-                'completed',
-                'pending',
+            const periodError = await validateDateNotInClosedPeriod(
+                existingTransaction.date,
                 auth.userId,
-                `Uncompleted: ${reason}`,
             );
-
-            logDebug('[POST /transactions/:id/uncomplete] Success:', {
+            if (periodError) return ctx.json({ error: periodError }, 400);
+            const updatedTransaction = await reverseTransactionStatus({
                 id,
-                reason,
-                newStatus: 'pending',
+                date: existingTransaction.date,
+                fromStatus: 'completed',
+                toStatus: 'pending',
+                userId: auth.userId,
+                notes: `Uncompleted: ${reason}`,
             });
+            if (!updatedTransaction) {
+                return ctx.json(
+                    {
+                        error: 'The transaction changed. Read the updated record and retry.',
+                    },
+                    409,
+                );
+            }
 
             return ctx.json({ data: updatedTransaction });
         },

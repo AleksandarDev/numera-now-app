@@ -1,9 +1,12 @@
-import { getAuth } from '@hono/clerk-auth';
 import type { Context, MiddlewareHandler } from 'hono';
 
 import { db } from '@/db/drizzle';
 import { writeAuditEvent } from '@/lib/audit';
-import { buildMutationAuditEvents } from '@/lib/audit-route-core';
+import {
+    buildMutationAuditEvents,
+    shouldAuditHttpMutation,
+} from '@/lib/audit-route-core';
+import { getAuth, getFinanceRouteSource } from '@/lib/finance-route-auth';
 
 const getAuthenticatedUserId = (ctx: Context) => {
     try {
@@ -29,6 +32,9 @@ const readJsonResponse = async (ctx: Context) => {
 export const auditMutationMiddleware: MiddlewareHandler = async (ctx, next) => {
     await next();
 
+    if (!shouldAuditHttpMutation(ctx.req.method, ctx.res.status)) {
+        return;
+    }
     const userId = getAuthenticatedUserId(ctx);
     if (!userId) {
         return;
@@ -48,6 +54,7 @@ export const auditMutationMiddleware: MiddlewareHandler = async (ctx, next) => {
         userId,
         requestId,
         responseJson,
+        source: getFinanceRouteSource(ctx, 'hono_route'),
     });
 
     for (const event of events) {
