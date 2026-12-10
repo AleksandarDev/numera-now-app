@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
+import { throwIfNotOk } from '@/lib/api-response';
 import { client } from '@/lib/hono';
 
 type ResponseType = InferResponseType<
@@ -17,6 +18,8 @@ export const useDeleteTag = (id?: string) => {
                 param: { id },
             });
 
+            await throwIfNotOk(response, 'Failed to delete tag.');
+
             return await response.json();
         },
         onSuccess: () => {
@@ -24,8 +27,8 @@ export const useDeleteTag = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['tags'] });
             queryClient.invalidateQueries({ queryKey: ['tag', { id }] });
         },
-        onError: () => {
-            toast.error('Failed to delete tag.');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to delete tag.');
         },
     });
 

@@ -22,6 +22,16 @@ type PieVariantProps = {
 };
 
 export const PieVariant = ({ data }: PieVariantProps) => {
+    // Recharts 3 no longer passes the computed sector `percent` to the legend
+    // payload, so derive each slice's share from the data itself.
+    const total = data.reduce((sum, item) => sum + Math.abs(item.value), 0);
+    const percentByName = new Map(
+        data.map((item) => [
+            item.name,
+            total > 0 ? (Math.abs(item.value) / total) * 100 : 0,
+        ]),
+    );
+
     return (
         <ResponsiveContainer width="100%" height={350}>
             <PieChart>
@@ -34,9 +44,10 @@ export const PieVariant = ({ data }: PieVariantProps) => {
                         return (
                             <ul className="flex flex-col space-y-2">
                                 {payload?.map((entry) => {
-                                    const payloadData = entry.payload as {
-                                        percent?: number;
-                                    };
+                                    const percent =
+                                        percentByName.get(
+                                            String(entry.value),
+                                        ) ?? 0;
                                     return (
                                         <li
                                             key={`legend-${entry.value}`}
@@ -57,10 +68,7 @@ export const PieVariant = ({ data }: PieVariantProps) => {
                                                 </span>
 
                                                 <span className="text-sm">
-                                                    {formatPercentage(
-                                                        (payloadData.percent ??
-                                                            0) * 100,
-                                                    )}
+                                                    {formatPercentage(percent)}
                                                 </span>
                                             </div>
                                         </li>

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 
 import { client } from '@/lib/hono';
@@ -12,6 +12,7 @@ export const useGetBalanceSheet = () => {
 
     const query = useQuery({
         queryKey: ['balance-sheet', { asOf: queryAsOf }],
+        placeholderData: keepPreviousData,
         queryFn: async () => {
             const response = await client.api.reports['balance-sheet'].$get({
                 query: {

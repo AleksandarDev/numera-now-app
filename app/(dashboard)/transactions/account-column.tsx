@@ -66,22 +66,33 @@ export const AccountColumn = ({
         );
     };
 
+    // Legacy single-account transaction: keep the amount in the same grid
+    // column as double-entry rows so amounts line up down the table.
     if (account)
         return (
-            <Row spacing={1}>
-                {accountIsOpen === false && (
-                    <Row spacing={1}>
-                        <ValidationIndicator
-                            message={`Account "${account}" is closed/inactive`}
-                            severity="warning"
-                        />
-                        <Typography level="body2">
-                            Account is not open
-                        </Typography>
-                    </Row>
-                )}
-                <AccountName account={account} accountCode={accountCode} />
-            </Row>
+            <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
+                <Row spacing={1}>
+                    {accountIsOpen === false && (
+                        <Row spacing={1}>
+                            <ValidationIndicator
+                                message={`Account "${account}" is closed/inactive`}
+                                severity="warning"
+                            />
+                            <Typography level="body2">
+                                Account is not open
+                            </Typography>
+                        </Row>
+                    )}
+                    <AccountName account={account} accountCode={accountCode} />
+                </Row>
+                <span aria-hidden="true" />
+                <Badge
+                    variant={amount < 0 ? 'destructive' : 'primary'}
+                    className="px-3 py-2 text-sm"
+                >
+                    {formatCurrency(amount)}
+                </Badge>
+            </div>
         );
 
     if (creditAccount && debitAccount) {

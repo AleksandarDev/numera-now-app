@@ -80,8 +80,9 @@ export function FinancialSummaryWidget({
         return (
             <DataCard
                 title="Expenses"
-                value={data?.expensesAmount}
+                value={Math.abs(data?.expensesAmount ?? 0)}
                 percentageChange={data?.expensesChange}
+                increaseIsGood={false}
                 icon={FaArrowTrendDown}
                 variant="danger"
                 dateRange={sourceLabel}
