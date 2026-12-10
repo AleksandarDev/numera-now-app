@@ -10,6 +10,7 @@ import {
     type McpMutationServices,
     registerMutationMcpTools,
 } from './mutation-tools.ts';
+import { MCP_SESSION_SCOPE, MCP_WRITE_SCOPE } from './oauth.ts';
 import { type McpReadServices, registerReadMcpTools } from './read-tools.ts';
 
 export const NUMERA_MCP_SERVER_NAME = 'numera-now';
@@ -61,7 +62,11 @@ export const createNumeraMcpServer = (
     if (options.readServices) {
         registerReadMcpTools(server, context, options.readServices);
     }
-    if (options.mutationServices) {
+    const scopes = context.authInfo.scopes;
+    if (
+        options.mutationServices &&
+        (scopes.includes(MCP_WRITE_SCOPE) || scopes.includes(MCP_SESSION_SCOPE))
+    ) {
         registerMutationMcpTools(server, context, options.mutationServices);
     }
 

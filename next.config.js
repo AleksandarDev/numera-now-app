@@ -3,6 +3,21 @@ const nextConfig = {
     experimental: {
         // reactCompiler: true
     },
+    async headers() {
+        return [
+            {
+                source: '/mcp/authorize',
+                headers: [
+                    {
+                        key: 'Content-Security-Policy',
+                        value: "frame-ancestors 'none'",
+                    },
+                    { key: 'Referrer-Policy', value: 'no-referrer' },
+                    { key: 'X-Frame-Options', value: 'DENY' },
+                ],
+            },
+        ];
+    },
     async redirects() {
         return [
             {
