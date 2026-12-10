@@ -181,7 +181,7 @@ export const AccountForm = ({
                                 <FormItem>
                                     <FormLabel>
                                         Account Class
-                                        <span className="text-red-500 ml-1">
+                                        <span className="text-destructive ml-1">
                                             *
                                         </span>
                                     </FormLabel>

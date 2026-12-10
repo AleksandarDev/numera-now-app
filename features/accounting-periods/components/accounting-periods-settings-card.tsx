@@ -10,6 +10,7 @@ import {
 import { Table } from '@signalco/ui-primitives/Table';
 import { format } from 'date-fns';
 import { CalendarClock, Loader2, MoreHorizontal, Trash } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -20,7 +21,6 @@ import { useDeleteAccountingPeriod } from '@/features/accounting-periods/api/use
 import { useGetAccountingPeriods } from '@/features/accounting-periods/api/use-get-accounting-periods';
 import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-year-closing-wizard';
 import { useConfirm } from '@/hooks/use-confirm';
-import { cn } from '@/lib/utils';
 
 export const AccountingPeriodsSettingsCard = () => {
     const { data: periods, isLoading } = useGetAccountingPeriods();
@@ -59,7 +59,7 @@ export const AccountingPeriodsSettingsCard = () => {
                 <CardContent>
                     {isLoading ? (
                         <div className="flex h-32 w-full items-center justify-center">
-                            <Loader2 className="size-6 animate-spin text-slate-300" />
+                            <Loader2 className="size-6 animate-spin text-muted-foreground" />
                         </div>
                     ) : !periods || periods.length === 0 ? (
                         <div className="text-center py-8 text-sm text-muted-foreground">
@@ -103,19 +103,18 @@ export const AccountingPeriodsSettingsCard = () => {
                                                 )}
                                             </Table.Cell>
                                             <Table.Cell>
-                                                <span
-                                                    className={cn(
-                                                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                                                <Badge
+                                                    variant={
                                                         period.status ===
-                                                            'closed'
-                                                            ? 'bg-slate-100 text-slate-800'
-                                                            : 'bg-amber-100 text-amber-800',
-                                                    )}
+                                                        'closed'
+                                                            ? 'neutral'
+                                                            : 'warning'
+                                                    }
                                                 >
                                                     {period.status === 'closed'
                                                         ? 'Closed'
                                                         : 'Open'}
-                                                </span>
+                                                </Badge>
                                             </Table.Cell>
                                             <Table.Cell>
                                                 {period.closedAt

@@ -14,6 +14,7 @@ import {
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { DocumentDropzone } from '@/components/document-dropzone';
+import { EmptyState } from '@/components/empty-state';
 import {
     Select,
     SelectContent,
@@ -180,7 +181,7 @@ export function DocumentUpload({
             />
 
             {documentTypes.length === 0 && !typesLoading && (
-                <div className="flex items-center gap-2 text-sm text-amber-600">
+                <div className="flex items-center gap-2 text-sm text-warning">
                     <AlertCircle className="h-4 w-4" />
                     <span>
                         No document types configured. Go to Settings to add
@@ -274,15 +275,12 @@ export function DocumentList({
 
     if (!documents || documents.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center">
-                <FileText className="h-10 w-10 text-muted-foreground/50" />
-                <p className="mt-2 text-sm font-medium text-muted-foreground">
-                    No documents attached yet
-                </p>
-                <p className="text-xs text-muted-foreground/70">
-                    Drag and drop files above to attach documents
-                </p>
-            </div>
+            <EmptyState
+                icon={FileText}
+                title="No documents attached yet"
+                description="Drag and drop files above to attach documents"
+                className="rounded-lg border border-dashed"
+            />
         );
     }
 

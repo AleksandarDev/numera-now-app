@@ -9,6 +9,7 @@ import { Logomark, Wordmark } from './logo';
 import { mainNavItems, settingsNavItem } from './nav-items';
 import { NavLink, useNavBadges } from './nav-link';
 import { SIDEBAR_COLLAPSED_COOKIE } from './sidebar-cookie';
+import { ThemeCycleButton, ThemeToggle } from './theme-toggle';
 
 export function AppSidebar({
     defaultCollapsed = false,
@@ -80,6 +81,13 @@ export function AppSidebar({
                 )}
             >
                 <NavLink item={settingsNavItem} collapsed={collapsed} />
+                {collapsed ? (
+                    <ThemeCycleButton />
+                ) : (
+                    <div className="px-1 py-1">
+                        <ThemeToggle className="flex w-full" />
+                    </div>
+                )}
                 <div
                     className={cn(
                         'flex h-10 items-center gap-2',

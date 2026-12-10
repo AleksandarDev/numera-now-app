@@ -13,7 +13,7 @@ const DashboardLayout = async ({ children }: Props) => {
         cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1';
 
     return (
-        <div className="flex min-h-dvh bg-muted/40">
+        <div className="flex min-h-dvh bg-canvas">
             <AppSidebar defaultCollapsed={sidebarCollapsed} />
             {/* Bottom padding keeps content clear of the mobile tab bar */}
             <main className="min-w-0 flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">

@@ -33,10 +33,10 @@ export function ReportExcludedAccounts({
     return (
         <div
             role="status"
-            className="rounded-md border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            className="rounded-md border border-warning/30 bg-warning-soft p-4 text-foreground"
         >
             <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
                 <div className="min-w-0 flex-1 space-y-2">
                     <p className="text-sm font-medium">
                         {accounts.length === 1
@@ -48,7 +48,7 @@ export function ReportExcludedAccounts({
                         under a top-level group account. Edit these accounts to
                         include them.
                     </p>
-                    <ul className="divide-y divide-amber-200 dark:divide-amber-900">
+                    <ul className="divide-y divide-warning/20">
                         {accounts.map((account) => (
                             <li
                                 key={account.id}

@@ -24,6 +24,7 @@ import {
     useNavBadges,
     useNavHref,
 } from './nav-link';
+import { ThemeToggle } from './theme-toggle';
 
 const tabItems = mobileTabHrefs
     .map((href) => mainNavItems.find((item) => item.href === href))
@@ -143,6 +144,10 @@ export function MobileTabBar() {
                             </li>
                         ))}
                     </ul>
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t px-1.5 pt-4">
+                        <span className="text-sm font-medium">Theme</span>
+                        <ThemeToggle showLabels />
+                    </div>
                     <div className="mt-3 flex items-center border-t px-1.5 pt-4">
                         <ClerkLoaded>
                             <UserButton showName />

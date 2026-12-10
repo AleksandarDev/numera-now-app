@@ -19,7 +19,8 @@ export const ValidationIndicator = ({
     severity = 'warning',
     explanation,
 }: ValidationIndicatorProps) => {
-    const colorClass = severity === 'error' ? 'text-red-500' : 'text-amber-500';
+    const colorClass =
+        severity === 'error' ? 'text-destructive' : 'text-warning';
 
     return (
         <TooltipProvider>

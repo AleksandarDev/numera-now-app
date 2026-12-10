@@ -99,20 +99,20 @@ export function InvoiceImport({
                     className={cn(
                         'rounded-md p-4 text-center',
                         hasOnlyImported
-                            ? 'bg-green-50 dark:bg-green-950'
+                            ? 'bg-positive-soft'
                             : hasOnlyErrors
-                              ? 'bg-red-50 dark:bg-red-950'
-                              : 'bg-yellow-50 dark:bg-yellow-950',
+                              ? 'bg-destructive/10'
+                              : 'bg-warning-soft',
                     )}
                 >
                     <Check
                         className={cn(
                             'mx-auto h-8 w-8 mb-2',
                             hasOnlyImported
-                                ? 'text-green-600'
+                                ? 'text-positive'
                                 : hasOnlyErrors
-                                  ? 'text-red-600'
-                                  : 'text-yellow-600',
+                                  ? 'text-destructive'
+                                  : 'text-warning',
                         )}
                     />
                     <p className="font-medium">
@@ -133,10 +133,10 @@ export function InvoiceImport({
                                 'flex items-center justify-between rounded-md border p-3',
                                 result.outcome === 'created' ||
                                     result.outcome === 'updated'
-                                    ? 'border-green-200 bg-green-50/50 dark:border-green-900 dark:bg-green-950/50'
+                                    ? 'border-positive/30 bg-positive-soft/50'
                                     : result.outcome === 'skipped'
-                                      ? 'border-yellow-200 bg-yellow-50/50 dark:border-yellow-900 dark:bg-yellow-950/50'
-                                      : 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/50',
+                                      ? 'border-warning/30 bg-warning-soft/50'
+                                      : 'border-destructive/30 bg-destructive/5',
                             )}
                         >
                             <div>
@@ -156,11 +156,11 @@ export function InvoiceImport({
                                         attached
                                     </p>
                                 ) : result.outcome === 'skipped' ? (
-                                    <p className="text-xs text-yellow-700 dark:text-yellow-400">
+                                    <p className="text-xs text-warning">
                                         Skipped matching existing transaction
                                     </p>
                                 ) : (
-                                    <p className="text-xs text-red-600">
+                                    <p className="text-xs text-destructive">
                                         {result.error}
                                     </p>
                                 )}

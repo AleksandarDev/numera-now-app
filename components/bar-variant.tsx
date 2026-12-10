@@ -49,12 +49,12 @@ export const BarVariant = ({ data }: BarVariantProps) => {
 
                 <Bar
                     dataKey="income"
-                    fill="#3d82f6"
+                    fill="hsl(var(--chart-1))"
                     className="drop-shadow-sm"
                 />
                 <Bar
                     dataKey="expenses"
-                    fill="#f43f5e"
+                    fill="hsl(var(--chart-2))"
                     className="drop-shadow-sm"
                 />
             </BarChart>

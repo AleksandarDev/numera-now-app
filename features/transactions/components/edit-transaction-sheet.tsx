@@ -11,6 +11,7 @@ import React, { Fragment, useMemo, useState } from 'react';
 import type { z } from 'zod';
 import { DocumentsTab } from '@/components/documents-tab';
 import { InvoiceImport } from '@/components/invoice-import';
+import { StatusBadge } from '@/components/status-badge';
 import { StatusProgression } from '@/components/status-progression';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -43,6 +44,10 @@ import { useNewTransaction } from '@/features/transactions/hooks/use-new-transac
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
+import {
+    lowestTransactionStatus,
+    toTransactionStatus,
+} from '@/lib/transaction-status';
 import { convertAmountToMiliunits, formatCurrency } from '@/lib/utils';
 
 import { SplitTransactionSummary } from './split-transaction-summary';
@@ -64,16 +69,6 @@ type StatusHistoryEntry = {
     changedAt?: string | Date | null;
     changedBy?: string | null;
     notes?: string | null;
-};
-
-const STATUS_ORDER: Record<
-    'draft' | 'pending' | 'completed' | 'reconciled',
-    number
-> = {
-    draft: 0,
-    pending: 1,
-    completed: 2,
-    reconciled: 3,
 };
 
 export const TransactionSheet = () => {
@@ -267,11 +262,7 @@ export const TransactionSheet = () => {
                   payeeCustomerId:
                       transactionQuery.data.payeeCustomerId ?? undefined,
                   notes: transactionQuery.data.notes ?? undefined,
-                  status: (transactionQuery.data.status ?? 'pending') as
-                      | 'draft'
-                      | 'pending'
-                      | 'completed'
-                      | 'reconciled',
+                  status: toTransactionStatus(transactionQuery.data.status),
               }
             : {
                   creditAccountId: '',
@@ -283,26 +274,15 @@ export const TransactionSheet = () => {
                   notes: undefined,
               };
 
-    const currentStatus = (transactionQuery.data?.status ?? 'pending') as
-        | 'draft'
-        | 'pending'
-        | 'completed'
-        | 'reconciled';
+    const currentStatus = toTransactionStatus(transactionQuery.data?.status);
 
     // Derive status from children for split parents.
     // Note: A split parent with zero children is an invalid state (should have at least one child).
     // In this edge case, we fall back to currentStatus to avoid UI issues.
     const derivedStatus = useMemo(() => {
         if (splitChildren.length === 0) return currentStatus;
-        return splitChildren.reduce(
-            (lowest, child) => {
-                const nextStatus =
-                    (child.status as typeof currentStatus) ?? 'pending';
-                return STATUS_ORDER[nextStatus] < STATUS_ORDER[lowest]
-                    ? nextStatus
-                    : lowest;
-            },
-            'reconciled' as typeof currentStatus,
+        return lowestTransactionStatus(
+            splitChildren.map((child) => toTransactionStatus(child.status)),
         );
     }, [currentStatus, splitChildren]);
 
@@ -371,16 +351,6 @@ export const TransactionSheet = () => {
         }
     }
     const totalSplitDocuments = splitDocumentIds.size;
-
-    const statusColors: Record<typeof currentStatus, string> = {
-        draft: 'text-muted-foreground',
-        pending: 'text-yellow-600',
-        completed: 'text-blue-600',
-        reconciled: 'text-green-600',
-    };
-
-    const formatStatusLabel = (status?: string | null) =>
-        status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Pending';
 
     const splitCreatedAt = useMemo(() => {
         if (!statusHistoryQuery.data || statusHistoryQuery.data.length === 0) {
@@ -628,15 +598,7 @@ export const TransactionSheet = () => {
                             {isSplitParent ? (
                                 <div className="rounded-md border p-3">
                                     <div className="flex items-center gap-2">
-                                        <Badge
-                                            variant="outline"
-                                            className={
-                                                statusColors[displayStatus] ||
-                                                ''
-                                            }
-                                        >
-                                            {formatStatusLabel(displayStatus)}
-                                        </Badge>
+                                        <StatusBadge status={displayStatus} />
                                         <span className="text-sm text-muted-foreground">
                                             Derived from {splitChildren.length}{' '}
                                             split part

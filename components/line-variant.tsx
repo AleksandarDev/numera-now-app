@@ -50,14 +50,14 @@ export const LineVariant = ({ data }: LineVariantProps) => {
                 <Line
                     dot={false}
                     dataKey="income"
-                    stroke="#3d82f6"
+                    stroke="hsl(var(--chart-1))"
                     strokeWidth={2}
                     className="drop-shadow-sm"
                 />
                 <Line
                     dot={false}
                     dataKey="expenses"
-                    stroke="#f43f5e"
+                    stroke="hsl(var(--chart-2))"
                     strokeWidth={2}
                     className="drop-shadow-sm"
                 />

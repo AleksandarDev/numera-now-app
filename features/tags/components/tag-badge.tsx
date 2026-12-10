@@ -32,7 +32,7 @@ export const TagBadge = ({
             className={cn(
                 baseClasses,
                 sizeClasses,
-                !color && 'bg-blue-100 text-blue-800',
+                !color && 'bg-info-soft text-info',
                 className,
             )}
             style={style}

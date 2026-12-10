@@ -14,6 +14,7 @@ import {
     Expand,
     EyeOff,
     FileText,
+    Landmark,
     Loader2,
     Minimize2,
     MoreHorizontal,
@@ -28,8 +29,11 @@ import {
     useState,
 } from 'react';
 import { toast } from 'sonner';
+import { Amount } from '@/components/amount';
+import { EmptyState } from '@/components/empty-state';
 import { type CSVResult, ImportButton } from '@/components/import-button';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Badge } from '@/components/ui/badge';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -49,7 +53,6 @@ import { useNewAccount } from '@/features/accounts/hooks/use-new-accounts';
 import { useOpenAccount } from '@/features/accounts/hooks/use-open-account';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { ACCOUNT_CLASS_LABELS } from '@/lib/accounting';
-import { cn, formatCurrency } from '@/lib/utils';
 import { ImportCard } from '../../../components/import/import-card';
 import { Actions } from './actions';
 
@@ -207,33 +210,31 @@ function AccountsDataTable({
             {allAccounts.length === 0 &&
             !accountsQuery.isLoading &&
             !isSearching ? (
-                <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-                    <p className="text-lg font-medium text-gray-900 mb-2">
-                        No accounts yet
-                    </p>
-                    <p className="text-sm text-gray-500 mb-6">
-                        Get started by creating your first account or importing
-                        existing accounts.
-                    </p>
-                    <div className="flex gap-3">
-                        <Button onClick={newAccount.onOpen}>
-                            <Plus className="mr-2 size-4" />
-                            Create Account
-                        </Button>
-                        <ImportButton
-                            onUpload={(
-                                results: typeof INITIAL_IMPORT_RESULTS,
-                            ) => {
-                                // Handle import inline
-                                window.dispatchEvent(
-                                    new CustomEvent('accounts-import', {
-                                        detail: results,
-                                    }),
-                                );
-                            }}
-                        />
-                    </div>
-                </div>
+                <EmptyState
+                    icon={Landmark}
+                    title="No accounts yet"
+                    description="Get started by creating your first account or importing existing accounts."
+                    action={
+                        <div className="flex gap-3">
+                            <Button onClick={newAccount.onOpen}>
+                                <Plus className="mr-2 size-4" />
+                                Create Account
+                            </Button>
+                            <ImportButton
+                                onUpload={(
+                                    results: typeof INITIAL_IMPORT_RESULTS,
+                                ) => {
+                                    // Handle import inline
+                                    window.dispatchEvent(
+                                        new CustomEvent('accounts-import', {
+                                            detail: results,
+                                        }),
+                                    );
+                                }}
+                            />
+                        </div>
+                    }
+                />
             ) : (
                 <>
                     <div className="flex flex-col sm:flex-row justify-between gap-2">
@@ -337,7 +338,7 @@ function AccountsDataTable({
                                             }}
                                         >
                                             <div
-                                                className="border-b group hover:bg-neutral-100 w-full"
+                                                className="border-b group hover:bg-muted/50 w-full"
                                                 style={{
                                                     paddingLeft: depth * 20,
                                                 }}
@@ -350,7 +351,7 @@ function AccountsDataTable({
                                                             <Button
                                                                 variant="plain"
                                                                 size="sm"
-                                                                className="h-10 w-10 p-0 hover:bg-neutral-200"
+                                                                className="h-10 w-10 p-0 hover:bg-accent"
                                                                 onClick={() =>
                                                                     toggleExpand(
                                                                         code,
@@ -392,56 +393,56 @@ function AccountsDataTable({
                                                                     {name}
                                                                 </Typography>
                                                                 {!account.isOpen && (
-                                                                    <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-red-800 text-red-100 rounded-full">
+                                                                    <Badge variant="destructive">
                                                                         Closed
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                                 {account.isReadOnly && (
-                                                                    <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-neutral-100 text-neutral-800 rounded-full">
+                                                                    <Badge variant="neutral">
                                                                         Read-only
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                                 {account.accountClass && (
-                                                                    <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                                                                    <Badge variant="info">
                                                                         {
                                                                             ACCOUNT_CLASS_LABELS[
                                                                                 account
                                                                                     .accountClass
                                                                             ]
                                                                         }
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                                 {doubleEntryMode &&
                                                                     !account.accountClass && (
-                                                                        <span
-                                                                            className="inline-flex items-center px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded-full"
+                                                                        <Badge
+                                                                            variant="warning"
                                                                             title="Account class is required for double-entry mode"
                                                                         >
                                                                             ⚠️ No
                                                                             Class
-                                                                        </span>
+                                                                        </Badge>
                                                                     )}
                                                                 {account.accountType ===
                                                                     'credit' && (
-                                                                    <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded-full">
+                                                                    <Badge variant="negative">
                                                                         Credit
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                                 {account.accountType ===
                                                                     'debit' && (
-                                                                    <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-emerald-100 text-emerald-800 rounded-full">
+                                                                    <Badge variant="positive">
                                                                         Debit
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                                 {account.hasInvalidConfig && (
-                                                                    <span
-                                                                        className="inline-flex items-center px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded-full"
+                                                                    <Badge
+                                                                        variant="warning"
                                                                         title="Account is open but one or more parent accounts are closed"
                                                                     >
                                                                         ⚠️
                                                                         Invalid
                                                                         Config
-                                                                    </span>
+                                                                    </Badge>
                                                                 )}
                                                             </div>
                                                             <Typography
@@ -461,22 +462,17 @@ function AccountsDataTable({
                                                             ] !== undefined && (
                                                                 <Typography
                                                                     level="body1"
-                                                                    mono
-                                                                    className={cn(
-                                                                        'font-medium',
-                                                                        balances[
-                                                                            account
-                                                                                .id
-                                                                        ] < 0 &&
-                                                                            'text-red-600',
-                                                                    )}
+                                                                    className="font-medium"
                                                                 >
-                                                                    {formatCurrency(
-                                                                        balances[
-                                                                            account
-                                                                                .id
-                                                                        ],
-                                                                    )}
+                                                                    <Amount
+                                                                        value={
+                                                                            balances[
+                                                                                account
+                                                                                    .id
+                                                                            ]
+                                                                        }
+                                                                        tone="negative"
+                                                                    />
                                                                 </Typography>
                                                             )}
                                                         {account.isOpen &&
@@ -748,7 +744,7 @@ export default function AccountsPage() {
                     <Suspense
                         fallback={
                             <div className="flex h-full w-full items-center justify-center">
-                                <Loader2 className="size-6 animate-spin text-slate-300" />
+                                <Loader2 className="size-6 animate-spin text-muted-foreground" />
                             </div>
                         }
                     >

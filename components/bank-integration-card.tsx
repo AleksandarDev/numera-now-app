@@ -340,7 +340,7 @@ export function BankIntegrationCard() {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="flex items-center justify-center py-6">
-                    <Loader2 className="size-6 animate-spin text-slate-300" />
+                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
                 </CardContent>
             </Card>
         );
@@ -382,12 +382,12 @@ export function BankIntegrationCard() {
                     <div className="flex items-center justify-between rounded-lg border p-4">
                         <div className="flex items-center gap-3">
                             {isConnected ? (
-                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
-                                    <Check className="h-5 w-5 text-green-600 dark:text-green-400" />
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-positive-soft">
+                                    <Check className="h-5 w-5 text-positive" />
                                 </div>
                             ) : (
-                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-                                    <AlertCircle className="h-5 w-5 text-gray-400" />
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                                    <AlertCircle className="h-5 w-5 text-muted-foreground" />
                                 </div>
                             )}
                             <div>
@@ -699,7 +699,7 @@ export function BankIntegrationCard() {
                                             (connection) => (
                                                 <div
                                                     key={connection.id}
-                                                    className="flex items-center justify-between rounded-lg border border-yellow-200 bg-yellow-50 dark:border-yellow-900 dark:bg-yellow-950 p-3"
+                                                    className="flex items-center justify-between rounded-lg border border-warning/30 bg-warning-soft p-3"
                                                 >
                                                     <div className="flex items-center gap-3">
                                                         {connection.institutionLogo && (
@@ -759,7 +759,7 @@ export function BankIntegrationCard() {
                                             (connection) => (
                                                 <div
                                                     key={connection.id}
-                                                    className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950 p-3"
+                                                    className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-3"
                                                 >
                                                     <div className="flex items-center gap-3">
                                                         {connection.institutionLogo && (

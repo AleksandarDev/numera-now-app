@@ -98,11 +98,11 @@ const SplitFlowIndicator = ({ meta }: { meta?: SplitMeta }) => {
                 role="img"
             >
                 <span
-                    className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400"
+                    className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/60"
                     aria-hidden="true"
                 />
                 <span
-                    className="absolute left-1/2 top-1/2 bottom-0 w-px bg-slate-300"
+                    className="absolute left-1/2 top-1/2 bottom-0 w-px bg-border"
                     aria-hidden="true"
                 />
             </div>
@@ -118,17 +118,17 @@ const SplitFlowIndicator = ({ meta }: { meta?: SplitMeta }) => {
                 role="img"
             >
                 <span
-                    className={`absolute left-1/2 top-0 w-px bg-slate-300 ${
+                    className={`absolute left-1/2 top-0 w-px bg-border ${
                         isLastChild ? 'bottom-1/2' : 'bottom-0'
                     }`}
                     aria-hidden="true"
                 />
                 <span
-                    className="absolute left-1/2 top-1/2 w-2 border-t border-slate-300"
+                    className="absolute left-1/2 top-1/2 w-2 border-t border-border"
                     aria-hidden="true"
                 />
                 <span
-                    className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-400"
+                    className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/60"
                     aria-hidden="true"
                 />
             </div>

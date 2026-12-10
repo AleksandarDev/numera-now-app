@@ -70,7 +70,7 @@ export function DraggableWidget({ widget, isLegacy }: DraggableWidgetProps) {
                                     {definition.name}
                                 </span>
                                 {isLegacy && (
-                                    <span className="ml-2 text-xs bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded">
+                                    <span className="ml-2 text-xs bg-warning-soft text-warning px-2 py-0.5 rounded">
                                         Deprecated
                                     </span>
                                 )}

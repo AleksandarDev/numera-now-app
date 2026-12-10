@@ -333,8 +333,8 @@ export const YearClosingWizard = () => {
                                     successfully. Click below to lock the period
                                     and prevent further modifications.
                                 </p>
-                                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                                    <p className="text-sm text-yellow-800">
+                                <div className="bg-warning-soft border border-warning/30 rounded-lg p-4">
+                                    <p className="text-sm text-warning">
                                         <strong>Warning:</strong> Once the
                                         period is closed, transactions within
                                         this period cannot be created, edited,

@@ -9,7 +9,7 @@ const buttonVariants = cva(
     {
         variants: {
             variant: {
-                yellow: 'bg-yellow-600 text-white',
+                yellow: 'bg-warning text-warning-foreground',
                 default:
                     'bg-primary text-primary-foreground hover:bg-primary/90',
                 destructive:

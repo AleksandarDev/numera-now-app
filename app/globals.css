@@ -2,13 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens. Values are HSL channels, used as hsl(var(--token)).
+ * Status colours come in three parts:
+ *   --x          text and icons on the page (meets 4.5:1 on background)
+ *   --x-foreground  text on a solid --x surface
+ *   --x-soft     tinted background for badges and highlights
+ */
 @layer base {
     :root {
         --background: 0 0% 100%;
         --foreground: 222.2 84% 4.9%;
 
-        --muted: 210 40% 96.1%;
-        --muted-foreground: 215.4 16.3% 46.9%;
+        /* App canvas behind cards */
+        --canvas: 210 40% 98%;
+
         --card: 0 0% 100%;
         --card-transparent: 0 0% 100%;
         --card-foreground: 222.2 47.4% 11.2%;
@@ -24,32 +32,61 @@
 
         --tertiary: 210 40% 80.1%;
         --tertiary-foreground: 222.2 20% 50%;
+
         --muted: 210 40% 96.1%;
         --muted-foreground: 215.4 16.3% 46.9%;
 
         --accent: 210 40% 96.1%;
         --accent-foreground: 222.2 47.4% 11.2%;
 
-        --destructive: 0 84.2% 60.2%;
+        --destructive: 0 72.2% 50.6%;
         --destructive-foreground: 210 40% 98%;
+
+        --positive: 142.1 72.2% 29.2%;
+        --positive-foreground: 0 0% 100%;
+        --positive-soft: 140.6 84.2% 92.5%;
+
+        --negative: 0 72.2% 50.6%;
+        --negative-foreground: 0 0% 100%;
+        --negative-soft: 0 93.3% 94.1%;
+
+        --warning: 26 90.5% 37.1%;
+        --warning-foreground: 0 0% 100%;
+        --warning-soft: 48 96.5% 88.8%;
+
+        --info: 221.2 83.2% 53.3%;
+        --info-foreground: 0 0% 100%;
+        --info-soft: 214.3 94.6% 92.7%;
+
+        /* Chart series: income, expenses, then categorical */
+        --chart-1: 217.2 91.2% 59.8%;
+        --chart-2: 349.7 89.2% 60.2%;
+        --chart-3: 194.4 100% 53.5%;
+        --chart-4: 22 100% 66.5%;
+        --chart-5: 258.3 89.5% 66.3%;
 
         --border: 214.3 31.8% 91.4%;
         --input: 214.3 31.8% 91.4%;
         --ring: 222.2 84% 4.9%;
 
+        --selection: 222.2 47.4% 11.2%;
+        --selection-foreground: 210 40% 98%;
+
         --radius: 0.5rem;
-        --bg-selection: #000;
-        --text-selection: #fff;
     }
 
     .dark {
         --background: 222.2 84% 4.9%;
         --foreground: 210 40% 98%;
 
-        --card: 222.2 84% 4.9%;
+        --canvas: 222.2 84% 4.9%;
+
+        /* Cards sit one step above the canvas */
+        --card: 222.2 47.4% 8%;
+        --card-transparent: 222.2 47.4% 8%;
         --card-foreground: 210 40% 98%;
 
-        --popover: 222.2 84% 4.9%;
+        --popover: 222.2 47.4% 9%;
         --popover-foreground: 210 40% 98%;
 
         --primary: 210 40% 98%;
@@ -58,24 +95,60 @@
         --secondary: 217.2 32.6% 17.5%;
         --secondary-foreground: 210 40% 98%;
 
+        --tertiary: 217.2 32.6% 30%;
+        --tertiary-foreground: 215 20.2% 65.1%;
+
         --muted: 217.2 32.6% 17.5%;
         --muted-foreground: 215 20.2% 65.1%;
 
         --accent: 217.2 32.6% 17.5%;
         --accent-foreground: 210 40% 98%;
 
-        --destructive: 0 62.8% 30.6%;
+        --destructive: 0 84.2% 60.2%;
         --destructive-foreground: 210 40% 98%;
+
+        --positive: 142.1 69.2% 58%;
+        --positive-foreground: 144.9 80.4% 10%;
+        --positive-soft: 143.8 61.2% 13%;
+
+        --negative: 0 90.6% 70.8%;
+        --negative-foreground: 0 74.7% 15.5%;
+        --negative-soft: 0 62.8% 16%;
+
+        --warning: 43.3 96.4% 56.3%;
+        --warning-foreground: 21.7 91.5% 14.1%;
+        --warning-soft: 26 70% 13%;
+
+        --info: 213.1 93.9% 67.8%;
+        --info-foreground: 226.2 57% 21%;
+        --info-soft: 224.3 64% 17%;
+
+        --chart-1: 213.1 93.9% 67.8%;
+        --chart-2: 351.3 94.5% 71.4%;
+        --chart-3: 192 90% 60%;
+        --chart-4: 25 95% 66%;
+        --chart-5: 255.1 91.7% 76.3%;
 
         --border: 217.2 32.6% 17.5%;
         --input: 217.2 32.6% 17.5%;
         --ring: 212.7 26.8% 83.9%;
+
+        --selection: 210 40% 98%;
+        --selection-foreground: 222.2 47.4% 11.2%;
     }
 }
 
 @layer base {
     * {
         @apply border-border;
+    }
+
+    html {
+        color-scheme: light;
+    }
+
+    html.dark {
+        color-scheme: dark;
     }
 
     body {
@@ -91,7 +164,26 @@
     }
 
     ::selection {
-        background: var(--bg-selection);
-        color: var(--text-selection);
+        background: hsl(var(--selection));
+        color: hsl(var(--selection-foreground));
+    }
+
+    /* Recharts draws grid, axes and labels in fixed greys; follow the theme */
+    .recharts-cartesian-grid line,
+    .recharts-polar-grid line,
+    .recharts-polar-grid polygon,
+    .recharts-cartesian-axis-line,
+    .recharts-cartesian-axis-tick-line {
+        stroke: hsl(var(--border));
+    }
+
+    .recharts-text,
+    .recharts-polar-angle-axis-tick-value {
+        fill: hsl(var(--muted-foreground));
+    }
+
+    .recharts-tooltip-cursor {
+        fill: hsl(var(--muted));
+        stroke: hsl(var(--border));
     }
 }

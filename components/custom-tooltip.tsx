@@ -5,7 +5,7 @@ import type {
     Payload,
     ValueType,
 } from 'recharts/types/component/DefaultTooltipContent';
-import { formatCurrency } from '@/lib/utils';
+import { Amount } from '@/components/amount';
 
 export type CustomTooltipProps = {
     active: boolean | undefined;
@@ -20,7 +20,7 @@ export const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
     const expenses = payload[1].value as number;
 
     return (
-        <div className="overflow-hidden rounded-sm border bg-white shadow-sm">
+        <div className="overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
             <div className="bg-muted p-2 px-3 text-sm text-muted-foreground">
                 {format(date, 'MMM dd, yyyy')}
             </div>
@@ -31,22 +31,24 @@ export const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
                 <div className="flex items-center justify-between gap-x-4">
                     <div className="flex items-center gap-x-2">
                         <div
-                            className="size-1.5 rounded-full bg-blue-500"
+                            className="size-1.5 rounded-full bg-chart-1"
                             aria-hidden
                         />
 
                         <p className="text-sm text-muted-foreground">Income</p>
                     </div>
 
-                    <p className="text-right text-sm font-medium">
-                        {formatCurrency(income)}
-                    </p>
+                    <Amount
+                        value={income}
+                        tone="none"
+                        className="text-right text-sm font-medium"
+                    />
                 </div>
 
                 <div className="flex items-center justify-between gap-x-4">
                     <div className="flex items-center gap-x-2">
                         <div
-                            className="size-1.5 rounded-full bg-rose-500"
+                            className="size-1.5 rounded-full bg-chart-2"
                             aria-hidden
                         />
 
@@ -55,9 +57,11 @@ export const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
                         </p>
                     </div>
 
-                    <p className="text-right text-sm font-medium">
-                        {formatCurrency(expenses * -1)}
-                    </p>
+                    <Amount
+                        value={expenses * -1}
+                        tone="none"
+                        className="text-right text-sm font-medium"
+                    />
                 </div>
             </div>
         </div>

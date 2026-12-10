@@ -2,15 +2,22 @@
 
 import { Card, CardContent, CardHeader } from '@signalco/ui-primitives/Card';
 import { Input } from '@signalco/ui-primitives/Input';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { format, getMonth, getYear } from 'date-fns';
-import { Calendar, Loader2, Search } from 'lucide-react';
+import { Calendar, Search } from 'lucide-react';
 import { Fragment, use, useMemo, useState } from 'react';
+import { Amount } from '@/components/amount';
+import { CardSkeleton } from '@/components/card-skeleton';
+import { EmptyState } from '@/components/empty-state';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Badge } from '@/components/ui/badge';
 import { useGetAccountLedger } from '@/features/accounts/api/use-get-account-ledger';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { ACCOUNT_CLASS_LABELS, NORMAL_BALANCES } from '@/lib/accounting';
-import { cn, formatCurrency } from '@/lib/utils';
+import {
+    TRANSACTION_STATUS_INFO,
+    toTransactionStatus,
+} from '@/lib/transaction-status';
+import { cn } from '@/lib/utils';
 
 // Grid layout for ledger table
 const LEDGER_GRID_COLS = 'grid-cols-[140px_1fr_120px_120px_120px]';
@@ -136,11 +143,7 @@ export default function AccountLedgerPage({ params }: Props) {
     if (isLoading) {
         return (
             <PageShell>
-                <Card>
-                    <CardContent className="flex items-center justify-center py-12">
-                        <Loader2 className="size-8 animate-spin text-slate-300" />
-                    </CardContent>
-                </Card>
+                <CardSkeleton rows={8} />
             </PageShell>
         );
     }
@@ -165,36 +168,37 @@ export default function AccountLedgerPage({ params }: Props) {
                     <div className="flex flex-wrap items-center gap-2">
                         <span>General ledger</span>
                         {account.code && (
-                            <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-neutral-100 text-neutral-800 rounded-full font-mono">
+                            <Badge variant="neutral" className="font-mono">
                                 {account.code}
-                            </span>
+                            </Badge>
                         )}
                         {account.accountClass && (
-                            <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                            <Badge variant="info">
                                 {ACCOUNT_CLASS_LABELS[account.accountClass]}
-                            </span>
+                            </Badge>
                         )}
                         {account.accountType && (
-                            <span
-                                className={cn(
-                                    'inline-flex items-center px-2 py-1 text-xs font-medium rounded-full',
-                                    account.accountType === 'debit' &&
-                                        'bg-emerald-100 text-emerald-800',
-                                    account.accountType === 'credit' &&
-                                        'bg-red-100 text-red-800',
-                                    account.accountType === 'neutral' &&
-                                        'bg-gray-100 text-gray-800',
-                                )}
+                            <Badge
+                                variant={
+                                    account.accountType === 'debit'
+                                        ? 'positive'
+                                        : account.accountType === 'credit'
+                                          ? 'negative'
+                                          : 'neutral'
+                                }
                             >
                                 {account.accountType.charAt(0).toUpperCase() +
                                     account.accountType.slice(1)}
-                            </span>
+                            </Badge>
                         )}
                         {account.openingBalance !== 0 && (
-                            <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-purple-100 text-purple-800 rounded-full">
-                                Opening:{' '}
-                                {formatCurrency(account.openingBalance)}
-                            </span>
+                            <Badge variant="neutral">
+                                Opening:&nbsp;
+                                <Amount
+                                    value={account.openingBalance}
+                                    tone="none"
+                                />
+                            </Badge>
                         )}
                     </div>
                 }
@@ -217,20 +221,19 @@ export default function AccountLedgerPage({ params }: Props) {
 
                 <CardContent>
                     {visibleEntries.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-center">
-                            <Calendar className="size-12 text-muted-foreground mb-4" />
-                            <Typography level="h3" className="mb-2">
-                                No transactions yet
-                            </Typography>
-                            <Typography
-                                level="body2"
-                                className="text-muted-foreground"
-                            >
-                                {search
-                                    ? 'No transactions match your search.'
-                                    : 'Transactions for this account will appear here.'}
-                            </Typography>
-                        </div>
+                        <EmptyState
+                            icon={search ? Search : Calendar}
+                            title={
+                                search
+                                    ? 'No matching transactions'
+                                    : 'No transactions yet'
+                            }
+                            description={
+                                search
+                                    ? 'Try a different search.'
+                                    : 'Transactions for this account will appear here.'
+                            }
+                        />
                     ) : (
                         <div className="border rounded-md overflow-hidden">
                             {/* Table Header */}
@@ -298,49 +301,57 @@ export default function AccountLedgerPage({ params }: Props) {
                                                         'N/A'}
                                                 </div>
                                                 <div className="text-xs text-muted-foreground">
-                                                    {entry.status}
+                                                    {
+                                                        TRANSACTION_STATUS_INFO[
+                                                            toTransactionStatus(
+                                                                entry.status,
+                                                            )
+                                                        ].label
+                                                    }
                                                 </div>
                                             </div>
                                             {doubleEntryMode && (
                                                 <>
                                                     <div className="text-right text-sm">
-                                                        {entry.creditAmount > 0
-                                                            ? formatCurrency(
-                                                                  entry.creditAmount,
-                                                              )
-                                                            : '-'}
+                                                        {entry.creditAmount >
+                                                        0 ? (
+                                                            <Amount
+                                                                value={
+                                                                    entry.creditAmount
+                                                                }
+                                                                tone="none"
+                                                            />
+                                                        ) : (
+                                                            '-'
+                                                        )}
                                                     </div>
                                                     <div className="text-right text-sm">
-                                                        {entry.debitAmount > 0
-                                                            ? formatCurrency(
-                                                                  entry.debitAmount,
-                                                              )
-                                                            : '-'}
+                                                        {entry.debitAmount >
+                                                        0 ? (
+                                                            <Amount
+                                                                value={
+                                                                    entry.debitAmount
+                                                                }
+                                                                tone="none"
+                                                            />
+                                                        ) : (
+                                                            '-'
+                                                        )}
                                                     </div>
                                                 </>
                                             )}
                                             {!doubleEntryMode && (
-                                                <div
-                                                    className={cn(
-                                                        'text-right text-sm col-span-2',
-                                                        entry.amount >= 0
-                                                            ? 'text-emerald-600'
-                                                            : 'text-red-600',
-                                                    )}
-                                                >
-                                                    {formatCurrency(
-                                                        entry.amount,
-                                                    )}
+                                                <div className="col-span-2 text-right text-sm">
+                                                    <Amount
+                                                        value={entry.amount}
+                                                    />
                                                 </div>
                                             )}
-                                            <div
-                                                className={cn(
-                                                    'text-right text-sm font-medium',
-                                                    entry.balance < 0 &&
-                                                        'text-red-600',
-                                                )}
-                                            >
-                                                {formatCurrency(entry.balance)}
+                                            <div className="text-right text-sm font-medium">
+                                                <Amount
+                                                    value={entry.balance}
+                                                    tone="negative"
+                                                />
                                             </div>
                                         </div>
 
@@ -364,9 +375,12 @@ export default function AccountLedgerPage({ params }: Props) {
                                                     )}
                                                 </div>
                                                 <div className="text-right text-xs text-muted-foreground">
-                                                    {formatCurrency(
-                                                        separator.endBalance,
-                                                    )}
+                                                    <Amount
+                                                        value={
+                                                            separator.endBalance
+                                                        }
+                                                        tone="none"
+                                                    />
                                                 </div>
                                             </div>
                                         )}
@@ -378,7 +392,7 @@ export default function AccountLedgerPage({ params }: Props) {
                             {account.openingBalance !== 0 && (
                                 <div
                                     className={cn(
-                                        'grid gap-4 px-4 py-3 bg-purple-50/50',
+                                        'grid gap-4 px-4 py-3 bg-muted/40',
                                         LEDGER_GRID_COLS,
                                     )}
                                 >
@@ -404,7 +418,10 @@ export default function AccountLedgerPage({ params }: Props) {
                                         </div>
                                     )}
                                     <div className="text-right text-sm font-medium">
-                                        {formatCurrency(account.openingBalance)}
+                                        <Amount
+                                            value={account.openingBalance}
+                                            tone="negative"
+                                        />
                                     </div>
                                 </div>
                             )}

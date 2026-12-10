@@ -18,6 +18,7 @@ import {
 import { ChevronLeft, ChevronRight, Trash } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import * as React from 'react';
+import { EmptyState } from '@/components/empty-state';
 import { useConfirm } from '@/hooks/use-confirm';
 import { cn } from '@/lib/utils';
 
@@ -285,11 +286,8 @@ export function DataTable<TData, TValue>({
                             ))
                         ) : (
                             <Table.Row>
-                                <Table.Cell
-                                    colSpan={columns.length}
-                                    className="h-24 text-center"
-                                >
-                                    No results.
+                                <Table.Cell colSpan={columns.length}>
+                                    <EmptyState title="No results" />
                                 </Table.Cell>
                             </Table.Row>
                         )}

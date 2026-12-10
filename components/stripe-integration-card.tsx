@@ -143,7 +143,7 @@ export function StripeIntegrationCard() {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="flex items-center justify-center py-6">
-                    <Loader2 className="size-6 animate-spin text-slate-300" />
+                    <Loader2 className="size-6 animate-spin text-muted-foreground" />
                 </CardContent>
             </Card>
         );
@@ -171,12 +171,12 @@ export function StripeIntegrationCard() {
                     <div className="flex items-center justify-between rounded-lg border p-4">
                         <div className="flex items-center gap-3">
                             {isConnected ? (
-                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
-                                    <Check className="h-5 w-5 text-green-600 dark:text-green-400" />
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-positive-soft">
+                                    <Check className="h-5 w-5 text-positive" />
                                 </div>
                             ) : (
-                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-                                    <AlertCircle className="h-5 w-5 text-gray-400" />
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                                    <AlertCircle className="h-5 w-5 text-muted-foreground" />
                                 </div>
                             )}
                             <div>
@@ -395,7 +395,7 @@ export function StripeIntegrationCard() {
                                     </Button>
                                 </div>
                                 {hasWebhookSecret && (
-                                    <p className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                                    <p className="text-xs text-positive flex items-center gap-1">
                                         <Check className="h-3 w-3" />
                                         Webhook secret configured
                                     </p>
@@ -549,7 +549,7 @@ export function StripeIntegrationCard() {
                                     </p>
                                 )}
                                 {!hasWebhookSecret && settings?.isEnabled && (
-                                    <p className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                                    <p className="text-xs text-info flex items-center gap-1">
                                         <AlertCircle className="h-3 w-3" />
                                         Running in polling mode - payments sync
                                         hourly
@@ -576,7 +576,7 @@ export function StripeIntegrationCard() {
                             </div>
 
                             {!hasWebhookSecret && !settings?.isEnabled && (
-                                <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                                <p className="text-xs text-warning flex items-center gap-1">
                                     <AlertCircle className="h-3 w-3" />
                                     Webhook not configured - will use hourly
                                     polling instead
