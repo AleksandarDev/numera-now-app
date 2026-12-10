@@ -14,15 +14,48 @@ The server uses `@modelcontextprotocol/sdk` and `WebStandardStreamableHTTPServer
 
 ## Authentication
 
-MCP requests must authenticate through Clerk. The route accepts Clerk-authenticated requests through `authenticateRequest` and scopes all tools to the resolved `userId`.
+Numera uses Clerk for browser sign-in. An OAuth connection can access data only
+for the Numera account that authorized it. Access tokens are bound to this MCP
+endpoint and expire after one hour. MCP clients can renew them with rotating
+refresh tokens or revoke a grant through the advertised revocation endpoint.
 
-Recommended client setup:
+### Connect Codex
 
-- Use HTTPS against the deployed app URL plus `/api/mcp`.
-- Send a valid Clerk session token or other Clerk-accepted token in the request authentication headers.
-- Treat the MCP connection as user-scoped; there is no cross-user or admin mode.
+Add `https://app.numera.now/api/mcp` as a Streamable HTTP server in Codex
+settings, then choose **Authenticate**. In the browser, sign in to Numera and
+review the requested access. To connect from the CLI:
 
-Unauthenticated requests return a JSON-RPC error response with HTTP 401 before the MCP transport handles the request.
+```sh
+codex mcp add numera --url https://app.numera.now/api/mcp
+```
+
+Run `codex mcp login numera` if sign-in does not start automatically.
+
+The default grant is `numera:read`. To authorize changes as well, request both
+scopes and approve the new consent screen:
+
+```sh
+codex mcp login numera --scopes numera:read,numera:write
+```
+
+Once connected, `numera_whoami` confirms the active Numera identity. Existing
+clients may also send a valid Clerk session token as a bearer credential.
+Numera's external ingestion API keys are scoped to that API.
+
+### OAuth discovery
+
+Unauthenticated MCP calls return a JSON-RPC 401 with a bearer challenge. The
+challenge points to `/.well-known/oauth-protected-resource/api/mcp`, which
+identifies Numera's authorization server. Its metadata at
+`/.well-known/oauth-authorization-server` advertises authorization-code flow
+with S256 PKCE, dynamic public-client registration, refresh, and revocation.
+
+The deployed production resource is `https://app.numera.now/api/mcp`. Vercel
+previews use their deployment URL. Set `MCP_RESOURCE_URL` to the canonical
+endpoint URL when testing a built app on loopback or deploying to another
+origin. OAuth state uses the existing writable Upstash Redis configuration
+(`KV_REST_API_URL` and `KV_REST_API_TOKEN`, or the corresponding
+`UPSTASH_REDIS_REST_*` variables).
 
 ## Read Tools
 
@@ -48,7 +81,8 @@ Document list tools do not include download URLs by default. This avoids leaking
 
 ## Mutation Tools
 
-Mutation tools are also scoped to the authenticated user and use shared lifecycle services:
+Mutation tools are also scoped to the authenticated user and use shared lifecycle
+services. OAuth clients see them only after the user grants `numera:write`:
 
 - `numera_delete_transaction`
 - `numera_restore_transaction`

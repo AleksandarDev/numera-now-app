@@ -11,13 +11,13 @@ import {
 } from '../lib/mcp/http.ts';
 import { createNumeraMcpServer } from '../lib/mcp/server.ts';
 
-const createTestContext = () => ({
+const createTestContext = (scopes = ['numera:user']) => ({
     userId: 'user_test_123',
     source: MCP_SOURCE,
     authInfo: {
         token: 'test-token',
         clientId: 'user_test_123',
-        scopes: ['numera:user'],
+        scopes,
         extra: {
             userId: 'user_test_123',
         },
@@ -97,6 +97,26 @@ const createMockMutationServices = () => {
             }),
         },
     };
+};
+
+const connectWithScopes = async (testContext, scopes) => {
+    const mutations = createMockMutationServices();
+    const server = createNumeraMcpServer(createTestContext(scopes), {
+        readServices: createMockReadServices().services,
+        mutationServices: mutations.services,
+    });
+    const client = new Client({ name: 'numera-test-client', version: '0.1.0' });
+    const [clientTransport, serverTransport] =
+        InMemoryTransport.createLinkedPair();
+
+    testContext.after(async () => {
+        await client.close();
+        await server.close();
+    });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    return { client, mutationCalls: mutations.calls };
 };
 
 test('unauthorized MCP response is a JSON-RPC error response', async () => {
@@ -232,4 +252,50 @@ test('base MCP server registers authenticated whoami tool', async () => {
         await client.close();
         await server.close();
     }
+});
+
+test('OAuth read scope cannot discover or call mutation tools', async (t) => {
+    const { client, mutationCalls } = await connectWithScopes(t, [
+        'numera:read',
+    ]);
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === 'numera_list_customers'));
+    assert.ok(tools.every((tool) => tool.annotations?.readOnlyHint === true));
+
+    const result = await client.callTool({
+        name: 'numera_delete_transaction',
+        arguments: { id: 'transaction_1' },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /not found/);
+    assert.deepEqual(mutationCalls, []);
+});
+
+test('OAuth write scope exposes mutations with the existing purge confirmation', async (t) => {
+    const { client, mutationCalls } = await connectWithScopes(t, [
+        'numera:read',
+        'numera:write',
+    ]);
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === 'numera_delete_transaction'));
+    assert.ok(tools.some((tool) => tool.name === 'numera_purge_document'));
+
+    const purge = await client.callTool({
+        name: 'numera_purge_document',
+        arguments: { id: 'document_1' },
+    });
+    assert.equal(purge.isError, true);
+    assert.deepEqual(mutationCalls, []);
+
+    const result = await client.callTool({
+        name: 'numera_delete_transaction',
+        arguments: { id: 'transaction_1' },
+    });
+    assert.equal(result.structuredContent.ok, true);
+    assert.deepEqual(mutationCalls, [
+        {
+            name: 'deleteTransaction',
+            input: { userId: 'user_test_123', id: 'transaction_1' },
+        },
+    ]);
 });
