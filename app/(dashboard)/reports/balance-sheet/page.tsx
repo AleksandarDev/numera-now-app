@@ -13,6 +13,7 @@ import { format, isValid, parse } from 'date-fns';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { DatePicker } from '@/components/date-picker';
+import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
 import { useGetBalanceSheet } from '@/features/reports/api/use-get-balance-sheet';
 import { cn, formatCurrency } from '@/lib/utils';
 
@@ -173,6 +174,7 @@ export default function BalanceSheetPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <AsOfDatePicker />
+                    <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
                         <Stack spacing={4}>
                             {/* Warning if unbalanced */}

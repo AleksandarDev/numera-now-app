@@ -37,7 +37,13 @@ export const useConfirm = (
     };
 
     const ConfirmationDialog = () => (
-        <Dialog open={promise !== null}>
+        <Dialog
+            open={promise !== null}
+            onOpenChange={(open) => {
+                // Esc, the close button and clicking outside count as Cancel
+                if (!open) handleCancel();
+            }}
+        >
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
@@ -47,7 +53,7 @@ export const useConfirm = (
                     <Button onClick={handleCancel} variant="outlined">
                         Cancel
                     </Button>
-                    <Button onClick={handleConfirm} variant="outlined">
+                    <Button onClick={handleConfirm} variant="solid">
                         Confirm
                     </Button>
                 </DialogFooter>

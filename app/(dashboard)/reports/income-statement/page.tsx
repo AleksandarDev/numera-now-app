@@ -12,6 +12,7 @@ import { Typography } from '@signalco/ui-primitives/Typography';
 import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 import { DateFilter } from '@/components/date-filter';
+import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
 import { useGetIncomeStatement } from '@/features/reports/api/use-get-income-statement';
 import { cn, formatCurrency } from '@/lib/utils';
 
@@ -157,6 +158,7 @@ export default function IncomeStatementPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <DateFilter />
+                    <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
                         <Stack spacing={4}>
                             {/* Income Section */}

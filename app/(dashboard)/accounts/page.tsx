@@ -98,37 +98,74 @@ function AccountsDataTable({
 
     const isDisabled = accountsQuery.isLoading;
 
-    // Helper function to get account's children
-    const getAccountChildren = (parentCode: string) => {
-        return allAccounts.filter(
-            (account) =>
-                account.code?.startsWith(parentCode) &&
-                account.code.length === parentCode.length + 1,
-        );
-    };
+    const existingCodes = useMemo(
+        () =>
+            new Set(
+                allAccounts
+                    .map((account) => account.code)
+                    .filter((code): code is string => Boolean(code)),
+            ),
+        [allAccounts],
+    );
+
+    // An account's parent is its longest code prefix that is a real account,
+    // so codes like "CASH" or gaps like "12" -> "1234" still nest correctly.
+    const parentCodes = useMemo(() => {
+        const parents = new Set<string>();
+        for (const code of existingCodes) {
+            for (let i = code.length - 1; i >= 1; i--) {
+                const prefix = code.substring(0, i);
+                if (existingCodes.has(prefix)) {
+                    parents.add(prefix);
+                    break;
+                }
+            }
+        }
+        return parents;
+    }, [existingCodes]);
 
     // Helper function to check if account has children
     const hasChildren = (account: { code?: string | null }) => {
         const code = account.code;
-        return code ? getAccountChildren(code).length > 0 : false;
+        return code ? parentCodes.has(code) : false;
+    };
+
+    const isSearching = search.trim().length > 0;
+
+    // Indent by the number of ancestor accounts that actually exist
+    const getDepth = (code?: string | null) => {
+        if (!code) return 0;
+        let depth = 0;
+        for (let i = 1; i < code.length; i++) {
+            if (existingCodes.has(code.substring(0, i))) depth++;
+        }
+        return depth;
     };
 
     // Helper function to check if account should be visible
     const isAccountVisible = useCallback(
         (account: { code?: string | null }) => {
+            // While searching, show every match regardless of collapsed parents
+            if (isSearching) return true;
+
             const code = account.code;
             if (!code || code.length <= 1) return true; // Root level accounts are always visible
 
-            // Check if all parent accounts are expanded
+            // Only prefixes that are real accounts act as parents. Otherwise a
+            // code like "CASH" would need "C", "CA" and "CAS" expanded first,
+            // which can't be done, so the account would never show.
             for (let i = 1; i < code.length; i++) {
                 const parentCode = code.substring(0, i);
-                if (!expandedAccounts.has(parentCode)) {
+                if (
+                    existingCodes.has(parentCode) &&
+                    !expandedAccounts.has(parentCode)
+                ) {
                     return false;
                 }
             }
             return true;
         },
-        [expandedAccounts],
+        [expandedAccounts, existingCodes, isSearching],
     );
 
     // Filter and sort accounts, then apply visibility rules
@@ -171,7 +208,9 @@ function AccountsDataTable({
                     Loading accounts...
                 </div>
             )}
-            {allAccounts.length === 0 && !accountsQuery.isLoading ? (
+            {allAccounts.length === 0 &&
+            !accountsQuery.isLoading &&
+            !isSearching ? (
                 <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
                     <p className="text-lg font-medium text-gray-900 mb-2">
                         No accounts yet
@@ -261,7 +300,14 @@ function AccountsDataTable({
                                 <Minimize2 className="size-4" />
                             </Button>
                         </div>
-                    </div>{' '}
+                    </div>
+                    {isSearching &&
+                        allAccounts.length === 0 &&
+                        !accountsQuery.isLoading && (
+                            <p className="py-8 text-center text-sm text-muted-foreground">
+                                No accounts match "{search}".
+                            </p>
+                        )}
                     <div
                         ref={parentRef}
                         className="overflow-auto flex-1 border rounded-md"
@@ -278,8 +324,7 @@ function AccountsDataTable({
                                     const account =
                                         visibleAccounts[virtualItem.index];
                                     const { name, code } = account;
-                                    const depth =
-                                        (account.code?.length ?? 1) - 1;
+                                    const depth = getDepth(account.code);
                                     const accountHasChildren =
                                         hasChildren(account);
                                     const isExpanded = code

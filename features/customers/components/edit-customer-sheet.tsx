@@ -119,6 +119,7 @@ export const EditCustomerSheet = () => {
               contactEmail: customerQuery.data.contactEmail,
               contactTelephone: customerQuery.data.contactTelephone,
               country: customerQuery.data.country,
+              isOwnFirm: customerQuery.data.isOwnFirm,
           }
         : {
               name: '',
@@ -129,6 +130,7 @@ export const EditCustomerSheet = () => {
               contactEmail: '',
               contactTelephone: '',
               country: undefined,
+              isOwnFirm: false,
           };
 
     return (

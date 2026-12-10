@@ -25,6 +25,7 @@ import {
     useGetDocumentTypes,
     useUpdateDocumentType,
 } from '@/features/transactions/api/use-documents';
+import { useConfirm } from '@/hooks/use-confirm';
 
 export function DocumentTypesSettingsCard() {
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -91,9 +92,13 @@ export function DocumentTypesSettingsCard() {
         }
     };
 
+    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
+        'Delete document type?',
+        'This cannot be undone. A type that documents still use cannot be deleted.',
+    );
+
     const handleDelete = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this document type?'))
-            return;
+        if (!(await confirmDelete())) return;
 
         try {
             await deleteDocumentType.mutateAsync(id);
@@ -110,6 +115,7 @@ export function DocumentTypesSettingsCard() {
 
     return (
         <Card>
+            <ConfirmDeleteDialog />
             <CardHeader>
                 <CardTitle>Document Types</CardTitle>
                 <p className="text-sm text-muted-foreground">

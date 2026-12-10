@@ -10,12 +10,13 @@ import {
 } from '@signalco/ui-primitives/Card';
 import { Input } from '@signalco/ui-primitives/Input';
 import { Check, Copy, ExternalLink, Info, Loader2, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useGetOpenFinancesSettings } from '@/features/open-finances/api/use-get-open-finances-settings';
 import { useUpdateOpenFinancesSettings } from '@/features/open-finances/api/use-update-open-finances-settings';
+import { useConfirm } from '@/hooks/use-confirm';
 
 type MetricConfig = {
     enabled: boolean;
@@ -29,12 +30,70 @@ type ExposedMetrics = {
     balance?: MetricConfig;
 };
 
+// Title and description are edited locally and saved when the field loses
+// focus, instead of sending a request (and a toast) on every keystroke.
+// The draft is dropped once the server returns the saved value.
+function useBlurSavedText(serverValue: string, save: (value: string) => void) {
+    const [draft, setDraft] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (draft !== null && draft === serverValue) setDraft(null);
+    }, [draft, serverValue]);
+
+    return {
+        value: draft ?? serverValue,
+        onChange: (
+            e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+        ) => setDraft(e.target.value),
+        onBlur: () => {
+            if (draft !== null && draft !== serverValue) save(draft);
+        },
+    };
+}
+
+function PageInformationFields({
+    pageTitle,
+    pageDescription,
+    onSave,
+}: {
+    pageTitle: string;
+    pageDescription: string;
+    onSave: (patch: { pageTitle?: string; pageDescription?: string }) => void;
+}) {
+    const title = useBlurSavedText(pageTitle, (value) =>
+        onSave({ pageTitle: value }),
+    );
+    const description = useBlurSavedText(pageDescription, (value) =>
+        onSave({ pageDescription: value }),
+    );
+
+    return (
+        <div className="space-y-2">
+            <Input
+                placeholder="e.g., Our Financial Transparency"
+                aria-label="Page title"
+                {...title}
+            />
+            <Textarea
+                placeholder="Optional description for your transparency page"
+                aria-label="Page description"
+                rows={3}
+                {...description}
+            />
+        </div>
+    );
+}
+
 export function OpenFinancesSettingsCard() {
     const { userId } = useAuth();
     const { data: settings, isLoading } = useGetOpenFinancesSettings();
     const updateSettings = useUpdateOpenFinancesSettings();
 
     const [copied, setCopied] = useState(false);
+    const [ConfirmPublishDialog, confirmPublish] = useConfirm(
+        'Make your finances public?',
+        'Anyone with the link will be able to see the metrics you choose to share.',
+    );
 
     // Parse exposed metrics
     const exposedMetrics: ExposedMetrics = settings?.exposedMetrics
@@ -46,7 +105,8 @@ export function OpenFinancesSettingsCard() {
     const pageDescription = settings?.pageDescription ?? '';
     const allowEmbedding = settings?.allowEmbedding ?? true;
 
-    const handleToggleEnabled = (checked: boolean) => {
+    const handleToggleEnabled = async (checked: boolean) => {
+        if (checked && !(await confirmPublish())) return;
         updateSettings.mutate({ isEnabled: checked });
     };
 
@@ -100,6 +160,7 @@ export function OpenFinancesSettingsCard() {
 
     return (
         <Card>
+            <ConfirmPublishDialog />
             <CardHeader>
                 <CardTitle>Open Finances</CardTitle>
                 <p className="text-sm text-muted-foreground">
@@ -172,27 +233,11 @@ export function OpenFinancesSettingsCard() {
                         {/* Page Information */}
                         <div className="space-y-3">
                             <Label>Page Information</Label>
-                            <div className="space-y-2">
-                                <Input
-                                    placeholder="e.g., Our Financial Transparency"
-                                    value={pageTitle}
-                                    onChange={(e) => {
-                                        updateSettings.mutate({
-                                            pageTitle: e.target.value,
-                                        });
-                                    }}
-                                />
-                                <Textarea
-                                    placeholder="Optional description for your transparency page"
-                                    value={pageDescription}
-                                    onChange={(e) => {
-                                        updateSettings.mutate({
-                                            pageDescription: e.target.value,
-                                        });
-                                    }}
-                                    rows={3}
-                                />
-                            </div>
+                            <PageInformationFields
+                                pageTitle={pageTitle}
+                                pageDescription={pageDescription}
+                                onSave={(patch) => updateSettings.mutate(patch)}
+                            />
                         </div>
 
                         {/* Metrics Configuration */}

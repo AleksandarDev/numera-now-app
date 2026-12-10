@@ -39,19 +39,8 @@ export default function AccountLedgerPage({ params }: Props) {
     const account = ledgerQuery.data?.account;
     const entries = ledgerQuery.data?.entries || [];
 
-    // Filter entries based on search
-    const filteredEntries = useMemo(() => {
-        if (!search) return entries;
-        const searchLower = search.toLowerCase();
-        return entries.filter(
-            (entry) =>
-                entry.payee?.toLowerCase().includes(searchLower) ||
-                entry.customerName?.toLowerCase().includes(searchLower) ||
-                entry.notes?.toLowerCase().includes(searchLower),
-        );
-    }, [entries, search]);
-
-    // Calculate running balance
+    // Calculate running balance over ALL entries; the search below only
+    // hides rows, so balances stay correct while searching.
     const entriesWithBalance = useMemo(() => {
         let runningBalance = account?.openingBalance || 0;
         // Default to debit normal balance if accountClass is not set
@@ -60,7 +49,7 @@ export default function AccountLedgerPage({ params }: Props) {
             : 'debit';
 
         // Reverse the entries to calculate balance from oldest to newest
-        const reversed = [...filteredEntries].reverse();
+        const reversed = [...entries].reverse();
 
         const withBalance = reversed.map((entry) => {
             // Determine debit and credit based on transaction type
@@ -100,7 +89,7 @@ export default function AccountLedgerPage({ params }: Props) {
 
         // Return in original order (newest first)
         return withBalance.reverse();
-    }, [filteredEntries, account, id]);
+    }, [entries, account, id]);
 
     // Compute month separators - find entries where month changes and track end-of-month balances
     const monthSeparators = useMemo(() => {
@@ -138,6 +127,18 @@ export default function AccountLedgerPage({ params }: Props) {
 
         return separators;
     }, [entriesWithBalance]);
+
+    // Filter entries based on search (after balances are computed)
+    const visibleEntries = useMemo(() => {
+        if (!search) return entriesWithBalance;
+        const searchLower = search.toLowerCase();
+        return entriesWithBalance.filter(
+            (entry) =>
+                entry.payee?.toLowerCase().includes(searchLower) ||
+                entry.customerName?.toLowerCase().includes(searchLower) ||
+                entry.notes?.toLowerCase().includes(searchLower),
+        );
+    }, [entriesWithBalance, search]);
 
     if (isLoading) {
         return (
@@ -235,7 +236,7 @@ export default function AccountLedgerPage({ params }: Props) {
                 </CardHeader>
 
                 <CardContent>
-                    {entriesWithBalance.length === 0 ? (
+                    {visibleEntries.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 text-center">
                             <Calendar className="size-12 text-muted-foreground mb-4" />
                             <Typography level="h3" className="mb-2">
@@ -276,7 +277,7 @@ export default function AccountLedgerPage({ params }: Props) {
                             </div>
 
                             {/* Transaction Rows with Month Separators */}
-                            {entriesWithBalance.map((entry, index) => {
+                            {visibleEntries.map((entry, index) => {
                                 const entryDate = new Date(entry.date);
                                 const month = getMonth(entryDate);
                                 const year = getYear(entryDate);
@@ -286,8 +287,8 @@ export default function AccountLedgerPage({ params }: Props) {
                                 // Check if we need to show a separator after this entry
                                 const showSeparator =
                                     separator &&
-                                    index < entriesWithBalance.length - 1;
-                                const nextEntry = entriesWithBalance[index + 1];
+                                    index < visibleEntries.length - 1;
+                                const nextEntry = visibleEntries[index + 1];
                                 const shouldShowSeparator =
                                     showSeparator &&
                                     nextEntry &&

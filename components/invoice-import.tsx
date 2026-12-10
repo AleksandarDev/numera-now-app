@@ -27,19 +27,23 @@ export function InvoiceImport({
     const [step, setStep] = useState<ImportStep>('select-file');
     const [results, setResults] = useState<ImportedInvoiceResult[]>([]);
 
-    const importMutation = useImportInvoiceZip(onOpenTransaction, () => {
-        setStep('complete');
-        if (onComplete) {
-            onComplete();
-        }
-    });
+    // Don't pass open/complete callbacks to the hook: it would jump to the
+    // first transaction and close the sheet, hiding the per-invoice results.
+    // The results screen below offers "View" per invoice and "Done" instead.
+    const importMutation = useImportInvoiceZip();
 
     const handleZipAccepted = async (file: File) => {
         setStep('importing');
-        const result = await importMutation.mutateAsync({
-            zipFile: file,
-        });
-        setResults(result);
+        try {
+            const result = await importMutation.mutateAsync({
+                zipFile: file,
+            });
+            setResults(result);
+            setStep('complete');
+        } catch {
+            // The hook already shows an error toast; let the user retry.
+            setStep('select-file');
+        }
     };
 
     const handleReset = () => {

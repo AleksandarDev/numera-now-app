@@ -120,13 +120,9 @@ export const UnifiedEditTransactionForm = ({
         defaultValues?.debitAccountId ?? '',
     );
     const [amount, setAmount] = useState(defaultValues?.amount ?? '0');
-    const [payeeCustomerId, _setPayeeCustomerId] = useState(
+    const [payeeCustomerId, setPayeeCustomerId] = useState(
         defaultValues?.payeeCustomerId ?? '',
     );
-    const setPayeeCustomerId = (value: string) => {
-        console.trace('setPayeeCustomerId', value);
-        _setPayeeCustomerId(value);
-    };
     const [tagIds, setTagIds] = useState<string[]>(defaultValues?.tagIds ?? []);
     const [notes, setNotes] = useState(defaultValues?.notes ?? '');
 

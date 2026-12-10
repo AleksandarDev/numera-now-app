@@ -20,6 +20,10 @@ import { db } from '@/db/drizzle';
 import { accounts, transactions } from '@/db/schema';
 import { calculateAccountBalance } from '@/lib/accounting';
 import { clerkMiddleware, getAuth } from '@/lib/finance-route-auth';
+import {
+    findAccountsOutsideReport,
+    type ReportExclusionReason,
+} from '@/lib/report-coverage';
 
 const hasNoForeignAccounts = (userId: string) =>
     notExists(
@@ -37,6 +41,108 @@ const hasNoForeignAccounts = (userId: string) =>
                 ),
             ),
     );
+
+type ReportAccountRow = {
+    id: string;
+    name: string;
+    code: string | null;
+    accountClass: string | null;
+    openingBalance: number | null;
+    isOpen: boolean;
+    isReadOnly: boolean;
+};
+
+export type ExcludedReportAccount = {
+    id: string;
+    name: string;
+    code: string | null;
+    reason: ReportExclusionReason;
+    transactionCount: number;
+};
+
+/**
+ * Accounts that have activity in the report range but don't reach the
+ * report totals (no class, or not under a top-level group), so the UI can
+ * say so instead of silently showing smaller totals.
+ */
+async function findExcludedAccountsWithActivity({
+    userId,
+    accounts: userAccounts,
+    reportClasses,
+    from,
+    to,
+    includeOpeningBalances,
+}: {
+    userId: string;
+    accounts: ReportAccountRow[];
+    reportClasses: readonly string[];
+    from?: Date;
+    to: Date;
+    includeOpeningBalances: boolean;
+}): Promise<ExcludedReportAccount[]> {
+    const candidates = findAccountsOutsideReport(userAccounts, reportClasses);
+    if (candidates.length === 0) return [];
+
+    const ids = candidates.map(({ account }) => account.id);
+    const rows = await db
+        .select({
+            id: transactions.id,
+            accountId: transactions.accountId,
+            debitAccountId: transactions.debitAccountId,
+            creditAccountId: transactions.creditAccountId,
+        })
+        .from(transactions)
+        .where(
+            and(
+                hasNoForeignAccounts(userId),
+                or(
+                    inArray(transactions.accountId, ids),
+                    inArray(transactions.debitAccountId, ids),
+                    inArray(transactions.creditAccountId, ids),
+                ),
+                or(
+                    isNull(transactions.splitType),
+                    eq(transactions.splitType, 'child'),
+                ),
+                ne(transactions.status, 'draft'),
+                isNull(transactions.deletedAt),
+                from ? gte(transactions.date, from) : undefined,
+                lte(transactions.date, to),
+            ),
+        );
+
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+        const touched = new Set(
+            [row.accountId, row.debitAccountId, row.creditAccountId].filter(
+                (accountId): accountId is string => Boolean(accountId),
+            ),
+        );
+        for (const accountId of touched) {
+            counts.set(accountId, (counts.get(accountId) ?? 0) + 1);
+        }
+    }
+
+    return candidates
+        .map(({ account, reason }) => ({
+            id: account.id,
+            name: account.name,
+            code: account.code,
+            reason,
+            transactionCount: counts.get(account.id) ?? 0,
+            hasOpeningBalance: (account.openingBalance ?? 0) !== 0,
+        }))
+        .filter(
+            (account) =>
+                account.transactionCount > 0 ||
+                (includeOpeningBalances && account.hasOpeningBalance),
+        )
+        .map(({ hasOpeningBalance: _, ...account }) => account)
+        .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const INCOME_STATEMENT_CLASSES = ['income', 'expense'] as const;
+const BALANCE_SHEET_CLASSES = ['asset', 'liability', 'equity'] as const;
 
 const app = new Hono()
     .get(
@@ -64,8 +170,8 @@ const app = new Hono()
                 ? endOfDay(parse(to, 'yyyy-MM-dd', new UTCDate()))
                 : new UTCDate();
 
-            // Get all income and expense accounts for the user
-            const allAccounts = await db
+            // Load every account so we can also report the ones left out
+            const userAccounts = await db
                 .select({
                     id: accounts.id,
                     name: accounts.name,
@@ -76,15 +182,13 @@ const app = new Hono()
                     isReadOnly: accounts.isReadOnly,
                 })
                 .from(accounts)
-                .where(
-                    and(
-                        eq(accounts.userId, auth.userId),
-                        or(
-                            eq(accounts.accountClass, 'income'),
-                            eq(accounts.accountClass, 'expense'),
-                        ),
-                    ),
-                );
+                .where(eq(accounts.userId, auth.userId));
+
+            // Income and expense accounts make up the report
+            const allAccounts = userAccounts.filter(
+                (a) =>
+                    a.accountClass === 'income' || a.accountClass === 'expense',
+            );
 
             // Get account IDs for non-read-only accounts (these have transactions)
             const nonReadOnlyAccountIds = allAccounts
@@ -276,6 +380,15 @@ const app = new Hono()
             // Net income = Income - Expenses
             const netIncome = totalIncome - totalExpenses;
 
+            const excludedAccounts = await findExcludedAccountsWithActivity({
+                userId: auth.userId,
+                accounts: userAccounts,
+                reportClasses: INCOME_STATEMENT_CLASSES,
+                from: startDate,
+                to: endDate,
+                includeOpeningBalances: false,
+            });
+
             return ctx.json({
                 data: {
                     startDate: startDate.toISOString(),
@@ -285,6 +398,7 @@ const app = new Hono()
                     totalIncome,
                     totalExpenses,
                     netIncome,
+                    excludedAccounts,
                 },
             });
         },
@@ -310,8 +424,8 @@ const app = new Hono()
                 ? endOfDay(parse(asOf, 'yyyy-MM-dd', new UTCDate()))
                 : new UTCDate();
 
-            // Get all asset, liability, and equity accounts for the user
-            const allAccounts = await db
+            // Load every account so we can also report the ones left out
+            const userAccounts = await db
                 .select({
                     id: accounts.id,
                     name: accounts.name,
@@ -322,16 +436,15 @@ const app = new Hono()
                     isReadOnly: accounts.isReadOnly,
                 })
                 .from(accounts)
-                .where(
-                    and(
-                        eq(accounts.userId, auth.userId),
-                        or(
-                            eq(accounts.accountClass, 'asset'),
-                            eq(accounts.accountClass, 'liability'),
-                            eq(accounts.accountClass, 'equity'),
-                        ),
-                    ),
-                );
+                .where(eq(accounts.userId, auth.userId));
+
+            // Asset, liability and equity accounts make up the report
+            const allAccounts = userAccounts.filter(
+                (a) =>
+                    a.accountClass === 'asset' ||
+                    a.accountClass === 'liability' ||
+                    a.accountClass === 'equity',
+            );
 
             // Get account IDs for non-read-only accounts (these have transactions)
             const nonReadOnlyAccountIds = allAccounts
@@ -537,6 +650,14 @@ const app = new Hono()
             // Allow for small rounding errors (< 1 cent = 10 miliunits)
             const isBalanced = Math.abs(difference) < 10;
 
+            const excludedAccounts = await findExcludedAccountsWithActivity({
+                userId: auth.userId,
+                accounts: userAccounts,
+                reportClasses: BALANCE_SHEET_CLASSES,
+                to: asOfDate,
+                includeOpeningBalances: true,
+            });
+
             return ctx.json({
                 data: {
                     asOfDate: asOfDate.toISOString(),
@@ -549,6 +670,7 @@ const app = new Hono()
                     liabilitiesAndEquity,
                     isBalanced,
                     difference,
+                    excludedAccounts,
                 },
             });
         },
