@@ -21,12 +21,20 @@ Suggested order: **Phase 0 bug fixes (1–2 days) → Phase 1 foundation → Pha
 
 ## 2. Fix first: bugs presented as UI
 
-> **Status (this branch):** fixed B1, B2, B3, B4, B5, B8, B9, B16 and B18.
+> **Status:** all B1–B18 are fixed except the ones noted below.
+>
+> **First batch (#174):** B1, B2, B3, B4, B5, B8, B9, B16, B18.
 > - B3 also covers the same missing check in the account, tag and accounting-period delete hooks.
 > - B5 also keeps the previous report on screen while a new period loads.
 > - B1 also fixes a second save bug: leaving edit mode within 1s of a change dropped that change.
 >
-> Still open: B6, B7, B10–B15, B17.
+> **Second batch:** B6, B7, B10, B11, B12, B13, B14, B15, B17.
+> - B6 doesn't change what the totals include. Both reports now list accounts with activity that they leave out (no class, or not under a top-level group), each with an Edit button. Legacy single-entry transactions on included accounts are still not counted.
+> - B7 also asks for confirmation before the public page is turned on.
+> - B11 makes Confirm the solid button. The signalco Button has no destructive variant, so it isn't red.
+> - B14 also replaces the browser's native `confirm()` for documents and document types with the app's dialog.
+> - B15 also fixes indentation and expand arrows for codes with gaps (for example "12" → "1234").
+> - Still native: the duplicate-invoice prompt during ZIP import (`window.confirm` in `use-import-invoice-zip.ts`).
 
 | # | Problem | Where | Evidence |
 |---|---|---|---|

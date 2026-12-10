@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono';
 import { client } from '@/lib/hono';
 
@@ -252,6 +252,7 @@ export const useGetDownloadUrl = (documentId: string) => {
 
 // Delete document
 export const useDeleteDocument = () => {
+    const queryClient = useQueryClient();
     const mutation = useMutation({
         mutationFn: async (documentId: string) => {
             const response = await client.api.documents[':id'].$delete({
@@ -264,6 +265,17 @@ export const useDeleteDocument = () => {
 
             const { data } = await response.json();
             return data;
+        },
+        onSuccess: () => {
+            // Refresh every view that lists documents or shows attachment
+            // counts/validation, not just the one that triggered the delete.
+            queryClient.invalidateQueries({ queryKey: ['all-documents'] });
+            queryClient.invalidateQueries({ queryKey: ['documents'] });
+            queryClient.invalidateQueries({
+                queryKey: ['unattached-documents'],
+            });
+            queryClient.invalidateQueries({ queryKey: ['transactions'] });
+            queryClient.invalidateQueries({ queryKey: ['transaction'] });
         },
     });
 

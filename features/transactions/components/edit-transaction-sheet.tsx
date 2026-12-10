@@ -738,6 +738,11 @@ export const TransactionSheet = () => {
                                     ) : (
                                         <>
                                             <UnifiedEditTransactionForm
+                                                // Remount per transaction: the form copies
+                                                // defaultValues into state only on mount, so
+                                                // switching transactions (e.g. opening a split
+                                                // part) would otherwise keep the previous values.
+                                                key={id}
                                                 id={id}
                                                 defaultValues={
                                                     defaultValuesForForm

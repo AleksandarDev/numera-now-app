@@ -12,6 +12,7 @@ import {
     FormField,
     FormItem,
     FormLabel,
+    FormMessage,
 } from '@/components/ui/form';
 import { SheetFooter } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
@@ -73,6 +74,7 @@ export const CustomerForm = ({
                                     {...field}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -94,6 +96,7 @@ export const CustomerForm = ({
                                 Optional short name displayed in the app instead
                                 of the full name.
                             </FormDescription>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -111,6 +114,7 @@ export const CustomerForm = ({
                                     value={field.value ?? ''}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -128,6 +132,7 @@ export const CustomerForm = ({
                                     value={field.value ?? ''}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -145,6 +150,7 @@ export const CustomerForm = ({
                                     value={field.value ?? ''}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -161,6 +167,7 @@ export const CustomerForm = ({
                                     disabled={disabled}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -179,6 +186,7 @@ export const CustomerForm = ({
                                     value={field.value ?? ''}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -197,6 +205,7 @@ export const CustomerForm = ({
                                     value={field.value ?? ''}
                                 />
                             </FormControl>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />
@@ -220,6 +229,7 @@ export const CustomerForm = ({
                                     Stripe payments.
                                 </FormDescription>
                             </div>
+                            <FormMessage />
                         </FormItem>
                     )}
                 />

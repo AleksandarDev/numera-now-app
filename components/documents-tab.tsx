@@ -30,6 +30,7 @@ import {
     useUpdateDocument,
     useUploadDocument,
 } from '@/features/transactions/api/use-documents';
+import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
 import { cn } from '@/lib/utils';
 
@@ -205,6 +206,10 @@ export function DocumentList({
     const deleteDocument = useDeleteDocument();
     const updateDocument = useUpdateDocument();
     const queryClient = useQueryClient();
+    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
+        'Delete document?',
+        'The document will be moved to trash.',
+    );
 
     const handleDownload = async (documentId: string, _fileName: string) => {
         try {
@@ -227,16 +232,11 @@ export function DocumentList({
     };
 
     const handleDelete = async (documentId: string) => {
-        if (!confirm('Are you sure you want to delete this document?')) return;
+        if (!(await confirmDelete())) return;
 
         try {
+            // useDeleteDocument refreshes document and transaction queries
             await deleteDocument.mutateAsync(documentId);
-            queryClient.invalidateQueries({ queryKey: ['documents'] });
-            // Invalidate transaction queries to refresh validation status in transaction table
-            queryClient.invalidateQueries({
-                queryKey: ['transaction', { id: transactionId }],
-            });
-            queryClient.invalidateQueries({ queryKey: ['transactions'] });
             toast.success('Document deleted successfully');
         } catch (error) {
             console.error('Delete error:', error);
@@ -288,6 +288,7 @@ export function DocumentList({
 
     return (
         <div className="space-y-2">
+            <ConfirmDeleteDialog />
             <h4 className="text-sm font-medium text-muted-foreground">
                 Attached Documents ({documents.length})
             </h4>

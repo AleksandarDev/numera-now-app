@@ -40,6 +40,7 @@ import {
     useGetDocumentTypes,
 } from '@/features/transactions/api/use-documents';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
 import { getColumns, type ResponseType } from './columns';
 
@@ -70,6 +71,10 @@ export default function DocumentsPage() {
     });
 
     const deleteDocument = useDeleteDocument();
+    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
+        'Delete document?',
+        'The document will be moved to trash.',
+    );
     const documents = documentsQuery.data || [];
     const isInitialLoading = documentsQuery.isLoading;
     const isDeleting = deleteDocument.isPending;
@@ -96,8 +101,7 @@ export default function DocumentsPage() {
 
     const handleDelete = useCallback(
         async (documentId: string) => {
-            if (!confirm('Are you sure you want to delete this document?'))
-                return;
+            if (!(await confirmDelete())) return;
 
             try {
                 await deleteDocument.mutateAsync(documentId);
@@ -107,7 +111,7 @@ export default function DocumentsPage() {
                 toast.error('Failed to delete document');
             }
         },
-        [deleteDocument],
+        [deleteDocument, confirmDelete],
     );
 
     const handleRowClick = (row: Row<ResponseType>) => {
@@ -150,6 +154,7 @@ export default function DocumentsPage() {
 
     return (
         <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+            <ConfirmDeleteDialog />
             <Card>
                 <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
                     <CardTitle>Documents</CardTitle>
