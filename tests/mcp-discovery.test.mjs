@@ -36,6 +36,8 @@ test('MCP challenges use read scope and discover the same resource and issuer', 
     assert.deepEqual(resourceMetadata.scopes_supported, [
         'numera:read',
         'numera:write',
+        'numera:manage',
+        'numera:files:read',
     ]);
 
     const serverMetadata = authorizationServerMetadata(oauth);

@@ -1,4 +1,3 @@
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -6,7 +5,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { db } from '@/db/drizzle';
-import { insertTagSchema, tags } from '@/db/schema';
+import { tags } from '@/db/schema';
+import {
+    createTagPayload,
+    updateTagPayload,
+} from '@/lib/finance-record-schemas';
+import { clerkMiddleware, getAuth } from '@/lib/finance-route-auth';
 import { getTag, listTags } from '@/lib/services/finance-entities';
 
 const app = new Hono()
@@ -54,14 +58,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            insertTagSchema.pick({
-                name: true,
-                color: true,
-                tagType: true,
-            }),
-        ),
+        zValidator('json', createTagPayload),
         async (ctx) => {
             const auth = getAuth(ctx);
             const values = ctx.req.valid('json');
@@ -123,14 +120,7 @@ const app = new Hono()
                 id: z.string().optional(),
             }),
         ),
-        zValidator(
-            'json',
-            insertTagSchema.pick({
-                name: true,
-                color: true,
-                tagType: true,
-            }),
-        ),
+        zValidator('json', updateTagPayload),
         async (ctx) => {
             const auth = getAuth(ctx);
             const { id } = ctx.req.valid('param');
@@ -142,6 +132,10 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            if (Object.keys(values).length === 0) {
+                return ctx.json({ error: 'No tag changes supplied.' }, 400);
             }
 
             const [data] = await db

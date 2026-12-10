@@ -31,11 +31,20 @@ codex mcp add numera --url https://app.numera.now/api/mcp
 
 Run `codex mcp login numera` if sign-in does not start automatically.
 
-The default grant is `numera:read`. To authorize changes as well, request both
-scopes and approve the new consent screen:
+Numera grants read access by default. To enable additional workflows, request
+the scopes you need and approve them in the browser:
+
+| Scope | Tools |
+|---|---|
+| `numera:read` | Read records and document metadata, inspect split groups and reconciliation status, and generate reports |
+| `numera:manage` | Create and edit records, import, split and reconcile transactions, and upload or attach documents |
+| `numera:files:read` | Download the contents of individual documents |
+| `numera:write` | Delete, restore and permanently delete supported records |
+
+For all MCP tools, request all four scopes:
 
 ```sh
-codex mcp login numera --scopes numera:read,numera:write
+codex mcp login numera --scopes numera:read,numera:manage,numera:files:read,numera:write
 ```
 
 Once connected, `numera_whoami` confirms the active Numera identity. Existing
@@ -73,11 +82,55 @@ Read tools are scoped to the authenticated user and use shared finance entity se
 - `numera_get_tag`
 - `numera_list_documents`
 - `numera_get_document`
+- `numera_list_document_types`
 - `numera_list_audit_events`
+- `numera_get_split_group`
+- `numera_get_transaction_status_history`
+- `numera_check_transaction_reconciliation`
+- `numera_get_income_statement`
+- `numera_get_balance_sheet`
 
 List tools support bounded `limit` and `offset` arguments where applicable. Deleted records are excluded by default and require explicit `deleted: "include"` or `deleted: "only"` arguments on supported tools.
 
-Document list tools do not include download URLs by default. This avoids leaking short-lived blob URLs into LLM context unless a future tool intentionally exposes that workflow.
+To fetch a single file, authorize `numera:files:read` and call
+`numera_get_document_download_url` with its document ID. Fetch the file with
+the returned five-minute URL. Treat that URL as a temporary credential.
+
+## Create and edit tools
+
+These workflows require `numera:manage`.
+
+- Transactions use `numera_create_transaction`, `numera_update_transaction`,
+  `numera_import_transactions`, `numera_create_split_transaction`, and
+  `numera_split_transaction`.
+- Use `numera_reconcile_transaction`, `numera_unreconcile_transaction`,
+  or `numera_uncomplete_transaction` for the supported status changes.
+- Accounts, customers and tags each have `numera_create_*` and
+  `numera_update_*` tools. Updates only change supplied fields.
+- Documents use `numera_link_document`, `numera_unlink_document`, and
+  `numera_update_document_type`.
+
+Transaction imports accept either CSV text (with `date` and `amount` columns
+and decimal currency amounts) or normalized rows (with integer milliunits).
+Optional default account IDs can apply to imported rows. Use integer milliunits
+for structured transaction and split amounts.
+
+### Upload a document
+
+Use `numera_list_document_types` to see the categories available in your account.
+If the list is empty, create a category in Numera's Document Types settings.
+
+1. Call `numera_prepare_document_upload` with the file name, MIME type and size
+   in bytes. Include a document type or an existing transaction ID if needed.
+   The limit is 10 MiB per file. Supported formats include PDF, images, Word,
+   Excel, CSV and XML.
+2. Send the original file bytes with an HTTP PUT to `uploadUrl` using the
+   returned `requiredHeaders` before the URL expires. The client reads the file
+   from its own filesystem.
+3. Call `numera_complete_document_upload` with the returned `uploadId`.
+   Numera checks the uploaded blob before saving the document and its optional
+   transaction link. You can retry completion with the same ID for up to
+   30 minutes from preparation.
 
 ## Mutation Tools
 
@@ -102,7 +155,8 @@ Soft-delete and restore tools write audit events with MCP source metadata. Purge
 - Do not query Drizzle directly from a tool handler unless the same behavior has first been extracted into a shared service.
 - Keep every tool user-scoped by passing `context.userId` into services.
 - Return structured JSON-safe data through `createJsonToolResult` or `createJsonErrorToolResult`.
-- Mark mutating tools with `readOnlyHint: false` and `destructiveHint: true`.
+- Mark write tools with `readOnlyHint: false`. Use `destructiveHint: true`
+  for operations that can overwrite or remove existing data.
 - Require explicit confirmation for permanent or non-recoverable operations.
 - Preserve audit events for every mutation and include source metadata that identifies MCP.
 

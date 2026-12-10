@@ -30,11 +30,12 @@ const getEncryptionKey = (): Buffer => {
  * Encrypt a string value.
  * Returns a string in format: iv:authTag:encryptedData (all base64 encoded)
  */
-export const encrypt = (plaintext: string): string => {
+export const encrypt = (plaintext: string, context?: string): string => {
     const key = getEncryptionKey();
     const iv = randomBytes(IV_LENGTH);
 
     const cipher = createCipheriv(ALGORITHM, key, iv);
+    if (context !== undefined) cipher.setAAD(Buffer.from(context, 'utf8'));
 
     let encrypted = cipher.update(plaintext, 'utf8', 'base64');
     encrypted += cipher.final('base64');
@@ -49,7 +50,7 @@ export const encrypt = (plaintext: string): string => {
  * Decrypt a string that was encrypted with the encrypt function.
  * Expects format: iv:authTag:encryptedData (all base64 encoded)
  */
-export const decrypt = (encryptedValue: string): string => {
+export const decrypt = (encryptedValue: string, context?: string): string => {
     const key = getEncryptionKey();
 
     const parts = encryptedValue.split(':');
@@ -62,6 +63,7 @@ export const decrypt = (encryptedValue: string): string => {
     const authTag = Buffer.from(authTagBase64, 'base64');
 
     const decipher = createDecipheriv(ALGORITHM, key, iv);
+    if (context !== undefined) decipher.setAAD(Buffer.from(context, 'utf8'));
     decipher.setAuthTag(authTag);
 
     let decrypted = decipher.update(encryptedData, 'base64', 'utf8');

@@ -21,8 +21,10 @@ const mutationMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const collectionActionSegments = new Set([
     'bulk-create',
     'bulk-delete',
+    'create-split',
     'generate-upload-url',
     'generate-standalone-upload-url',
+    'mcp-uploads',
     'standalone',
     'sync',
     'test',
@@ -76,6 +78,14 @@ export const inferAuditAction = (method: string, path: string): AuditAction => {
         return 'unlink';
     }
 
+    if (segments[0] === 'transactions') {
+        if (segments[1] === 'bulk-create') return 'import';
+        if (segments[2] === 'split') return 'update';
+        if (segments[2] === 'unreconcile' || segments[2] === 'uncomplete') {
+            return 'status_change';
+        }
+    }
+
     if (segments.includes('bulk-delete') || methodName === 'DELETE') {
         return 'delete';
     }
@@ -84,7 +94,12 @@ export const inferAuditAction = (method: string, path: string): AuditAction => {
         return 'update';
     }
 
-    if (segments.includes('test') || segments.includes('generate-upload-url')) {
+    if (
+        segments.includes('test') ||
+        segments.includes('generate-upload-url') ||
+        segments.includes('generate-standalone-upload-url') ||
+        (segments[1] === 'mcp-uploads' && !segments[2])
+    ) {
         return 'integration_event';
     }
 

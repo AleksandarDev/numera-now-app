@@ -1,4 +1,13 @@
-import { aliasedTable, and, count, eq, inArray, isNull, or } from 'drizzle-orm';
+import {
+    aliasedTable,
+    and,
+    count,
+    eq,
+    exists,
+    inArray,
+    isNull,
+    or,
+} from 'drizzle-orm';
 import { db } from '@/db/drizzle';
 import {
     accounts,
@@ -234,11 +243,26 @@ export async function getReconciliationStatus(
     userId: string,
 ): Promise<{
     isReconciled: boolean;
+    requiredDocuments?: {
+        attachedTypes: number;
+        neededTypes: number;
+        requiredTypes: number;
+        met: boolean;
+    };
     conditions: {
         name: ReconciliationCondition;
         met: boolean;
     }[];
 }> {
+    const canAccess = await hasTransactionAccess(transactionId, userId);
+
+    if (!canAccess) {
+        return {
+            isReconciled: false,
+            conditions: [],
+        };
+    }
+
     const [userSettings] = await db
         .select()
         .from(settings)
@@ -255,20 +279,59 @@ export async function getReconciliationStatus(
         userSettings.reconciliationConditions || '[]',
     );
 
-    // If no conditions are defined, transaction is considered reconcilable
-    if (conditionsList.length === 0) {
-        return {
-            isReconciled: true,
-            conditions: [],
-        };
-    }
-
-    const canAccess = await hasTransactionAccess(transactionId, userId);
-
-    if (!canAccess) {
-        return {
-            isReconciled: false,
-            conditions: [],
+    const requiredTypes = new Set<string>(
+        JSON.parse(userSettings.requiredDocumentTypeIds || '[]'),
+    );
+    let requiredDocuments: Awaited<
+        ReturnType<typeof getReconciliationStatus>
+    >['requiredDocuments'];
+    if (requiredTypes.size > 0) {
+        const targetIds = await getTransactionDocumentTargetIds(
+            transactionId,
+            userId,
+        );
+        const attached = await db
+            .selectDistinct({ typeId: documents.documentTypeId })
+            .from(documents)
+            .where(
+                and(
+                    eq(documents.uploadedBy, userId),
+                    eq(documents.isDeleted, false),
+                    inArray(documents.documentTypeId, [...requiredTypes]),
+                    or(
+                        inArray(documents.transactionId, targetIds),
+                        exists(
+                            db
+                                .select({ id: documentTransactionLinks.id })
+                                .from(documentTransactionLinks)
+                                .where(
+                                    and(
+                                        eq(
+                                            documentTransactionLinks.documentId,
+                                            documents.id,
+                                        ),
+                                        inArray(
+                                            documentTransactionLinks.transactionId,
+                                            targetIds,
+                                        ),
+                                    ),
+                                ),
+                        ),
+                    ),
+                ),
+            );
+        const needed =
+            userSettings.minRequiredDocuments > 0
+                ? Math.min(
+                      requiredTypes.size,
+                      userSettings.minRequiredDocuments,
+                  )
+                : requiredTypes.size;
+        requiredDocuments = {
+            attachedTypes: attached.length,
+            neededTypes: needed,
+            requiredTypes: requiredTypes.size,
+            met: attached.length >= needed,
         };
     }
 
@@ -299,10 +362,12 @@ export async function getReconciliationStatus(
         }),
     );
 
-    const isReconciled = conditionStatus.every((c) => c.met);
+    const isReconciled =
+        conditionStatus.every((c) => c.met) && (requiredDocuments?.met ?? true);
 
     return {
         isReconciled,
         conditions: conditionStatus,
+        requiredDocuments,
     };
 }

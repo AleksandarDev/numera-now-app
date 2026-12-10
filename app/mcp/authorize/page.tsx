@@ -2,7 +2,12 @@ import { auth, currentUser } from '@clerk/nextjs/server';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { MCP_WRITE_SCOPE, oauthCallback } from '@/lib/mcp/oauth';
+import {
+    MCP_FILE_READ_SCOPE,
+    MCP_MANAGE_SCOPE,
+    MCP_WRITE_SCOPE,
+    oauthCallback,
+} from '@/lib/mcp/oauth';
 import { completeAuthorization, getAuthorization } from '@/lib/mcp/oauth-store';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +49,8 @@ export default async function AuthorizeMcp({ searchParams }: Props) {
     const { sessionId } = session;
     const email = (await currentUser())?.primaryEmailAddress?.emailAddress;
     const write = request.scopes.includes(MCP_WRITE_SCOPE);
+    const manage = request.scopes.includes(MCP_MANAGE_SCOPE);
+    const download = request.scopes.includes(MCP_FILE_READ_SCOPE);
     const callbackHost = new URL(request.redirectUri).hostname;
 
     async function decide(form: FormData) {
@@ -92,9 +99,18 @@ export default async function AuthorizeMcp({ searchParams }: Props) {
                 </div>
                 <ul className="ml-5 list-disc space-y-2 text-sm">
                     <li>
-                        Read your accounts, transactions, customers, documents,
-                        tags, and audit history.
+                        Read your accounts, transactions, customers, document
+                        details, tags, audit history, and reports.
                     </li>
+                    {download && (
+                        <li>Download the contents of your documents.</li>
+                    )}
+                    {manage && (
+                        <li>
+                            Create and edit records, import, split and reconcile
+                            transactions, and upload or attach documents.
+                        </li>
+                    )}
                     {write && (
                         <li>
                             Delete and restore records, including permanently
@@ -107,7 +123,8 @@ export default async function AuthorizeMcp({ searchParams }: Props) {
                 </p>
                 <form action={decide} className="flex flex-wrap gap-3">
                     <Button type="submit" name="decision" value="allow">
-                        Allow {write ? 'read and write' : 'read-only'} access
+                        Allow {write || manage ? 'read and write' : 'read-only'}{' '}
+                        access
                     </Button>
                     <Button
                         type="submit"

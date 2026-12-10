@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 import {
     getMcpOAuthConfig,
+    MCP_OAUTH_SCOPES,
     MCP_READ_SCOPE,
-    MCP_WRITE_SCOPE,
     type McpScope,
     type OAuthTokens,
 } from './oauth.ts';
@@ -96,19 +96,14 @@ function redirectMatches(registered: string, requested: string) {
 function parseScopes(value: string | null): McpScope[] {
     const scopes = new Set((value ?? '').split(' ').filter(Boolean));
     scopes.delete('offline_access');
-    if (
-        [...scopes].some(
-            (scope) => scope !== MCP_READ_SCOPE && scope !== MCP_WRITE_SCOPE,
-        )
-    ) {
+    const granted = MCP_OAUTH_SCOPES.filter((scope) => scopes.has(scope));
+    if (scopes.size !== granted.length) {
         throw new OAuthRequestError(
             'invalid_scope',
             'This scope is not supported.',
         );
     }
-    return scopes.has(MCP_WRITE_SCOPE)
-        ? [MCP_READ_SCOPE, MCP_WRITE_SCOPE]
-        : [MCP_READ_SCOPE];
+    return scopes.has(MCP_READ_SCOPE) ? granted : [MCP_READ_SCOPE, ...granted];
 }
 
 function requireResource(params: URLSearchParams, canonicalResource: string) {

@@ -2,6 +2,7 @@ import {
     BlobSASPermissions,
     BlobServiceClient,
     generateBlobSASQueryParameters,
+    SASProtocol,
     StorageSharedKeyCredential,
 } from '@azure/storage-blob';
 
@@ -251,4 +252,77 @@ export function verifyStoragePathOwnership(
     userId: string,
 ): boolean {
     return storagePath.startsWith(`users/${userId}/`);
+}
+
+export function generateMcpDocumentUploadUrl(
+    storagePath: string,
+    expiresOn: Date,
+): string {
+    const { sharedKeyCredential, containerClient, containerName } =
+        getAzureClients();
+    const query = generateBlobSASQueryParameters(
+        {
+            containerName,
+            blobName: storagePath,
+            permissions: BlobSASPermissions.parse('c'),
+            protocol: SASProtocol.Https,
+            expiresOn,
+        },
+        sharedKeyCredential,
+    );
+    return `${containerClient.getBlockBlobClient(storagePath).url}?${query.toString()}`;
+}
+
+export function generateMcpDocumentDownloadUrl(storagePath: string): string {
+    const { sharedKeyCredential, containerClient, containerName } =
+        getAzureClients();
+    const query = generateBlobSASQueryParameters(
+        {
+            containerName,
+            blobName: storagePath,
+            permissions: BlobSASPermissions.parse('r'),
+            protocol: SASProtocol.Https,
+            contentDisposition: 'attachment',
+            expiresOn: new Date(Date.now() + 5 * 60 * 1000),
+        },
+        sharedKeyCredential,
+    );
+    return `${containerClient.getBlockBlobClient(storagePath).url}?${query.toString()}`;
+}
+
+export async function inspectMcpDocumentUpload(
+    storagePath: string,
+    expected: { fileSize: number; mimeType: string },
+) {
+    const { containerClient } = getAzureClients();
+    const blob = containerClient.getBlockBlobClient(storagePath);
+    try {
+        const properties = await blob.getProperties();
+        if (
+            properties.blobType !== 'BlockBlob' ||
+            properties.contentLength !== expected.fileSize ||
+            properties.contentType !== expected.mimeType ||
+            properties.contentEncoding ||
+            !properties.etag
+        ) {
+            return { status: 'mismatch' } as const;
+        }
+
+        const header = await blob.downloadToBuffer(
+            0,
+            Math.min(expected.fileSize, 1024),
+            { conditions: { ifMatch: properties.etag } },
+        );
+        return { status: 'uploaded', header } as const;
+    } catch (error) {
+        if (
+            typeof error === 'object' &&
+            error &&
+            'statusCode' in error &&
+            error.statusCode === 404
+        ) {
+            return { status: 'missing' } as const;
+        }
+        throw error;
+    }
 }
