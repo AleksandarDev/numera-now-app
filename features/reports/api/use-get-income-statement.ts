@@ -1,18 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { parseAsString, useQueryStates } from 'nuqs';
 
+import { usePeriod, withPeriodLoading } from '@/features/period/use-period';
 import { client } from '@/lib/hono';
 import { convertAmountFromMiliunits } from '@/lib/utils';
 
 export const useGetIncomeStatement = () => {
-    const [{ from, to }] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
-    });
-    const queryFrom = from ?? '';
-    const queryTo = to ?? '';
+    const period = usePeriod();
+    const queryFrom = period.from ?? '';
+    const queryTo = period.to ?? '';
 
     const query = useQuery({
+        enabled: period.isReady,
         queryKey: ['income-statement', { from: queryFrom, to: queryTo }],
         placeholderData: keepPreviousData,
         queryFn: async () => {
@@ -45,5 +43,5 @@ export const useGetIncomeStatement = () => {
         },
     });
 
-    return query;
+    return withPeriodLoading(query, period.isReady);
 };

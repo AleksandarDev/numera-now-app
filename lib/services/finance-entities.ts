@@ -11,6 +11,9 @@ import {
     isNotNull,
     isNull,
     lte,
+    max,
+    min,
+    ne,
     or,
     sql,
 } from 'drizzle-orm';
@@ -609,6 +612,53 @@ export const getDocument = async (
         );
 
     return document ?? null;
+};
+
+const formatTransactionDay = (value: Date | null) =>
+    value ? value.toISOString().slice(0, 10) : null;
+
+/**
+ * Earliest and latest dates (`yyyy-MM-dd`, UTC like the `from`/`to` filters)
+ * of the user's live transactions, ignoring drafts and deleted ones.
+ */
+export const getTransactionDateRange = async (
+    input: { userId: string },
+    database: Database = db,
+) => {
+    const creditAccounts = aliasedTable(accounts, 'creditAccounts');
+    const debitAccounts = aliasedTable(accounts, 'debitAccounts');
+
+    const [row] = await database
+        .select({
+            earliest: min(transactions.date),
+            latest: max(transactions.date),
+        })
+        .from(transactions)
+        .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+        .leftJoin(
+            creditAccounts,
+            eq(transactions.creditAccountId, creditAccounts.id),
+        )
+        .leftJoin(
+            debitAccounts,
+            eq(transactions.debitAccountId, debitAccounts.id),
+        )
+        .where(
+            and(
+                createTransactionAccessFilter(
+                    input.userId,
+                    creditAccounts,
+                    debitAccounts,
+                ),
+                isNull(transactions.deletedAt),
+                ne(transactions.status, 'draft'),
+            ),
+        );
+
+    return {
+        earliest: formatTransactionDay(row?.earliest ?? null),
+        latest: formatTransactionDay(row?.latest ?? null),
+    };
 };
 
 export const listTransactions = async (
