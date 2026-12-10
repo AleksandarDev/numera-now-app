@@ -11,6 +11,8 @@ import { Typography } from '@signalco/ui-primitives/Typography';
 import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { preservedQuery } from '@/components/shell/nav-routing';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 
 const reports = [
     {
@@ -33,15 +35,13 @@ export default function ReportsPage() {
     const searchParams = useSearchParams();
 
     return (
-        <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+        <PageShell>
+            <PageHeader
+                title="Reports"
+                description="View financial reports for your accounts"
+            />
             <Card>
-                <CardHeader>
-                    <CardTitle>Reports</CardTitle>
-                    <Typography level="body2" className="text-muted-foreground">
-                        View financial reports for your accounts
-                    </Typography>
-                </CardHeader>
-                <CardContent>
+                <CardContent noHeader>
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                         {reports.map((report) => {
                             const Icon = report.icon;
@@ -50,7 +50,7 @@ export default function ReportsPage() {
                                     key={report.href}
                                     href={{
                                         pathname: report.href,
-                                        query: searchParams.toString(),
+                                        query: preservedQuery(searchParams),
                                     }}
                                     prefetch
                                 >
@@ -84,6 +84,6 @@ export default function ReportsPage() {
                     </div>
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }

@@ -25,6 +25,7 @@ import { DataTableSearch } from '@/components/data-table-search';
 import { DocumentTypesSettingsCard } from '@/components/document-types-settings-card';
 import { OpenFinancesSettingsCard } from '@/components/open-finances-settings-card';
 import { ReconciliationSettingsCard } from '@/components/reconciliation-settings-card';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { StripeIntegrationCard } from '@/components/stripe-integration-card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -297,7 +298,8 @@ function SettingsSections() {
 
 export default function SettingsPage() {
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+        <PageShell>
+            <PageHeader title="Settings" />
             <Suspense
                 fallback={
                     <div className="flex h-[500px] w-full items-center justify-center">
@@ -308,6 +310,6 @@ export default function SettingsPage() {
                 <SettingsSections />
             </Suspense>
             <YearClosingWizard />
-        </div>
+        </PageShell>
     );
 }

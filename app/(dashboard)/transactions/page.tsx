@@ -1,12 +1,7 @@
 'use client';
 
 import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Archive, Download, FileText, Loader2, MoreHorizontal, Plus } from 'lucide-react';
 import { Suspense, useState } from 'react';
@@ -17,6 +12,7 @@ import { DataTableSearch } from '@/components/data-table-search';
 import { DateFilter } from '@/components/date-filter';
 import { ImportCard } from '@/components/import/import-card';
 import { ImportButton } from '@/components/import-button';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -427,27 +423,24 @@ export default function TransactionsPage() {
     }
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
-            <Card>
-                <CardHeader className="gap-y-2 flex-row items-center justify-between">
-                    <CardTitle>Transactions</CardTitle>
-                    <div className="flex flex-row items-center gap-x-2 gap-y-2">
+        <PageShell>
+            <PageHeader
+                title="Transactions"
+                actions={
+                    <div className="flex flex-row items-center gap-2">
                         <Button
                             size="sm"
                             onClick={() => newTransaction.onOpen()}
-                            className="w-full lg:w-auto"
                         >
-                            <Plus className="size-4" />
-                            <span className="hidden sm:inline sm:ml-2">
-                                Add new
-                            </span>
+                            <Plus className="mr-2 size-4" />
+                            Add new
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     size="sm"
                                     variant="plain"
-                                    className="w-full lg:w-auto"
+                                    aria-label="More actions"
                                 >
                                     <MoreHorizontal className="size-4" />
                                 </Button>
@@ -495,9 +488,10 @@ export default function TransactionsPage() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
+                }
+            />
+            <Card>
+                <CardContent noHeader className="space-y-4">
                     <div className="flex flex-col items-stretch gap-y-2 md:flex-row md:gap-x-2 md:gap-y-0">
                         <DataTableSearch
                             filterKey="payeeCustomerName"
@@ -525,6 +519,6 @@ export default function TransactionsPage() {
                     </Suspense>
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }

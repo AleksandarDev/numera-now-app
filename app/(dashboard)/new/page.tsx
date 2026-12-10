@@ -1,22 +1,17 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import {
     Tabs,
     TabsContent,
     TabsList,
     TabsTrigger,
 } from '@signalco/ui-primitives/Tabs';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { InvoiceImport } from '@/components/invoice-import';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { useCreateCustomer } from '@/features/customers/api/use-create-customer';
 import { useCreateTag } from '@/features/tags/api/use-create-tag';
 import { useGetTags } from '@/features/tags/api/use-get-tags';
@@ -73,22 +68,13 @@ function NewTransactionContent() {
     };
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+        <PageShell>
+            <PageHeader
+                back={{ href: '/transactions', label: 'Transactions' }}
+                title="New transaction"
+            />
             <Card>
-                <CardHeader className="gap-y-2">
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="plain"
-                            className="h-8 w-8 p-0"
-                            onClick={() => router.back()}
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <CardTitle>New Transaction</CardTitle>
-                    </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
+                <CardContent noHeader className="space-y-4">
                     {isLoading ? (
                         <div className="flex h-[500px] w-full items-center justify-center">
                             <Loader2 className="size-6 animate-spin text-slate-300" />
@@ -128,7 +114,7 @@ function NewTransactionContent() {
                     )}
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }
 
@@ -136,13 +122,13 @@ export default function NewTransactionPage() {
     return (
         <Suspense
             fallback={
-                <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+                <PageShell>
                     <Card>
                         <CardContent className="flex h-[500px] w-full items-center justify-center">
                             <Loader2 className="size-6 animate-spin text-slate-300" />
                         </CardContent>
                     </Card>
-                </div>
+                </PageShell>
             }
         >
             <NewTransactionContent />

@@ -1,12 +1,7 @@
 'use client';
 
 import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { Input } from '@signalco/ui-primitives/Input';
 import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
@@ -17,8 +12,8 @@ import {
     ChevronRight,
     Download,
     Expand,
-    FileText,
     EyeOff,
+    FileText,
     Loader2,
     Minimize2,
     MoreHorizontal,
@@ -34,6 +29,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { type CSVResult, ImportButton } from '@/components/import-button';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -681,16 +677,13 @@ export default function AccountsPage() {
     }
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10 flex flex-col h-[calc(100vh-150px)]">
-            <Card className="flex-1 flex flex-col min-h-0">
-                <CardHeader className="gap-y-2 md:flex-row md:items-center md:justify-between flex-shrink-0">
-                    <CardTitle>Accounts</CardTitle>
-                    <div className="flex flex-col items-center gap-x-2 gap-y-2 md:flex-row">
-                        <Button
-                            size="sm"
-                            onClick={newAccount.onOpen}
-                            className="w-full lg:w-auto"
-                        >
+        // Fixed height so the virtualized list scrolls inside the card
+        <PageShell className="h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] lg:h-dvh">
+            <PageHeader
+                title="Accounts"
+                actions={
+                    <div className="flex flex-row items-center gap-2">
+                        <Button size="sm" onClick={newAccount.onOpen}>
                             <Plus className="mr-2 size-4" /> Add new
                         </Button>
                         <DropdownMenu>
@@ -698,7 +691,7 @@ export default function AccountsPage() {
                                 <Button
                                     size="sm"
                                     variant="plain"
-                                    className="w-full lg:w-auto"
+                                    aria-label="More actions"
                                 >
                                     <MoreHorizontal className="size-4" />
                                 </Button>
@@ -748,8 +741,10 @@ export default function AccountsPage() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col min-h-0">
+                }
+            />
+            <Card className="flex min-h-0 flex-1 flex-col">
+                <CardContent noHeader className="flex min-h-0 flex-1 flex-col">
                     <Suspense
                         fallback={
                             <div className="flex h-full w-full items-center justify-center">
@@ -767,6 +762,6 @@ export default function AccountsPage() {
                 </CardContent>
             </Card>
             <YearClosingWizard />
-        </div>
+        </PageShell>
     );
 }

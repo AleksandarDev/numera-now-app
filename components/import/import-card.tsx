@@ -8,6 +8,7 @@ import {
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { PageShell } from '@/components/shell/page-shell';
 import { ImportTable } from './import-table';
 
 // Helper to check if a value is an empty placeholder (NA, -, N/A, etc.)
@@ -49,7 +50,7 @@ export const ImportCard = ({
     // If no data, show message
     if (!data || data.length === 0 || headers.length === 0) {
         return (
-            <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+            <PageShell>
                 <Card>
                     <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
                         <CardTitle>{header}</CardTitle>
@@ -68,7 +69,7 @@ export const ImportCard = ({
                         </p>
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
@@ -169,7 +170,7 @@ export const ImportCard = ({
     };
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+        <PageShell>
             <Card>
                 <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
                     <CardTitle className="flex items-center gap-2">
@@ -225,6 +226,6 @@ export const ImportCard = ({
                     </div>
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 };

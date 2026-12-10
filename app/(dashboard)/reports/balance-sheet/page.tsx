@@ -1,12 +1,7 @@
 'use client';
 
 import { UTCDate } from '@date-fns/utc';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
 import { format, isValid, parse } from 'date-fns';
@@ -14,6 +9,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { DatePicker } from '@/components/date-picker';
 import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { useGetBalanceSheet } from '@/features/reports/api/use-get-balance-sheet';
 import { cn, formatCurrency } from '@/lib/utils';
 
@@ -134,19 +130,27 @@ export default function BalanceSheetPage() {
 
     if (balanceSheet.isLoading) {
         return (
-            <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+            <PageShell>
+                <PageHeader
+                    back={{ href: '/reports', label: 'Reports' }}
+                    title="Balance sheet"
+                />
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
                         <Loader2 className="size-6 animate-spin text-slate-300" />
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     if (balanceSheet.isError) {
         return (
-            <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+            <PageShell>
+                <PageHeader
+                    back={{ href: '/reports', label: 'Reports' }}
+                    title="Balance sheet"
+                />
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
                         <p className="text-red-600">
@@ -154,26 +158,25 @@ export default function BalanceSheetPage() {
                         </p>
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     const data = balanceSheet.data;
 
     return (
-        <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+        <PageShell>
+            <PageHeader
+                back={{ href: '/reports', label: 'Reports' }}
+                title="Balance sheet"
+                description={
+                    data &&
+                    `As of ${format(new UTCDate(data.asOfDate), 'MMM dd, yyyy')}`
+                }
+                period={<AsOfDatePicker />}
+            />
             <Card>
-                <CardHeader>
-                    <CardTitle>Balance Sheet</CardTitle>
-                    {data && (
-                        <p className="text-sm text-muted-foreground">
-                            As of{' '}
-                            {format(new UTCDate(data.asOfDate), 'MMM dd, yyyy')}
-                        </p>
-                    )}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <AsOfDatePicker />
+                <CardContent noHeader className="space-y-4">
                     <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
                         <Stack spacing={4}>
@@ -350,6 +353,6 @@ export default function BalanceSheetPage() {
                     )}
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }

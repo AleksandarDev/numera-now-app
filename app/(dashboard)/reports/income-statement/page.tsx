@@ -1,18 +1,14 @@
 'use client';
 
 import { UTCDate } from '@date-fns/utc';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
 import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 import { DateFilter } from '@/components/date-filter';
 import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { useGetIncomeStatement } from '@/features/reports/api/use-get-income-statement';
 import { cn, formatCurrency } from '@/lib/utils';
 
@@ -114,19 +110,27 @@ export default function IncomeStatementPage() {
 
     if (incomeStatement.isLoading) {
         return (
-            <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+            <PageShell>
+                <PageHeader
+                    back={{ href: '/reports', label: 'Reports' }}
+                    title="Income statement"
+                />
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
                         <Loader2 className="size-6 animate-spin text-slate-300" />
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     if (incomeStatement.isError) {
         return (
-            <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+            <PageShell>
+                <PageHeader
+                    back={{ href: '/reports', label: 'Reports' }}
+                    title="Income statement"
+                />
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
                         <p className="text-red-600">
@@ -134,30 +138,25 @@ export default function IncomeStatementPage() {
                         </p>
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     const data = incomeStatement.data;
 
     return (
-        <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+        <PageShell>
+            <PageHeader
+                back={{ href: '/reports', label: 'Reports' }}
+                title="Income statement"
+                description={
+                    data &&
+                    `${format(new UTCDate(data.startDate), 'MMM dd, yyyy')} – ${format(new UTCDate(data.endDate), 'MMM dd, yyyy')}`
+                }
+                period={<DateFilter />}
+            />
             <Card>
-                <CardHeader>
-                    <CardTitle>Income Statement</CardTitle>
-                    {data && (
-                        <p className="text-sm text-muted-foreground">
-                            {format(
-                                new UTCDate(data.startDate),
-                                'MMM dd, yyyy',
-                            )}{' '}
-                            -{' '}
-                            {format(new UTCDate(data.endDate), 'MMM dd, yyyy')}
-                        </p>
-                    )}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <DateFilter />
+                <CardContent noHeader className="space-y-4">
                     <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
                         <Stack spacing={4}>
@@ -268,6 +267,6 @@ export default function IncomeStatementPage() {
                     )}
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }
