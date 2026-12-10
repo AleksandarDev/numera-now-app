@@ -4,19 +4,8 @@ import { Button } from '@signalco/ui-primitives/Button';
 import { IconButton } from '@signalco/ui-primitives/IconButton';
 import { Row } from '@signalco/ui-primitives/Row';
 import { Stack } from '@signalco/ui-primitives/Stack';
-import {
-    addDays,
-    endOfMonth,
-    endOfYear,
-    format,
-    startOfMonth,
-    startOfWeek,
-    startOfYear,
-    subDays,
-} from 'date-fns';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { parseAsString, useQueryStates } from 'nuqs';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { Calendar } from '@/components/ui/calendar';
 import {
@@ -25,245 +14,155 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
-import { formatDateRange } from '@/lib/utils';
+import { usePeriod } from '@/features/period/use-period';
+import {
+    dayToLocalDate,
+    localDateToDay,
+    PERIOD_PRESETS,
+    shiftPeriod,
+} from '@/lib/period';
 
 export const DateFilter = () => {
-    const [{ from, to }, setQueryParams] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
-    });
+    const period = usePeriod();
+    const [open, setOpen] = useState(false);
+    const [draft, setDraft] = useState<DateRange | undefined>();
 
-    const defaultTo = useMemo(() => new Date(), []);
-    const defaultFrom = useMemo(() => startOfYear(defaultTo), [defaultTo]);
+    const range =
+        period.from && period.to ? { from: period.from, to: period.to } : null;
 
-    const paramState = useMemo(
-        () => ({
-            from: from ? new Date(from) : defaultFrom,
-            to: to ? new Date(to) : defaultTo,
-        }),
-        [from, to, defaultFrom, defaultTo],
-    );
-
-    const [date, setDate] = useState<DateRange | undefined>(paramState);
-
-    useEffect(() => {
-        setDate(paramState);
-    }, [paramState]);
-
-    const pushToUrl = (dateRange: DateRange | undefined) => {
-        void setQueryParams({
-            from: dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : null,
-            to: dateRange?.to ? format(dateRange.to, 'yyyy-MM-dd') : null,
-        });
-    };
-
-    const onReset = () => {
-        setDate(undefined);
-        pushToUrl(undefined);
-    };
-
-    const handleDateRangeClick = (range: string) => {
-        let newFrom = defaultFrom;
-        let newTo = defaultTo;
-
-        switch (range) {
-            case 'This week':
-                newFrom = startOfWeek(new Date(), { weekStartsOn: 1 });
-                newTo = new Date();
-                break;
-            case 'This month':
-                newFrom = startOfMonth(new Date());
-                newTo = new Date();
-                break;
-            case 'Last 30 days':
-                newFrom = subDays(new Date(), 30);
-                newTo = new Date();
-                break;
-            case 'Last month':
-                newFrom = startOfMonth(subDays(startOfMonth(new Date()), 1));
-                newTo = endOfMonth(subDays(startOfMonth(new Date()), 1));
-                break;
-            case 'This year':
-                newFrom = startOfYear(new Date());
-                newTo = new Date();
-                break;
-            case 'Last 365 days':
-                newFrom = subDays(new Date(), 365);
-                newTo = new Date();
-                break;
-            case 'Last year': {
-                const lastYear = new Date().getFullYear() - 1;
-                newFrom = startOfYear(new Date(lastYear, 0, 1));
-                newTo = endOfYear(new Date(lastYear, 0, 1));
-                break;
-            }
-            default:
-                break;
+    const onOpenChange = (nextOpen: boolean) => {
+        if (nextOpen) {
+            setDraft(
+                range
+                    ? {
+                          from: dayToLocalDate(range.from),
+                          to: dayToLocalDate(range.to),
+                      }
+                    : undefined,
+            );
         }
-
-        const newDateRange = { from: newFrom, to: newTo };
-        setDate(newDateRange);
-        pushToUrl(newDateRange);
+        setOpen(nextOpen);
     };
 
-    const handleNextDateRangeClick = () => {
-        if (!date) return;
-
-        const { from, to } = date;
-        const diff = (to?.getTime() || 0) - (from?.getTime() || 0);
-
-        const newFrom = addDays(to || new Date(), 1);
-        const newTo = addDays(newFrom, diff / (1000 * 60 * 60 * 24));
-
-        const newDateRange = { from: newFrom, to: newTo };
-        setDate(newDateRange);
-        pushToUrl(newDateRange);
+    const onApply = () => {
+        if (!draft?.from || !draft.to) return;
+        period.setRange(localDateToDay(draft.from), localDateToDay(draft.to));
     };
 
-    const handlePreviousDateRangeClick = () => {
-        if (!date) return;
-
-        const { from, to } = date;
-        const diff = (to?.getTime() || 0) - (from?.getTime() || 0);
-
-        const newTo = subDays(from || new Date(), 1);
-        const newFrom = subDays(newTo, diff / (1000 * 60 * 60 * 24));
-
-        const newDateRange = { from: newFrom, to: newTo };
-        setDate(newDateRange);
-        pushToUrl(newDateRange);
+    const onShift = (direction: -1 | 1) => {
+        if (!range) return;
+        const next = shiftPeriod(range, direction);
+        period.setRange(next.from, next.to);
     };
 
     return (
-        <Row>
-            <IconButton
-                title="Previous date range"
-                variant="outlined"
-                onClick={handlePreviousDateRangeClick}
-                className="w-6 h-10 px-0 rounded-r-none border-r-0"
-            >
-                <ChevronLeft className="size-4" />
-            </IconButton>
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button
-                        disabled={false}
-                        size="sm"
-                        variant="outlined"
-                        className="h-10 w-full rounded-none px-3 transition lg:w-auto border-x-0"
+        <Stack spacing={0.5}>
+            <Row>
+                <IconButton
+                    title="Previous period"
+                    variant="outlined"
+                    disabled={!range}
+                    onClick={() => onShift(-1)}
+                    className="w-6 h-10 px-0 rounded-r-none border-r-0"
+                >
+                    <ChevronLeft className="size-4" />
+                </IconButton>
+                <Popover open={open} onOpenChange={onOpenChange}>
+                    <PopoverTrigger asChild>
+                        <Button
+                            size="sm"
+                            variant="outlined"
+                            className="h-10 w-full rounded-none px-3 transition lg:w-auto border-x-0"
+                        >
+                            <span className="min-w-[10rem] text-left">
+                                {period.label || 'Loading…'}
+                            </span>
+
+                            <ChevronDown className="ml-2 size-4 opacity-50" />
+                        </Button>
+                    </PopoverTrigger>
+
+                    <PopoverContent
+                        className="w-full p-0 lg:w-auto"
+                        align="start"
                     >
-                        <span>{formatDateRange(paramState)}</span>
+                        <div className="grid grid-cols-[auto,1fr]">
+                            <Stack spacing={1} className="p-2">
+                                {PERIOD_PRESETS.map((preset) => (
+                                    <PopoverClose asChild key={preset.key}>
+                                        <Button
+                                            variant={
+                                                period.presetKey === preset.key
+                                                    ? 'solid'
+                                                    : 'outlined'
+                                            }
+                                            aria-pressed={
+                                                period.presetKey === preset.key
+                                            }
+                                            onClick={() =>
+                                                period.setPreset(preset.key)
+                                            }
+                                        >
+                                            {preset.label}
+                                        </Button>
+                                    </PopoverClose>
+                                ))}
+                            </Stack>
+                            <Stack>
+                                <Calendar
+                                    autoFocus
+                                    mode="range"
+                                    defaultMonth={draft?.from}
+                                    selected={draft}
+                                    onSelect={setDraft}
+                                    numberOfMonths={2}
+                                />
 
-                        <ChevronDown className="ml-2 size-4 opacity-50" />
-                    </Button>
-                </PopoverTrigger>
+                                <div className="flex w-full items-center gap-x-2 p-4">
+                                    <PopoverClose asChild>
+                                        <Button
+                                            onClick={period.reset}
+                                            className="w-full"
+                                            variant="outlined"
+                                        >
+                                            {period.allTimeByDefault
+                                                ? 'All time'
+                                                : 'Reset'}
+                                        </Button>
+                                    </PopoverClose>
 
-                <PopoverContent className="w-full p-0 lg:w-auto" align="start">
-                    <div className="grid grid-cols-[auto,1fr]">
-                        <Stack spacing={1} className="p-2">
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('This week')
-                                }
-                            >
-                                This week
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('This month')
-                                }
-                            >
-                                This month
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('Last 30 days')
-                                }
-                            >
-                                Last 30 days
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('Last month')
-                                }
-                            >
-                                Last month
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('This year')
-                                }
-                            >
-                                This year
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('Last 365 days')
-                                }
-                            >
-                                Last 365 days
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                onClick={() =>
-                                    handleDateRangeClick('Last year')
-                                }
-                            >
-                                Last year
-                            </Button>
-                        </Stack>
-                        <Stack>
-                            <Calendar
-                                disabled={false}
-                                initialFocus
-                                mode="range"
-                                defaultMonth={date?.from}
-                                selected={date}
-                                onSelect={setDate}
-                                numberOfMonths={2}
-                            />
-
-                            <div className="flex w-full items-center gap-x-2 p-4">
-                                <PopoverClose asChild>
-                                    <Button
-                                        onClick={onReset}
-                                        disabled={!date?.from || !date?.to}
-                                        className="w-full"
-                                        variant="outlined"
-                                    >
-                                        Reset
-                                    </Button>
-                                </PopoverClose>
-
-                                <PopoverClose asChild>
-                                    <Button
-                                        onClick={() => pushToUrl(date)}
-                                        disabled={!date?.from || !date?.to}
-                                        className="w-full"
-                                        variant="solid"
-                                    >
-                                        Apply
-                                    </Button>
-                                </PopoverClose>
-                            </div>
-                        </Stack>
-                    </div>
-                </PopoverContent>
-            </Popover>
-            <IconButton
-                title="Next date range"
-                onClick={handleNextDateRangeClick}
-                variant="outlined"
-                className="w-6 h-10 px-0 rounded-l-none border-l-0"
-            >
-                <ChevronRight className="size-4" />
-            </IconButton>
-        </Row>
+                                    <PopoverClose asChild>
+                                        <Button
+                                            onClick={onApply}
+                                            disabled={
+                                                !draft?.from || !draft?.to
+                                            }
+                                            className="w-full"
+                                            variant="solid"
+                                        >
+                                            Apply
+                                        </Button>
+                                    </PopoverClose>
+                                </div>
+                            </Stack>
+                        </div>
+                    </PopoverContent>
+                </Popover>
+                <IconButton
+                    title="Next period"
+                    variant="outlined"
+                    disabled={!range}
+                    onClick={() => onShift(1)}
+                    className="w-6 h-10 px-0 rounded-l-none border-l-0"
+                >
+                    <ChevronRight className="size-4" />
+                </IconButton>
+            </Row>
+            {period.fallbackNote && (
+                <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+                    {period.fallbackNote}
+                </p>
+            )}
+        </Stack>
     );
 };

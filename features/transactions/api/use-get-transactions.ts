@@ -1,22 +1,23 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 
+import { usePeriod, withPeriodLoading } from '@/features/period/use-period';
 import { client } from '@/lib/hono';
 import { convertAmountFromMiliunits } from '@/lib/utils';
 
 export const useGetTransactions = () => {
-    const [{ from, to, accountId, customerId }] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
+    const period = usePeriod();
+    const [{ accountId, customerId }] = useQueryStates({
         accountId: parseAsString,
         customerId: parseAsString,
     });
-    const queryFrom = from ?? undefined;
-    const queryTo = to ?? undefined;
+    const queryFrom = period.from ?? undefined;
+    const queryTo = period.to ?? undefined;
     const queryAccountId = accountId ?? undefined;
     const queryCustomerId = customerId ?? undefined; // URL param 'customerId' maps to API param 'payeeCustomerId'
 
     const query = useQuery({
+        enabled: period.isReady,
         queryKey: [
             'transactions',
             {
@@ -303,5 +304,5 @@ export const useGetTransactions = () => {
         },
     });
 
-    return query;
+    return withPeriodLoading(query, period.isReady);
 };

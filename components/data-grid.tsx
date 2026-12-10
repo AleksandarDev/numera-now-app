@@ -1,6 +1,5 @@
 'use client';
 
-import { parseAsString, useQueryStates } from 'nuqs';
 import {
     FaBalanceScale,
     FaBalanceScaleLeft,
@@ -8,22 +7,14 @@ import {
 } from 'react-icons/fa';
 import { FaArrowTrendDown, FaArrowTrendUp } from 'react-icons/fa6';
 
+import { usePeriod } from '@/features/period/use-period';
 import { useGetSummary } from '@/features/summary/api/use-get-summary';
-import { formatDateRange } from '@/lib/utils';
 
 import { DataCard, DataCardLoading } from './data-card';
 
 export const DataGrid = () => {
     const { data, isLoading } = useGetSummary();
-    const [{ from, to }] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
-    });
-
-    const dateRangeLabel = formatDateRange({
-        to: to ?? undefined,
-        from: from ?? undefined,
-    });
+    const dateRangeLabel = usePeriod().label;
 
     if (isLoading)
         return (

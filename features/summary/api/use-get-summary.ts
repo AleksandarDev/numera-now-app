@@ -1,21 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { parseAsString, useQueryStates } from 'nuqs';
+import { parseAsString, useQueryState } from 'nuqs';
 
+import { usePeriod, withPeriodLoading } from '@/features/period/use-period';
 import { client } from '@/lib/hono';
 import { convertAmountFromMiliunits } from '@/lib/utils';
 
 export const useGetSummary = (overrideAccountId?: string) => {
-    const [{ from, to, accountId }] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
-        accountId: parseAsString,
-    });
-    const queryFrom = from ?? '';
-    const queryTo = to ?? '';
+    const period = usePeriod();
+    const [accountId] = useQueryState('accountId', parseAsString);
+    const queryFrom = period.from ?? '';
+    const queryTo = period.to ?? '';
     // Use overrideAccountId if provided, otherwise use accountId from query state
     const queryAccountId = overrideAccountId ?? accountId ?? '';
 
     const query = useQuery({
+        enabled: period.isReady,
         queryKey: [
             'summary',
             { from: queryFrom, to: queryTo, accountId: queryAccountId },
@@ -53,5 +52,5 @@ export const useGetSummary = (overrideAccountId?: string) => {
         },
     });
 
-    return query;
+    return withPeriodLoading(query, period.isReady);
 };

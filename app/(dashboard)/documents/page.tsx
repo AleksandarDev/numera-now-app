@@ -4,7 +4,6 @@ import { Button } from '@signalco/ui-primitives/Button';
 import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState, Row } from '@tanstack/react-table';
 import { Upload } from 'lucide-react';
-import { parseAsString, useQueryStates } from 'nuqs';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
@@ -31,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AuditHistoryPanel } from '@/features/audit/components/audit-history-panel';
 import { useCreateStandaloneDocument } from '@/features/documents/api/use-create-standalone-document';
 import { useGetAllDocuments } from '@/features/documents/api/use-get-all-documents';
+import { usePeriod } from '@/features/period/use-period';
 import {
     useDeleteDocument,
     useGetDocumentTypes,
@@ -49,10 +49,9 @@ export default function DocumentsPage() {
     const [showUnattachedOnly, setShowUnattachedOnly] = useState(false);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
-    const [{ from, to }] = useQueryStates({
-        from: parseAsString,
-        to: parseAsString,
-    });
+    // All time until a period is picked: usePeriod ignores the saved choice
+    // and the smart default on this page.
+    const period = usePeriod();
 
     const { onOpen: openTransaction } = useOpenTransaction();
 
@@ -61,8 +60,8 @@ export default function DocumentsPage() {
     const documentsQuery = useGetAllDocuments({
         documentTypeId:
             selectedTypeFilter !== 'all' ? selectedTypeFilter : undefined,
-        from: from ? new Date(from).toISOString() : undefined,
-        to: to ? new Date(to).toISOString() : undefined,
+        from: period.from ? new Date(period.from).toISOString() : undefined,
+        to: period.to ? new Date(period.to).toISOString() : undefined,
         unattached: showUnattachedOnly,
     });
 
