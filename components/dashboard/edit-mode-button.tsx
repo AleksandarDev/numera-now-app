@@ -11,7 +11,8 @@ export function EditModeButton() {
         <IconButton
             onClick={toggleEditMode}
             size="lg"
-            className="fixed bottom-6 right-6 z-50 rounded-full shadow-lg"
+            // Sits above the mobile tab bar
+            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 rounded-full shadow-lg lg:bottom-6 lg:right-6"
             aria-label={isEditMode ? 'Exit edit mode' : 'Enter edit mode'}
             title={isEditMode ? 'Exit edit mode' : 'Edit dashboard'}
         >

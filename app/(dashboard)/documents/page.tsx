@@ -1,12 +1,7 @@
 'use client';
 
 import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState, Row } from '@tanstack/react-table';
 import { Upload } from 'lucide-react';
 import { parseAsString, useQueryStates } from 'nuqs';
@@ -16,6 +11,7 @@ import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
 import { DateFilter } from '@/components/date-filter';
 import { DocumentDropzone } from '@/components/document-dropzone';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -153,23 +149,19 @@ export default function DocumentsPage() {
         : documents;
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+        <PageShell>
             <ConfirmDeleteDialog />
+            <PageHeader
+                title="Documents"
+                actions={
+                    <Button size="sm" onClick={() => setShowUploadSheet(true)}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload
+                    </Button>
+                }
+            />
             <Card>
-                <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
-                    <CardTitle>Documents</CardTitle>
-                    <div className="flex flex-row items-center gap-x-2 gap-y-2">
-                        <Button
-                            size="sm"
-                            className="w-full lg:w-auto"
-                            onClick={() => setShowUploadSheet(true)}
-                        >
-                            <Upload className="mr-2 h-4 w-4" />
-                            Upload
-                        </Button>
-                    </div>
-                </CardHeader>
-                <CardContent>
+                <CardContent noHeader>
                     {/* Filters */}
                     <div className="mb-6 space-y-4">
                         <div className="flex flex-wrap gap-4">
@@ -250,7 +242,7 @@ export default function DocumentsPage() {
                     }
                 }}
             />
-        </div>
+        </PageShell>
     );
 }
 

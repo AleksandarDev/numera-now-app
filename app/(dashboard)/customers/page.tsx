@@ -1,25 +1,19 @@
 'use client';
 
 import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState, Row } from '@tanstack/react-table';
-import { MoreHorizontal, Plus } from 'lucide-react';
+import { Loader2, MoreHorizontal, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useBulkDeleteCustomers } from '@/features/customers/api/use-bulk-delete-customers';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
 import { useNewCustomer } from '@/features/customers/hooks/use-new-customer';
@@ -59,40 +53,41 @@ const CustomersPage = () => {
 
     if (customersQuery.isLoading) {
         return (
-            <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
-                <Card className="border-none drop-shadow-sm">
-                    <CardHeader>
-                        <Skeleton className="h-8 w-48" />
-                    </CardHeader>
-                    <CardContent>
+            <PageShell>
+                <PageHeader title="Customers" />
+                <Card>
+                    <CardContent noHeader>
                         <div className="h-[500px] w-full flex items-center justify-center">
-                            <Skeleton className="h-4 w-4 animate-spin" />
+                            <Loader2 className="size-6 animate-spin text-muted-foreground" />
                         </div>
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     return (
-        <div className="max-w-screen-2xl mx-auto w-full pb-10 -mt-12 lg:-mt-24">
+        <PageShell>
             <ConfirmDialog />
-            <Card className="border-none drop-shadow-sm">
-                <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
-                    <CardTitle>Customers</CardTitle>
-                    <div className="flex flex-row items-center gap-x-2">
+            <PageHeader
+                title="Customers"
+                actions={
+                    <div className="flex flex-row items-center gap-2">
                         <Button onClick={newCustomer.onOpen} size="sm">
                             <Plus className="size-4 mr-2" />
                             Add new
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="plain">
+                                <Button
+                                    size="sm"
+                                    variant="plain"
+                                    aria-label="More actions"
+                                >
                                     <MoreHorizontal className="size-4" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                     onClick={() =>
                                         setBulkDeleteMode(!bulkDeleteMode)
@@ -105,8 +100,10 @@ const CustomersPage = () => {
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
-                </CardHeader>
-                <CardContent>
+                }
+            />
+            <Card>
+                <CardContent noHeader>
                     <div className="mb-4 flex items-center">
                         <DataTableSearch
                             filterKey="name"
@@ -126,7 +123,7 @@ const CustomersPage = () => {
                     />
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 };
 

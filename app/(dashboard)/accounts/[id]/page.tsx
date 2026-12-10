@@ -1,19 +1,12 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
+import { Card, CardContent, CardHeader } from '@signalco/ui-primitives/Card';
 import { Input } from '@signalco/ui-primitives/Input';
-import { Stack } from '@signalco/ui-primitives/Stack';
 import { Typography } from '@signalco/ui-primitives/Typography';
 import { format, getMonth, getYear } from 'date-fns';
-import { ArrowLeft, Calendar, Loader2, Search } from 'lucide-react';
-import Link from 'next/link';
+import { Calendar, Loader2, Search } from 'lucide-react';
 import { Fragment, use, useMemo, useState } from 'react';
+import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { useGetAccountLedger } from '@/features/accounts/api/use-get-account-ledger';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { ACCOUNT_CLASS_LABELS, NORMAL_BALANCES } from '@/lib/accounting';
@@ -142,51 +135,35 @@ export default function AccountLedgerPage({ params }: Props) {
 
     if (isLoading) {
         return (
-            <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
+            <PageShell>
                 <Card>
                     <CardContent className="flex items-center justify-center py-12">
                         <Loader2 className="size-8 animate-spin text-slate-300" />
                     </CardContent>
                 </Card>
-            </div>
+            </PageShell>
         );
     }
 
     if (!account) {
         return (
-            <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
-                <Card>
-                    <CardContent className="flex items-center justify-center py-12">
-                        <Typography>Account not found</Typography>
-                    </CardContent>
-                </Card>
-            </div>
+            <PageShell>
+                <PageHeader
+                    back={{ href: '/accounts', label: 'Accounts' }}
+                    title="Account not found"
+                />
+            </PageShell>
         );
     }
 
     return (
-        <div className="mx-auto -mt-12 lg:-mt-24 w-full max-w-screen-2xl pb-10">
-            <Card>
-                <CardHeader className="gap-y-2">
-                    <div className="flex items-center gap-2">
-                        <Link href="/accounts">
-                            <Button variant="plain" className="h-10 w-10 p-0">
-                                <ArrowLeft className="size-4" />
-                            </Button>
-                        </Link>
-                        <Stack spacing={0}>
-                            <CardTitle>{account.name}</CardTitle>
-                            <Typography
-                                level="body2"
-                                className="text-muted-foreground"
-                            >
-                                General Ledger
-                            </Typography>
-                        </Stack>
-                    </div>
-
-                    {/* Account Info */}
-                    <div className="flex flex-wrap gap-2 items-center">
+        <PageShell>
+            <PageHeader
+                back={{ href: '/accounts', label: 'Accounts' }}
+                title={account.name}
+                description={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span>General ledger</span>
                         {account.code && (
                             <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-neutral-100 text-neutral-800 rounded-full font-mono">
                                 {account.code}
@@ -220,7 +197,10 @@ export default function AccountLedgerPage({ params }: Props) {
                             </span>
                         )}
                     </div>
-
+                }
+            />
+            <Card>
+                <CardHeader className="gap-y-2">
                     {/* Search Input */}
                     <div className="flex gap-2">
                         <div className="relative flex-1 max-w-sm">
@@ -432,6 +412,6 @@ export default function AccountLedgerPage({ params }: Props) {
                     )}
                 </CardContent>
             </Card>
-        </div>
+        </PageShell>
     );
 }
