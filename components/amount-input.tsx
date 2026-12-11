@@ -4,7 +4,6 @@ import CurrencyInput from 'react-currency-input-field';
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -53,9 +52,9 @@ export const AmountInput = ({
 
     return (
         <div className="relative">
-            <TooltipProvider>
-                <Tooltip delayDuration={100}>
-                    <TooltipTrigger asChild>
+            <Tooltip delay={100}>
+                <TooltipTrigger
+                    render={
                         <button
                             type="button"
                             onClick={onReverseValue}
@@ -64,24 +63,24 @@ export const AmountInput = ({
                                 isIncome && 'bg-positive hover:bg-positive/90',
                                 isExpense && 'bg-negative hover:bg-negative/90',
                             )}
-                        >
-                            {!parsedValue && (
-                                <Info className="size-3 text-background" />
-                            )}
-                            {isIncome && (
-                                <PlusCircle className="size-3 text-positive-foreground" />
-                            )}
-                            {isExpense && (
-                                <MinusCircle className="size-3 text-negative-foreground" />
-                            )}
-                        </button>
-                    </TooltipTrigger>
+                        />
+                    }
+                >
+                    {!parsedValue && (
+                        <Info className="size-3 text-background" />
+                    )}
+                    {isIncome && (
+                        <PlusCircle className="size-3 text-positive-foreground" />
+                    )}
+                    {isExpense && (
+                        <MinusCircle className="size-3 text-negative-foreground" />
+                    )}
+                </TooltipTrigger>
 
-                    <TooltipContent>
-                        Use [+] for income and [-] for expenses
-                    </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
+                <TooltipContent>
+                    Use [+] for income and [-] for expenses
+                </TooltipContent>
+            </Tooltip>
 
             <CurrencyInput
                 prefix="€"

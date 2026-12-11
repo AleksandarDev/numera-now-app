@@ -1,35 +1,41 @@
 'use client';
 
-import * as PopoverPrimitive from '@radix-ui/react-popover';
-import * as React from 'react';
+import * as PopoverPrimitive from '@ui-sdk/react/popover';
+import type * as React from 'react';
 
+import { withPopupContainer } from '@/components/ui/popup-container';
 import { cn } from '@/lib/utils';
 
-const Popover = PopoverPrimitive.Root;
+const Popover = withPopupContainer(PopoverPrimitive.Popover);
 
-const PopoverTrigger = PopoverPrimitive.Trigger;
+const PopoverTrigger = PopoverPrimitive.PopoverTrigger;
 
-const PopoverClose = PopoverPrimitive.Close;
+const PopoverClose = PopoverPrimitive.PopoverClose;
 
-const PopoverAnchor = PopoverPrimitive.Anchor;
-
-const PopoverContent = React.forwardRef<
-    React.ElementRef<typeof PopoverPrimitive.Content>,
-    React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = 'center', sideOffset = 4, ...props }, ref) => (
-    <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-            ref={ref}
+/**
+ * The floating panel. Renders in the browser's top layer, so it needs no
+ * portal or z-index. To position it against something other than the
+ * trigger, pass `anchor` (an element, a selector or a point).
+ */
+function PopoverContent({
+    className,
+    align = 'center',
+    sideOffset = 4,
+    ...props
+}: React.ComponentProps<typeof PopoverPrimitive.PopoverContent> & {
+    className?: string;
+}) {
+    return (
+        <PopoverPrimitive.PopoverContent
             align={align}
             sideOffset={sideOffset}
             className={cn(
-                'z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+                'w-72 origin-[var(--transform-origin)] rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[starting-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none',
                 className,
             )}
             {...props}
         />
-    </PopoverPrimitive.Portal>
-));
-PopoverContent.displayName = PopoverPrimitive.Content.displayName;
+    );
+}
 
-export { Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger };
+export { Popover, PopoverClose, PopoverContent, PopoverTrigger };

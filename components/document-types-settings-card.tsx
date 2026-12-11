@@ -125,11 +125,11 @@ export function DocumentTypesSettingsCard() {
             </CardHeader>
             <CardContent className="space-y-4">
                 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button onClick={() => handleOpenDialog()}>
-                            <Plus className="h-4 w-4 mr-2" />
-                            Add Document Type
-                        </Button>
+                    <DialogTrigger
+                        render={<Button onClick={() => handleOpenDialog()} />}
+                    >
+                        <Plus className="h-4 w-4 mr-2" />
+                        Add Document Type
                     </DialogTrigger>
 
                     <DialogContent>

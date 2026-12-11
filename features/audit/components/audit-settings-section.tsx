@@ -8,12 +8,6 @@ import {
     CardTitle,
 } from '@signalco/ui-primitives/Card';
 import { Input } from '@signalco/ui-primitives/Input';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@signalco/ui-primitives/Tabs';
 import { format } from 'date-fns';
 import { RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -25,6 +19,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { AuditEvent } from '@/features/audit/api/use-get-audit-events';
 import { useGetAuditEvents } from '@/features/audit/api/use-get-audit-events';
 import { useGetDeletedDocuments } from '@/features/audit/api/use-get-deleted-documents';

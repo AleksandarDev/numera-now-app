@@ -68,18 +68,20 @@ export const DateFilter = () => {
                     <ChevronLeft className="size-4" />
                 </IconButton>
                 <Popover open={open} onOpenChange={onOpenChange}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            size="sm"
-                            variant="outlined"
-                            className="h-10 w-full rounded-none px-3 transition lg:w-auto border-x-0"
-                        >
-                            <span className="min-w-[10rem] text-left">
-                                {period.label || 'Loading…'}
-                            </span>
+                    <PopoverTrigger
+                        render={
+                            <Button
+                                size="sm"
+                                variant="outlined"
+                                className="h-10 w-full rounded-none px-3 transition lg:w-auto border-x-0"
+                            />
+                        }
+                    >
+                        <span className="min-w-[10rem] text-left">
+                            {period.label || 'Loading…'}
+                        </span>
 
-                            <ChevronDown className="ml-2 size-4 opacity-50" />
-                        </Button>
+                        <ChevronDown className="ml-2 size-4 opacity-50" />
                     </PopoverTrigger>
 
                     <PopoverContent
@@ -89,22 +91,27 @@ export const DateFilter = () => {
                         <div className="grid grid-cols-[auto,1fr]">
                             <Stack spacing={1} className="p-2">
                                 {PERIOD_PRESETS.map((preset) => (
-                                    <PopoverClose asChild key={preset.key}>
-                                        <Button
-                                            variant={
-                                                period.presetKey === preset.key
-                                                    ? 'solid'
-                                                    : 'outlined'
-                                            }
-                                            aria-pressed={
-                                                period.presetKey === preset.key
-                                            }
-                                            onClick={() =>
-                                                period.setPreset(preset.key)
-                                            }
-                                        >
-                                            {preset.label}
-                                        </Button>
+                                    <PopoverClose
+                                        key={preset.key}
+                                        render={
+                                            <Button
+                                                variant={
+                                                    period.presetKey ===
+                                                    preset.key
+                                                        ? 'solid'
+                                                        : 'outlined'
+                                                }
+                                                aria-pressed={
+                                                    period.presetKey ===
+                                                    preset.key
+                                                }
+                                                onClick={() =>
+                                                    period.setPreset(preset.key)
+                                                }
+                                            />
+                                        }
+                                    >
+                                        {preset.label}
                                     </PopoverClose>
                                 ))}
                             </Stack>
@@ -119,29 +126,33 @@ export const DateFilter = () => {
                                 />
 
                                 <div className="flex w-full items-center gap-x-2 p-4">
-                                    <PopoverClose asChild>
-                                        <Button
-                                            onClick={period.reset}
-                                            className="w-full"
-                                            variant="outlined"
-                                        >
-                                            {period.allTimeByDefault
-                                                ? 'All time'
-                                                : 'Reset'}
-                                        </Button>
+                                    <PopoverClose
+                                        render={
+                                            <Button
+                                                onClick={period.reset}
+                                                className="w-full"
+                                                variant="outlined"
+                                            />
+                                        }
+                                    >
+                                        {period.allTimeByDefault
+                                            ? 'All time'
+                                            : 'Reset'}
                                     </PopoverClose>
 
-                                    <PopoverClose asChild>
-                                        <Button
-                                            onClick={onApply}
-                                            disabled={
-                                                !draft?.from || !draft?.to
-                                            }
-                                            className="w-full"
-                                            variant="solid"
-                                        >
-                                            Apply
-                                        </Button>
+                                    <PopoverClose
+                                        render={
+                                            <Button
+                                                onClick={onApply}
+                                                disabled={
+                                                    !draft?.from || !draft?.to
+                                                }
+                                                className="w-full"
+                                                variant="solid"
+                                            />
+                                        }
+                                    >
+                                        Apply
                                     </PopoverClose>
                                 </div>
                             </Stack>

@@ -7,12 +7,6 @@ import {
     CardHeader,
     CardTitle,
 } from '@signalco/ui-primitives/Card';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@signalco/ui-primitives/Tabs';
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Loader2, Plus } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -30,6 +24,7 @@ import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { StripeIntegrationCard } from '@/components/stripe-integration-card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccountingPeriodsSettingsCard } from '@/features/accounting-periods/components/accounting-periods-settings-card';
 import { YearClosingWizard } from '@/features/accounting-periods/components/year-closing-wizard';
 import { AuditSettingsSection } from '@/features/audit/components/audit-settings-section';
@@ -271,7 +266,8 @@ function SettingsSections() {
     );
     const selectedSection = getSettingsSection(sectionParam);
 
-    const handleSectionChange = (value: string) => {
+    const handleSectionChange = (value: string | null) => {
+        if (!value) return;
         const nextSection = getSettingsSection(value);
         void setSectionParam(nextSection === 'general' ? null : nextSection);
     };

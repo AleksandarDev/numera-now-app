@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@signalco/ui-primitives/Button';
-import { Checkbox } from '@signalco/ui-primitives/Checkbox';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { InferResponseType } from 'hono';
 import {
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -77,10 +77,10 @@ const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
         <>
             <ConfirmDialog />
             <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="plain" className="h-8 w-8 p-0">
-                        <MoreHorizontal className="h-4 w-4" />
-                    </Button>
+                <DropdownMenuTrigger
+                    render={<Button variant="plain" className="h-8 w-8 p-0" />}
+                >
+                    <MoreHorizontal className="h-4 w-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem

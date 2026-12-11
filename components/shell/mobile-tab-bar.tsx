@@ -1,9 +1,11 @@
 'use client';
 
-import { ClerkLoaded, UserButton } from '@clerk/nextjs';
+import { ClerkLoaded, useClerk, useUser } from '@clerk/nextjs';
 import { MoreHorizontal } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
     Sheet,
     SheetContent,
@@ -47,8 +49,63 @@ function TabBadge({ count }: { count: number }) {
     );
 }
 
+/**
+ * The signed-in user with account and sign-out actions.
+ *
+ * Clerk's UserButton opens its menu straight into <body>, under the open
+ * sheet, where the sheet makes it inert. So each action closes the sheet
+ * first and runs once it has finished closing.
+ */
+function AccountRow({
+    closeThen,
+}: {
+    closeThen: (action: () => void) => void;
+}) {
+    const { user } = useUser();
+    const clerk = useClerk();
+    if (!user) return null;
+
+    const name =
+        user.fullName ?? user.primaryEmailAddress?.emailAddress ?? 'Account';
+
+    return (
+        <div className="mt-3 flex items-center gap-3 border-t px-1.5 pt-4">
+            <Image
+                src={user.imageUrl}
+                alt=""
+                width={32}
+                height={32}
+                unoptimized
+                className="size-8 shrink-0 rounded-full"
+            />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                {name}
+            </span>
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() => closeThen(() => clerk.openUserProfile())}
+            >
+                Account
+            </Button>
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => closeThen(() => void clerk.signOut())}
+            >
+                Sign out
+            </Button>
+        </div>
+    );
+}
+
 export function MobileTabBar() {
     const [moreOpen, setMoreOpen] = useState(false);
+    const afterClose = useRef<(() => void) | null>(null);
+    const closeThen = (action: () => void) => {
+        afterClose.current = action;
+        setMoreOpen(false);
+    };
     const badges = useNavBadges();
     const isActive = useIsActiveRoute();
     const navHref = useNavHref();
@@ -120,7 +177,16 @@ export function MobileTabBar() {
                 </ul>
             </nav>
 
-            <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+            <Sheet
+                open={moreOpen}
+                onOpenChange={setMoreOpen}
+                onOpenChangeComplete={(open) => {
+                    if (open || !afterClose.current) return;
+                    const action = afterClose.current;
+                    afterClose.current = null;
+                    action();
+                }}
+            >
                 <SheetContent
                     side="bottom"
                     className="rounded-t-xl px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
@@ -148,11 +214,9 @@ export function MobileTabBar() {
                         <span className="text-sm font-medium">Theme</span>
                         <ThemeToggle showLabels />
                     </div>
-                    <div className="mt-3 flex items-center border-t px-1.5 pt-4">
-                        <ClerkLoaded>
-                            <UserButton showName />
-                        </ClerkLoaded>
-                    </div>
+                    <ClerkLoaded>
+                        <AccountRow closeThen={closeThen} />
+                    </ClerkLoaded>
                 </SheetContent>
             </Sheet>
         </>

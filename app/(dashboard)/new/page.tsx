@@ -1,17 +1,12 @@
 'use client';
 
 import { Card, CardContent } from '@signalco/ui-primitives/Card';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@signalco/ui-primitives/Tabs';
 import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { InvoiceImport } from '@/components/invoice-import';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCreateCustomer } from '@/features/customers/api/use-create-customer';
 import { useCreateTag } from '@/features/tags/api/use-create-tag';
 import { useGetTags } from '@/features/tags/api/use-get-tags';
@@ -82,7 +77,9 @@ function NewTransactionContent() {
                     ) : (
                         <Tabs
                             value={activeTab}
-                            onValueChange={setActiveTab}
+                            onValueChange={(value) => {
+                                if (value) setActiveTab(value);
+                            }}
                             className="w-full"
                         >
                             <TabsList className="w-full max-w-md">

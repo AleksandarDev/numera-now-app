@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@signalco/ui-primitives/Button';
-import { Checkbox } from '@signalco/ui-primitives/Checkbox';
 import { Input } from '@signalco/ui-primitives/Input';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { CountrySelect } from '@/components/country-select';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Form,
     FormControl,
