@@ -12,7 +12,6 @@ import {
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
@@ -152,88 +151,91 @@ export const StatusColumn = ({
     // If cannot advance, just show the badge without dropdown
     if (!canAdvance || !nextStatus || isAutoDraftToPendingBlocked) {
         return (
-            <TooltipProvider>
-                <Tooltip>
-                    <TooltipTrigger asChild>
+            <Tooltip>
+                <TooltipTrigger
+                    render={
                         <StatusBadge
                             status={currentStatus}
                             data-row-interactive="true"
                         />
-                    </TooltipTrigger>
-                    {isAutoDraftToPendingBlocked && (
-                        <TooltipContent className="max-w-xs">
-                            <p>
-                                Automatic status is enabled for Draft → Pending.
-                                Fill required fields and save to move to
-                                Pending.
-                            </p>
-                        </TooltipContent>
-                    )}
-                </Tooltip>
-            </TooltipProvider>
+                    }
+                />
+                {isAutoDraftToPendingBlocked && (
+                    <TooltipContent className="max-w-xs">
+                        <p>
+                            Automatic status is enabled for Draft → Pending.
+                            Fill required fields and save to move to Pending.
+                        </p>
+                    </TooltipContent>
+                )}
+            </Tooltip>
         );
     }
 
     // If can advance, show badge with dropdown
     // If blocked by documents, show warning indicator
     return (
-        <TooltipProvider>
-            <DropdownMenu>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <DropdownMenuTrigger asChild>
-                            <StatusBadge
-                                status={currentStatus}
-                                data-row-interactive="true"
-                                className={cn(
-                                    'cursor-pointer transition-opacity hover:opacity-80',
-                                    documentBlock.blocked &&
-                                        'border-warning/60',
-                                )}
-                                leading={
-                                    documentBlock.blocked && (
-                                        <>
-                                            <AlertCircle
-                                                className="mr-1 size-3 text-warning"
-                                                aria-hidden="true"
-                                            />
-                                            <span className="sr-only">
-                                                Documents required.{' '}
-                                            </span>
-                                        </>
-                                    )
-                                }
-                            />
-                        </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    {documentBlock.blocked && (
-                        <TooltipContent className="max-w-xs">
-                            <p className="text-warning">
-                                {documentBlock.message}
-                            </p>
-                        </TooltipContent>
-                    )}
-                </Tooltip>
-                <DropdownMenuContent align="start">
-                    <DropdownMenuItem
-                        disabled={isPending || documentBlock.blocked}
-                        onClick={handleAdvanceStatus}
+        <DropdownMenu>
+            <Tooltip>
+                <TooltipTrigger
+                    render={
+                        <DropdownMenuTrigger
+                            render={
+                                <button
+                                    type="button"
+                                    data-row-interactive="true"
+                                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                />
+                            }
+                        />
+                    }
+                >
+                    <StatusBadge
+                        status={currentStatus}
                         className={cn(
-                            documentBlock.blocked && 'text-muted-foreground',
+                            'cursor-pointer transition-opacity hover:opacity-80',
+                            documentBlock.blocked && 'border-warning/60',
                         )}
-                    >
-                        <ArrowRight className="mr-2 size-4" />
-                        {documentBlock.blocked ? (
-                            <span className="flex items-center gap-1">
-                                <AlertCircle className="size-3 text-warning" />
-                                Documents required
-                            </span>
-                        ) : (
-                            `Advance to ${TRANSACTION_STATUS_INFO[nextStatus].label}`
-                        )}
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </TooltipProvider>
+                        leading={
+                            documentBlock.blocked && (
+                                <>
+                                    <AlertCircle
+                                        className="mr-1 size-3 text-warning"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="sr-only">
+                                        Documents required.{' '}
+                                    </span>
+                                </>
+                            )
+                        }
+                    />
+                </TooltipTrigger>
+                {documentBlock.blocked && (
+                    <TooltipContent className="max-w-xs">
+                        <p className="text-warning">{documentBlock.message}</p>
+                    </TooltipContent>
+                )}
+            </Tooltip>
+            <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                    disabled={isPending || documentBlock.blocked}
+                    onClick={handleAdvanceStatus}
+                    className={cn(
+                        documentBlock.blocked && 'text-muted-foreground',
+                    )}
+                >
+                    <ArrowRight className="mr-2 size-4" />
+                    {documentBlock.blocked ? (
+                        <span className="flex items-center gap-1">
+                            <AlertCircle className="size-3 text-warning" />
+                            Documents required
+                        </span>
+                    ) : (
+                        `Advance to ${TRANSACTION_STATUS_INFO[nextStatus].label}`
+                    )}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };

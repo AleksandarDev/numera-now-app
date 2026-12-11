@@ -1,10 +1,4 @@
 import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@signalco/ui-primitives/Tabs';
 import { useQueries } from '@tanstack/react-query';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import React, { Fragment, useMemo, useState } from 'react';
@@ -21,6 +15,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UserAvatar } from '@/components/user-avatar';
 import { insertTransactionSchema } from '@/db/schema';
 import { useCreateAccount } from '@/features/accounts/api/use-create-account';
@@ -520,7 +515,8 @@ export const TransactionSheet = () => {
         }
     }, [isOpen, isCreate, initialTab, tab, newDefaultTab]);
 
-    const handleTabChange = (value: string) => {
+    const handleTabChange = (value: string | null) => {
+        if (!value) return;
         const nextTab = value as TabValue;
         setActiveTab(nextTab);
         if (isEdit) {

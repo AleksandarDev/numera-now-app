@@ -32,11 +32,17 @@ export function WidgetStoreButton() {
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button variant="outlined" size="sm" className="bg-background">
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Widget
-                </Button>
+            <DialogTrigger
+                render={
+                    <Button
+                        variant="outlined"
+                        size="sm"
+                        className="bg-background"
+                    />
+                }
+            >
+                <Plus className="mr-2 h-4 w-4" />
+                Add Widget
             </DialogTrigger>
             <DialogContent className="sm:max-w-[600px]">
                 <DialogHeader>

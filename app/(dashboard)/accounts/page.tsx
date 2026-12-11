@@ -683,14 +683,16 @@ export default function AccountsPage() {
                             <Plus className="mr-2 size-4" /> Add new
                         </Button>
                         <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    size="sm"
-                                    variant="plain"
-                                    aria-label="More actions"
-                                >
-                                    <MoreHorizontal className="size-4" />
-                                </Button>
+                            <DropdownMenuTrigger
+                                render={
+                                    <Button
+                                        size="sm"
+                                        variant="plain"
+                                        aria-label="More actions"
+                                    />
+                                }
+                            >
+                                <MoreHorizontal className="size-4" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <ImportButton

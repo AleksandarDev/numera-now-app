@@ -147,10 +147,10 @@ export const Actions = ({ transaction }: ActionsProps) => {
         <>
             <ConfirmDialog />
             <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="plain" className="size-8 p-0">
-                        <MoreHorizontal className="size-4" />
-                    </Button>
+                <DropdownMenuTrigger
+                    render={<Button variant="plain" className="size-8 p-0" />}
+                >
+                    <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">

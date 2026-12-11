@@ -129,15 +129,15 @@ export const AccountingPeriodsSettingsCard = () => {
                                             <Table.Cell>
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger
-                                                        asChild
+                                                        render={
+                                                            <Button
+                                                                variant="plain"
+                                                                size="sm"
+                                                                className="h-8 w-8 p-0"
+                                                            />
+                                                        }
                                                     >
-                                                        <Button
-                                                            variant="plain"
-                                                            size="sm"
-                                                            className="h-8 w-8 p-0"
-                                                        >
-                                                            <MoreHorizontal className="h-4 w-4" />
-                                                        </Button>
+                                                        <MoreHorizontal className="h-4 w-4" />
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         {period.status ===

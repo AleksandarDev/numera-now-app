@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge';
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
@@ -80,71 +79,65 @@ export const DocumentsColumn = ({
     };
 
     return (
-        <TooltipProvider>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <div className="flex items-center gap-1.5">
-                        <Badge
-                            variant="outline"
+        <Tooltip>
+            <TooltipTrigger
+                render={<div className="flex items-center gap-1.5" />}
+            >
+                <Badge
+                    variant="outline"
+                    className={cn(
+                        'gap-1 px-2 py-0.5 text-xs font-normal',
+                        isInteractive &&
+                            'cursor-pointer hover:bg-accent transition-colors',
+                        showWarning &&
+                            'border-warning/30 bg-warning-soft text-warning hover:bg-warning-soft/80',
+                        isReconciled &&
+                            hasAllRequiredDocuments &&
+                            'border-positive/30 bg-positive-soft text-positive hover:bg-positive-soft/80',
+                    )}
+                    data-row-interactive={isInteractive ? 'true' : undefined}
+                    onClick={isInteractive ? handleClick : undefined}
+                >
+                    <FileText className="h-3 w-3" />
+                    {documentCount}
+                </Badge>
+                {showWarning && (
+                    <AlertTriangle
+                        className="size-4 text-warning"
+                        data-row-interactive={
+                            isInteractive ? 'true' : undefined
+                        }
+                    />
+                )}
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+                <div className="space-y-1">
+                    <p className="font-medium">
+                        {documentCount} document
+                        {documentCount !== 1 ? 's' : ''} attached
+                    </p>
+                    {requiredDocumentTypes > 0 && (
+                        <p
                             className={cn(
-                                'gap-1 px-2 py-0.5 text-xs font-normal',
-                                isInteractive &&
-                                    'cursor-pointer hover:bg-accent transition-colors',
-                                showWarning &&
-                                    'border-warning/30 bg-warning-soft text-warning hover:bg-warning-soft/80',
-                                isReconciled &&
-                                    hasAllRequiredDocuments &&
-                                    'border-positive/30 bg-positive-soft text-positive hover:bg-positive-soft/80',
+                                'text-xs',
+                                showWarning ? 'text-warning' : 'text-positive',
                             )}
-                            data-row-interactive={
-                                isInteractive ? 'true' : undefined
-                            }
-                            onClick={isInteractive ? handleClick : undefined}
                         >
-                            <FileText className="h-3 w-3" />
-                            {documentCount}
-                        </Badge>
-                        {showWarning && (
-                            <AlertTriangle
-                                className="size-4 text-warning"
-                                data-row-interactive={
-                                    isInteractive ? 'true' : undefined
-                                }
-                            />
-                        )}
-                    </div>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs">
-                    <div className="space-y-1">
-                        <p className="font-medium">
-                            {documentCount} document
-                            {documentCount !== 1 ? 's' : ''} attached
+                            {getRequirementMessage()}
                         </p>
-                        {requiredDocumentTypes > 0 && (
-                            <p
-                                className={cn(
-                                    'text-xs',
-                                    showWarning
-                                        ? 'text-warning'
-                                        : 'text-positive',
-                                )}
-                            >
-                                {getRequirementMessage()}
-                            </p>
-                        )}
-                        {showWarning && (
-                            <p className="text-xs text-warning">
-                                {getWarningMessage()}
-                            </p>
-                        )}
-                        {!readOnly && (
-                            <p className="text-xs text-muted-foreground mt-2">
-                                Click to view/manage documents
-                            </p>
-                        )}
-                    </div>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+                    )}
+                    {showWarning && (
+                        <p className="text-xs text-warning">
+                            {getWarningMessage()}
+                        </p>
+                    )}
+                    {!readOnly && (
+                        <p className="text-xs text-muted-foreground mt-2">
+                            Click to view/manage documents
+                        </p>
+                    )}
+                </div>
+            </TooltipContent>
+        </Tooltip>
     );
 };

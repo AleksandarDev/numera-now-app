@@ -553,14 +553,16 @@ export function BankIntegrationCard() {
                                         open={addBankDialogOpen}
                                         onOpenChange={setAddBankDialogOpen}
                                     >
-                                        <DialogTrigger asChild>
-                                            <Button
-                                                variant="outlined"
-                                                size="sm"
-                                            >
-                                                <Plus className="h-4 w-4 mr-1" />
-                                                Add Bank
-                                            </Button>
+                                        <DialogTrigger
+                                            render={
+                                                <Button
+                                                    variant="outlined"
+                                                    size="sm"
+                                                />
+                                            }
+                                        >
+                                            <Plus className="h-4 w-4 mr-1" />
+                                            Add Bank
                                         </DialogTrigger>
                                         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
                                             <DialogHeader>

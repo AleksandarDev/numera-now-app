@@ -1,5 +1,8 @@
 import { ClerkProvider } from '@clerk/nextjs';
 import { Inter } from 'next/font/google';
+// Declares UI SDK's cascade layer before any other styles (see the UI SDK
+// styling guide), so the app's own styles always win over it.
+import '@ui-sdk/core/layer.css';
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';

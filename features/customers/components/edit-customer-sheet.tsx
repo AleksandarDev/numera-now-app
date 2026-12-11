@@ -1,9 +1,3 @@
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@signalco/ui-primitives/Tabs';
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -14,6 +8,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { insertCustomerSchema } from '@/db/schema';
 import {
     type CustomerHistoryEvent,

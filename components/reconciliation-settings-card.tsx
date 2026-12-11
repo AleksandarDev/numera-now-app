@@ -6,15 +6,14 @@ import {
     CardHeader,
     CardTitle,
 } from '@signalco/ui-primitives/Card';
-import { Checkbox } from '@signalco/ui-primitives/Checkbox';
 import { Input } from '@signalco/ui-primitives/Input';
 import { Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useGetSettings, useUpdateSettings } from '@/features/settings/api';
@@ -77,20 +76,20 @@ export function ReconciliationSettingsCard() {
                             <Label className="font-medium">
                                 Required Documents for Reconciliation
                             </Label>
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
                                         <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs">
-                                        <p>
-                                            Select which document types must be
-                                            attached before a transaction can be
-                                            marked as &quot;Reconciled&quot;.
-                                        </p>
-                                    </TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
+                                    }
+                                />
+                                <TooltipContent className="max-w-xs">
+                                    <p>
+                                        Select which document types must be
+                                        attached before a transaction can be
+                                        marked as &quot;Reconciled&quot;.
+                                    </p>
+                                </TooltipContent>
+                            </Tooltip>
                         </div>
                         <div className="space-y-2">
                             {documentTypes.map((docType) => (
@@ -136,27 +135,27 @@ export function ReconciliationSettingsCard() {
                             >
                                 Minimum Required Documents
                             </Label>
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
                                         <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs">
-                                        <p>
-                                            Set the minimum number of required
-                                            document types that must be attached
-                                            before a transaction can be marked
-                                            as &quot;Reconciled&quot;.
-                                        </p>
-                                        <p className="mt-2">
-                                            Set to 0 to require all{' '}
-                                            {requiredTypesCount} required
-                                            document type
-                                            {requiredTypesCount > 1 ? 's' : ''}.
-                                        </p>
-                                    </TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
+                                    }
+                                />
+                                <TooltipContent className="max-w-xs">
+                                    <p>
+                                        Set the minimum number of required
+                                        document types that must be attached
+                                        before a transaction can be marked as
+                                        &quot;Reconciled&quot;.
+                                    </p>
+                                    <p className="mt-2">
+                                        Set to 0 to require all{' '}
+                                        {requiredTypesCount} required document
+                                        type
+                                        {requiredTypesCount > 1 ? 's' : ''}.
+                                    </p>
+                                </TooltipContent>
+                            </Tooltip>
                         </div>
                         <div className="flex items-center gap-3">
                             <Input

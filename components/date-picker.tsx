@@ -26,22 +26,20 @@ export const DatePicker = ({
 
     return (
         <Popover>
-            <PopoverTrigger asChild>
-                <Button
-                    disabled={disabled}
-                    variant="outlined"
-                    className={cn(
-                        'w-full justify-start text-left font-normal',
-                        !value && 'text-muted-foreground',
-                    )}
-                >
-                    <CalendarIcon className="mr-2 size-4" />
-                    {value ? (
-                        format(value, 'PPP')
-                    ) : (
-                        <span>{placeholderText}</span>
-                    )}
-                </Button>
+            <PopoverTrigger
+                render={
+                    <Button
+                        disabled={disabled}
+                        variant="outlined"
+                        className={cn(
+                            'w-full justify-start text-left font-normal',
+                            !value && 'text-muted-foreground',
+                        )}
+                    />
+                }
+            >
+                <CalendarIcon className="mr-2 size-4" />
+                {value ? format(value, 'PPP') : <span>{placeholderText}</span>}
             </PopoverTrigger>
 
             <PopoverContent>

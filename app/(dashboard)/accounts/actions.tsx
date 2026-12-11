@@ -43,13 +43,16 @@ export const Actions = ({ id, disabled }: Props) => {
         <>
             <ConfirmationDialog />
             <DropdownMenu>
-                <DropdownMenuTrigger asChild disabled={disabled}>
-                    <Button
-                        variant="plain"
-                        className="size-8 p-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                    >
-                        <MoreHorizontal className="size-4" />
-                    </Button>
+                <DropdownMenuTrigger
+                    disabled={disabled}
+                    render={
+                        <Button
+                            variant="plain"
+                            className="size-8 p-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                        />
+                    }
+                >
+                    <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem
