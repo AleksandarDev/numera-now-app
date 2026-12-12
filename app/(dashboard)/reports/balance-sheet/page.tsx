@@ -1,9 +1,6 @@
 'use client';
 
 import { UTCDate } from '@date-fns/utc';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
-import { Stack } from '@signalco/ui-primitives/Stack';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { format, isValid, parse } from 'date-fns';
 import { AlertTriangle } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -12,6 +9,7 @@ import { CardSkeleton } from '@/components/card-skeleton';
 import { DatePicker } from '@/components/date-picker';
 import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Card, CardContent } from '@/components/ui/card';
 import { useGetBalanceSheet } from '@/features/reports/api/use-get-balance-sheet';
 
 type Account = {
@@ -78,22 +76,18 @@ function renderAccountNode(node: AccountNode): React.ReactElement {
                 style={{ paddingLeft: `${indent + 16}px` }}
             >
                 <div className="flex items-center gap-2">
-                    <Typography level="body1" className="font-medium">
+                    <p className="text-base font-medium text-primary">
                         {node.name}
-                    </Typography>
+                    </p>
                     {node.code && (
-                        <Typography
-                            level="body2"
-                            mono
-                            className="text-muted-foreground"
-                        >
+                        <p className="font-mono text-sm text-muted-foreground">
                             {node.code}
-                        </Typography>
+                        </p>
                     )}
                 </div>
-                <Typography level="body1" className="font-medium">
+                <p className="text-base font-medium text-primary">
                     <Amount value={node.balance} tone="negative" />
-                </Typography>
+                </p>
             </div>
             {node.children.map((child) => renderAccountNode(child))}
         </div>
@@ -166,44 +160,35 @@ export default function BalanceSheetPage() {
                 period={<AsOfDatePicker />}
             />
             <Card>
-                <CardContent noHeader className="space-y-4">
+                <CardContent className="space-y-4 pt-2">
                     <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
-                        <Stack spacing={4}>
+                        <div className="flex flex-col gap-8">
                             {/* Warning if unbalanced */}
                             {!data.isBalanced && (
                                 <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning-soft p-4">
                                     <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" />
                                     <div>
-                                        <Typography
-                                            level="body1"
-                                            className="font-semibold text-foreground"
-                                        >
+                                        <p className="text-base font-semibold text-foreground">
                                             Balance Sheet is Unbalanced
-                                        </Typography>
-                                        <Typography
-                                            level="body2"
-                                            className="text-foreground/80"
-                                        >
+                                        </p>
+                                        <p className="text-sm text-foreground/80">
                                             Assets do not equal Liabilities +
                                             Equity. Difference:{' '}
                                             <Amount
                                                 value={data.difference}
                                                 tone="none"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             )}
 
                             {/* Assets Section */}
                             <div>
-                                <Typography
-                                    level="h4"
-                                    className="font-semibold mb-3"
-                                >
+                                <h4 className="mb-3 text-2xl font-semibold text-balance">
                                     Assets
-                                </Typography>
+                                </h4>
                                 <div className="space-y-2">
                                     {data.assetAccounts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground pl-4">
@@ -215,33 +200,24 @@ export default function BalanceSheetPage() {
                                         ).map((node) => renderAccountNode(node))
                                     )}
                                     <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        <p className="text-base font-bold text-primary">
                                             Total Assets
-                                        </Typography>
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        </p>
+                                        <p className="text-base font-bold text-primary">
                                             <Amount
                                                 value={data.totalAssets}
                                                 tone="negative"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Liabilities Section */}
                             <div>
-                                <Typography
-                                    level="h4"
-                                    className="font-semibold mb-3"
-                                >
+                                <h4 className="mb-3 text-2xl font-semibold text-balance">
                                     Liabilities
-                                </Typography>
+                                </h4>
                                 <div className="space-y-2">
                                     {data.liabilityAccounts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground pl-4">
@@ -253,33 +229,24 @@ export default function BalanceSheetPage() {
                                         ).map((node) => renderAccountNode(node))
                                     )}
                                     <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        <p className="text-base font-bold text-primary">
                                             Total Liabilities
-                                        </Typography>
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        </p>
+                                        <p className="text-base font-bold text-primary">
                                             <Amount
                                                 value={data.totalLiabilities}
                                                 tone="negative"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Equity Section */}
                             <div>
-                                <Typography
-                                    level="h4"
-                                    className="font-semibold mb-3"
-                                >
+                                <h4 className="mb-3 text-2xl font-semibold text-balance">
                                     Equity
-                                </Typography>
+                                </h4>
                                 <div className="space-y-2">
                                     {data.equityAccounts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground pl-4">
@@ -291,21 +258,15 @@ export default function BalanceSheetPage() {
                                         ).map((node) => renderAccountNode(node))
                                     )}
                                     <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        <p className="text-base font-bold text-primary">
                                             Total Equity
-                                        </Typography>
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        </p>
+                                        <p className="text-base font-bold text-primary">
                                             <Amount
                                                 value={data.totalEquity}
                                                 tone="negative"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -313,24 +274,18 @@ export default function BalanceSheetPage() {
                             {/* Total Liabilities and Equity Section */}
                             <div className="pt-4 border-t-4 border-foreground">
                                 <div className="flex justify-between items-center">
-                                    <Typography
-                                        level="h3"
-                                        className="font-bold text-lg"
-                                    >
+                                    <h3 className="text-lg font-bold text-balance">
                                         Total Liabilities and Equity
-                                    </Typography>
-                                    <Typography
-                                        level="h3"
-                                        className="font-bold text-lg"
-                                    >
+                                    </h3>
+                                    <h3 className="text-lg font-bold text-balance">
                                         <Amount
                                             value={data.liabilitiesAndEquity}
                                             tone="negative"
                                         />
-                                    </Typography>
+                                    </h3>
                                 </div>
                             </div>
-                        </Stack>
+                        </div>
                     )}
                 </CardContent>
             </Card>

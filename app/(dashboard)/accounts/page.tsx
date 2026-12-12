@@ -1,10 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
-import { Stack } from '@signalco/ui-primitives/Stack';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
     CalendarClock,
@@ -34,6 +29,8 @@ import { EmptyState } from '@/components/empty-state';
 import { type CSVResult, ImportButton } from '@/components/import-button';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -41,6 +38,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { accounts as accountsSchema } from '@/db/schema';
@@ -200,7 +198,7 @@ function AccountsDataTable({
     });
 
     return (
-        <Stack spacing={2}>
+        <div className="flex flex-col gap-4">
             {accountsQuery.isLoading && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
@@ -216,7 +214,10 @@ function AccountsDataTable({
                     description="Get started by creating your first account or importing existing accounts."
                     action={
                         <div className="flex gap-3">
-                            <Button onClick={newAccount.onOpen}>
+                            <Button
+                                variant="secondary"
+                                onClick={newAccount.onOpen}
+                            >
                                 <Plus className="mr-2 size-4" />
                                 Create Account
                             </Button>
@@ -245,7 +246,7 @@ function AccountsDataTable({
                                 onChange={(event) =>
                                     onSearchChange(event.target.value)
                                 }
-                                className="max-w-sm"
+                                className="w-auto"
                             />
 
                             <div className="flex items-center space-x-2 px-3 rounded-md border bg-background">
@@ -268,7 +269,7 @@ function AccountsDataTable({
 
                         <div className="flex">
                             <Button
-                                variant="plain"
+                                variant="ghost"
                                 className="h-10 w-10 p-0"
                                 onClick={() => {
                                     // Expand all accounts that have children
@@ -289,7 +290,7 @@ function AccountsDataTable({
                                 <Expand className="size-4" />
                             </Button>
                             <Button
-                                variant="plain"
+                                variant="ghost"
                                 className="h-10 w-10 p-0"
                                 onClick={() => setExpandedAccounts(new Set())}
                                 disabled={isDisabled}
@@ -349,9 +350,17 @@ function AccountsDataTable({
                                                         {accountHasChildren &&
                                                         code ? (
                                                             <Button
-                                                                variant="plain"
+                                                                variant="ghost"
                                                                 size="sm"
                                                                 className="h-10 w-10 p-0 hover:bg-accent"
+                                                                aria-label={
+                                                                    isExpanded
+                                                                        ? 'Collapse'
+                                                                        : 'Expand'
+                                                                }
+                                                                aria-expanded={
+                                                                    isExpanded
+                                                                }
                                                                 onClick={() =>
                                                                     toggleExpand(
                                                                         code,
@@ -377,12 +386,11 @@ function AccountsDataTable({
                                                             onOpen(account.id)
                                                         }
                                                     >
-                                                        <Stack>
+                                                        <div className="flex flex-col">
                                                             <div className="flex items-center gap-2">
-                                                                <Typography
+                                                                <span
                                                                     title={name}
-                                                                    level="body1"
-                                                                    className="line-clamp-1"
+                                                                    className="line-clamp-1 text-base text-primary"
                                                                     style={{
                                                                         fontWeight:
                                                                             accountHasChildren
@@ -391,7 +399,7 @@ function AccountsDataTable({
                                                                     }}
                                                                 >
                                                                     {name}
-                                                                </Typography>
+                                                                </span>
                                                                 {!account.isOpen && (
                                                                     <Badge variant="destructive">
                                                                         Closed
@@ -445,13 +453,10 @@ function AccountsDataTable({
                                                                     </Badge>
                                                                 )}
                                                             </div>
-                                                            <Typography
-                                                                level="body2"
-                                                                mono
-                                                            >
+                                                            <span className="block font-mono text-sm text-secondary-foreground">
                                                                 {code}
-                                                            </Typography>
-                                                        </Stack>
+                                                            </span>
+                                                        </div>
                                                     </button>
 
                                                     {/* Balance */}
@@ -460,10 +465,7 @@ function AccountsDataTable({
                                                             balances[
                                                                 account.id
                                                             ] !== undefined && (
-                                                                <Typography
-                                                                    level="body1"
-                                                                    className="font-medium"
-                                                                >
+                                                                <p className="text-base font-medium text-primary">
                                                                     <Amount
                                                                         value={
                                                                             balances[
@@ -473,7 +475,7 @@ function AccountsDataTable({
                                                                         }
                                                                         tone="negative"
                                                                     />
-                                                                </Typography>
+                                                                </p>
                                                             )}
                                                         {account.isOpen &&
                                                             balances[
@@ -511,7 +513,7 @@ function AccountsDataTable({
             /> */}
                 </>
             )}
-        </Stack>
+        </div>
     );
 }
 
@@ -679,7 +681,11 @@ export default function AccountsPage() {
                 title="Accounts"
                 actions={
                     <div className="flex flex-row items-center gap-2">
-                        <Button size="sm" onClick={newAccount.onOpen}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={newAccount.onOpen}
+                        >
                             <Plus className="mr-2 size-4" /> Add new
                         </Button>
                         <DropdownMenu>
@@ -687,7 +693,7 @@ export default function AccountsPage() {
                                 render={
                                     <Button
                                         size="sm"
-                                        variant="plain"
+                                        variant="ghost"
                                         aria-label="More actions"
                                     />
                                 }
@@ -742,7 +748,7 @@ export default function AccountsPage() {
                 }
             />
             <Card className="flex min-h-0 flex-1 flex-col">
-                <CardContent noHeader className="flex min-h-0 flex-1 flex-col">
+                <CardContent className="flex min-h-0 flex-1 flex-col pt-2">
                     <Suspense
                         fallback={
                             <div className="flex h-full w-full items-center justify-center">

@@ -1,9 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { Check, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { InvoiceZipDropzone } from '@/components/invoice-zip-dropzone';
+import { Button } from '@/components/ui/button';
 import {
     type ImportedInvoiceResult,
     useImportInvoiceZip,
@@ -168,7 +168,7 @@ export function InvoiceImport({
                             {result.transactionId &&
                                 result.outcome !== 'failed' && (
                                     <Button
-                                        variant="plain"
+                                        variant="ghost"
                                         size="sm"
                                         onClick={() => {
                                             if (result.transactionId) {
@@ -188,10 +188,12 @@ export function InvoiceImport({
 
                 {/* Actions */}
                 <div className="flex justify-end gap-2">
-                    <Button variant="outlined" onClick={handleReset}>
+                    <Button variant="outline" onClick={handleReset}>
                         Import More
                     </Button>
-                    <Button onClick={onComplete}>Done</Button>
+                    <Button variant="secondary" onClick={onComplete}>
+                        Done
+                    </Button>
                 </div>
             </div>
         );

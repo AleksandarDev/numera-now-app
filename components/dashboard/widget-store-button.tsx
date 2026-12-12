@@ -1,14 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -35,7 +30,7 @@ export function WidgetStoreButton() {
             <DialogTrigger
                 render={
                     <Button
-                        variant="outlined"
+                        variant="outline"
                         size="sm"
                         className="bg-background"
                     />
@@ -58,7 +53,8 @@ export function WidgetStoreButton() {
                         return (
                             <Card
                                 key={widget.type}
-                                className="cursor-pointer transition-colors hover:bg-accent"
+                                role="button"
+                                className="cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground"
                                 onClick={() => handleAddWidget(widget.type)}
                             >
                                 <CardHeader className="pb-3">
@@ -71,7 +67,7 @@ export function WidgetStoreButton() {
                                                 {widget.name}
                                             </CardTitle>
                                         </div>
-                                        <Button size="sm" variant="outlined">
+                                        <Button size="sm" variant="outline">
                                             Add
                                         </Button>
                                     </div>

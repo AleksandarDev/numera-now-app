@@ -1,9 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect } from 'react';
 import { PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
 
 export default function DashboardError({
     error,
@@ -36,9 +36,7 @@ export default function DashboardError({
                         Reference: {error.digest}
                     </p>
                 )}
-                <Button variant="solid" onClick={reset}>
-                    Try again
-                </Button>
+                <Button onClick={reset}>Try again</Button>
             </div>
         </PageShell>
     );

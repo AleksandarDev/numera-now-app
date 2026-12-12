@@ -1,14 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Divider } from '@signalco/ui-primitives/Divider';
-import { Input } from '@signalco/ui-primitives/Input';
 import {
     AlertCircle,
     Building2,
@@ -25,6 +16,8 @@ import Image from 'next/image';
 import { useCallback, useEffect, useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { DatePicker } from '@/components/date-picker';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -33,6 +26,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -41,6 +35,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -406,7 +401,7 @@ export function BankIntegrationCard() {
                         {isConnected && (
                             <div className="flex gap-2">
                                 <Button
-                                    variant="outlined"
+                                    variant="outline"
                                     size="sm"
                                     onClick={handleTestConnection}
                                     disabled={testConnection.isPending}
@@ -418,10 +413,13 @@ export function BankIntegrationCard() {
                                     )}
                                 </Button>
                                 <Button
-                                    variant="solid"
-                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                    variant="destructive"
                                     size="sm"
-                                    onClick={handleDisconnect}
+                                    // Not returned: the button would show a
+                                    // spinner while the confirm dialog is open.
+                                    onClick={() => {
+                                        void handleDisconnect();
+                                    }}
                                     disabled={disconnectBanking.isPending}
                                 >
                                     <Unplug className="h-4 w-4 mr-1" />
@@ -488,6 +486,7 @@ export function BankIntegrationCard() {
                                     </p>
                                 </div>
                                 <Button
+                                    variant="secondary"
                                     onClick={handleSaveCredentials}
                                     disabled={
                                         !applicationId.trim() ||
@@ -537,7 +536,7 @@ export function BankIntegrationCard() {
                     {/* Connected Banks Section - only shown when connected */}
                     {isConnected && (
                         <>
-                            <Divider />
+                            <Separator />
 
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between">
@@ -556,7 +555,7 @@ export function BankIntegrationCard() {
                                         <DialogTrigger
                                             render={
                                                 <Button
-                                                    variant="outlined"
+                                                    variant="outline"
                                                     size="sm"
                                                 />
                                             }
@@ -605,6 +604,7 @@ export function BankIntegrationCard() {
                                                         </SelectContent>
                                                     </Select>
                                                     <Button
+                                                        variant="secondary"
                                                         onClick={
                                                             handleFetchInstitutions
                                                         }
@@ -734,13 +734,16 @@ export function BankIntegrationCard() {
                                                     </div>
                                                     <div className="flex gap-2">
                                                         <Button
-                                                            variant="plain"
+                                                            variant="ghost"
                                                             size="sm"
-                                                            onClick={() =>
-                                                                handleDeleteConnection(
+                                                            aria-label="Delete connection"
+                                                            // Not returned: the button would show a spinner while
+                                                            // the confirm dialog is open.
+                                                            onClick={() => {
+                                                                void handleDeleteConnection(
                                                                     connection.id,
-                                                                )
-                                                            }
+                                                                );
+                                                            }}
                                                         >
                                                             <Trash2 className="h-4 w-4" />
                                                         </Button>
@@ -806,13 +809,16 @@ export function BankIntegrationCard() {
                                                     </div>
                                                     <div className="flex gap-2">
                                                         <Button
-                                                            variant="plain"
+                                                            variant="ghost"
                                                             size="sm"
-                                                            onClick={() =>
-                                                                handleDeleteConnection(
+                                                            aria-label="Delete connection"
+                                                            // Not returned: the button would show a spinner while
+                                                            // the confirm dialog is open.
+                                                            onClick={() => {
+                                                                void handleDeleteConnection(
                                                                     connection.id,
-                                                                )
-                                                            }
+                                                                );
+                                                            }}
                                                         >
                                                             <Trash2 className="h-4 w-4" />
                                                         </Button>
@@ -873,13 +879,16 @@ export function BankIntegrationCard() {
                                                         </div>
                                                     </div>
                                                     <Button
-                                                        variant="plain"
+                                                        variant="ghost"
                                                         size="sm"
-                                                        onClick={() =>
-                                                            handleDeleteConnection(
+                                                        aria-label="Delete connection"
+                                                        // Not returned: the button would show a spinner while
+                                                        // the confirm dialog is open.
+                                                        onClick={() => {
+                                                            void handleDeleteConnection(
                                                                 connection.id,
-                                                            )
-                                                        }
+                                                            );
+                                                        }}
                                                     >
                                                         <Trash2 className="h-4 w-4" />
                                                     </Button>
@@ -967,7 +976,7 @@ export function BankIntegrationCard() {
                                 )}
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Default Transaction Settings */}
                             <div className="space-y-4">
@@ -1049,7 +1058,7 @@ export function BankIntegrationCard() {
                                 </div>
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Sync From Date */}
                             <div className="space-y-2">
@@ -1068,7 +1077,7 @@ export function BankIntegrationCard() {
                                 </p>
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Sync Section */}
                             <div className="space-y-3">
@@ -1092,7 +1101,7 @@ export function BankIntegrationCard() {
                                         )}
                                     </div>
                                     <Button
-                                        variant="outlined"
+                                        variant="outline"
                                         size="sm"
                                         onClick={handleSync}
                                         disabled={
@@ -1119,7 +1128,7 @@ export function BankIntegrationCard() {
                                 )}
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Enable/Disable Toggle */}
                             <div className="flex items-center justify-between">

@@ -1,7 +1,5 @@
 'use client';
 
-import { Card, CardContent, CardHeader } from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
 import { format, getMonth, getYear } from 'date-fns';
 import { Calendar, Search } from 'lucide-react';
 import { Fragment, use, useMemo, useState } from 'react';
@@ -10,6 +8,8 @@ import { CardSkeleton } from '@/components/card-skeleton';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useGetAccountLedger } from '@/features/accounts/api/use-get-account-ledger';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { ACCOUNT_CLASS_LABELS, NORMAL_BALANCES } from '@/lib/accounting';

@@ -1,7 +1,7 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useOpenAccount } from '@/features/accounts/hooks/use-open-account';
 
 type ExcludedAccount = {
@@ -71,7 +71,7 @@ export function ReportExcludedAccounts({
                                 </div>
                                 <Button
                                     size="sm"
-                                    variant="outlined"
+                                    variant="outline"
                                     onClick={() => onOpen(account.id)}
                                 >
                                     Edit

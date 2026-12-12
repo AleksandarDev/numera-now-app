@@ -1,5 +1,3 @@
-import { Row } from '@signalco/ui-primitives/Row';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { ChevronRight } from 'lucide-react';
 import { AccountName } from '@/components/account-name';
 import { Amount } from '@/components/amount';
@@ -70,20 +68,20 @@ export const AccountColumn = ({
     if (account)
         return (
             <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
-                <Row spacing={1}>
+                <div className="flex items-center gap-2">
                     {accountIsOpen === false && (
-                        <Row spacing={1}>
+                        <div className="flex items-center gap-2">
                             <ValidationIndicator
                                 message={`Account "${account}" is closed/inactive`}
                                 severity="warning"
                             />
-                            <Typography level="body2">
+                            <p className="text-sm text-secondary-foreground">
                                 Account is not open
-                            </Typography>
-                        </Row>
+                            </p>
+                        </div>
                     )}
                     <AccountName account={account} accountCode={accountCode} />
-                </Row>
+                </div>
                 <span aria-hidden="true" />
                 <Amount value={amount} tone="negative" pill />
             </div>
@@ -95,7 +93,7 @@ export const AccountColumn = ({
 
         return (
             <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
-                <Row spacing={1}>
+                <div className="flex items-center gap-2">
                     {creditAccountIsOpen === false && (
                         <ValidationIndicator
                             message={`Credit account "${creditAccount}" is closed/inactive`}
@@ -120,11 +118,11 @@ export const AccountColumn = ({
                         account={creditAccount}
                         accountCode={creditAccountCode}
                     />
-                </Row>
+                </div>
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
                 <Amount value={amount} tone="negative" pill />
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <Row spacing={1}>
+                <div className="flex items-center gap-2">
                     {debitAccountIsOpen === false && (
                         <ValidationIndicator
                             message={`Debit account "${debitAccount}" is closed/inactive`}
@@ -149,7 +147,7 @@ export const AccountColumn = ({
                         account={debitAccount}
                         accountCode={debitAccountCode}
                     />
-                </Row>
+                </div>
             </div>
         );
     }
@@ -162,7 +160,7 @@ export const AccountColumn = ({
         return (
             <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
                 {creditAccount ? (
-                    <Row spacing={1}>
+                    <div className="flex items-center gap-2">
                         {creditAccountIsOpen === false && (
                             <ValidationIndicator
                                 message={`Credit account "${creditAccount}" is closed/inactive`}
@@ -191,21 +189,23 @@ export const AccountColumn = ({
                             account={creditAccount}
                             accountCode={creditAccountCode}
                         />
-                    </Row>
+                    </div>
                 ) : (
-                    <Row spacing={1}>
+                    <div className="flex items-center gap-2">
                         <ValidationIndicator
                             message="Missing credit account. Both credit and debit accounts are required for proper double-entry accounting."
                             severity="warning"
                         />
-                        <Typography level="body2">No credit account</Typography>
-                    </Row>
+                        <p className="text-sm text-secondary-foreground">
+                            No credit account
+                        </p>
+                    </div>
                 )}
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
                 <Amount value={amount} tone="negative" pill />
                 <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
                 {debitAccount ? (
-                    <Row spacing={1}>
+                    <div className="flex items-center gap-2">
                         {debitAccountIsOpen === false && (
                             <ValidationIndicator
                                 message={`Debit account "${debitAccount}" is closed/inactive`}
@@ -234,15 +234,17 @@ export const AccountColumn = ({
                             account={debitAccount}
                             accountCode={debitAccountCode}
                         />
-                    </Row>
+                    </div>
                 ) : (
-                    <Row spacing={1}>
+                    <div className="flex items-center gap-2">
                         <ValidationIndicator
                             message="Missing debit account. Both credit and debit accounts are required for proper double-entry accounting."
                             severity="warning"
                         />
-                        <Typography level="body2">No debit account</Typography>
-                    </Row>
+                        <p className="text-sm text-secondary-foreground">
+                            No debit account
+                        </p>
+                    </div>
                 )}
             </div>
         );
@@ -250,12 +252,12 @@ export const AccountColumn = ({
 
     // No accounts specified at all
     return (
-        <Row spacing={1}>
+        <div className="flex items-center gap-2">
             <ValidationIndicator
                 message="Transaction has no accounts specified. Accounts are required."
                 severity="error"
             />
             <Amount value={amount} tone="negative" pill />
-        </Row>
+        </div>
     );
 };

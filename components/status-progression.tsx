@@ -1,10 +1,10 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { AlertCircle, ArrowRight, CheckCircle, Undo2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -192,7 +192,7 @@ export function StatusProgression({
                     </div>
                     <DialogFooter>
                         <Button
-                            variant="outlined"
+                            variant="outline"
                             onClick={() => {
                                 setShowUnreconcileDialog(false);
                                 setUnreconcileReason('');
@@ -202,8 +202,7 @@ export function StatusProgression({
                             Cancel
                         </Button>
                         <Button
-                            variant="solid"
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            variant="destructive"
                             onClick={handleUnreconcile}
                             disabled={
                                 isUnreconciling || !unreconcileReason.trim()
@@ -248,7 +247,7 @@ export function StatusProgression({
                     </div>
                     <DialogFooter>
                         <Button
-                            variant="outlined"
+                            variant="outline"
                             onClick={() => {
                                 setShowUncompleteDialog(false);
                                 setUncompleteReason('');
@@ -258,8 +257,7 @@ export function StatusProgression({
                             Cancel
                         </Button>
                         <Button
-                            variant="solid"
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            variant="destructive"
                             onClick={handleUncomplete}
                             disabled={
                                 isUncompleting || !uncompleteReason.trim()
@@ -290,7 +288,7 @@ export function StatusProgression({
                             </div>
                             {onUnreconcile && (
                                 <Button
-                                    variant="outlined"
+                                    variant="outline"
                                     size="sm"
                                     onClick={() =>
                                         setShowUnreconcileDialog(true)
@@ -397,7 +395,7 @@ export function StatusProgression({
                                         {currentStatus === 'completed' &&
                                             onUncomplete && (
                                                 <Button
-                                                    variant="outlined"
+                                                    variant="outline"
                                                     size="sm"
                                                     onClick={() =>
                                                         setShowUncompleteDialog(
@@ -414,6 +412,7 @@ export function StatusProgression({
                                         {nextStatus &&
                                             !isAutoDraftToPendingBlocked && (
                                                 <Button
+                                                    variant="secondary"
                                                     onClick={handleAdvance}
                                                     disabled={
                                                         disabled ||

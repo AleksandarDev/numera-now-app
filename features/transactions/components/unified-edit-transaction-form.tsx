@@ -1,6 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { ChevronRight, Lock, Plus, Split, Trash, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
@@ -12,6 +11,7 @@ import {
     QuickAssignSuggestions,
 } from '@/components/quick-assign-suggestions';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { SheetFooter } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
@@ -626,7 +626,7 @@ export const UnifiedEditTransactionForm = ({
                     <div className="flex justify-center">
                         <Button
                             type="button"
-                            variant="outlined"
+                            variant="outline"
                             size="sm"
                             onClick={handleToggleSplitMode}
                             disabled={isPending || !amount || amount === '0'}
@@ -649,7 +649,7 @@ export const UnifiedEditTransactionForm = ({
                         </div>
                         <Button
                             type="button"
-                            variant="plain"
+                            variant="ghost"
                             size="sm"
                             onClick={handleToggleSplitMode}
                             disabled={isPending}
@@ -666,8 +666,9 @@ export const UnifiedEditTransactionForm = ({
                                     <div className="flex justify-end mt-1">
                                         <Button
                                             type="button"
-                                            variant="plain"
+                                            variant="ghost"
                                             className="h-6 w-6 p-0"
+                                            aria-label="Remove split entry"
                                             onClick={() =>
                                                 handleRemoveSplitEntry(index)
                                             }
@@ -800,7 +801,7 @@ export const UnifiedEditTransactionForm = ({
 
                         <Button
                             type="button"
-                            variant="outlined"
+                            variant="outline"
                             size="sm"
                             className="w-full"
                             onClick={handleAddSplitEntry}
@@ -868,6 +869,7 @@ export const UnifiedEditTransactionForm = ({
                     {/* Split Submit Button */}
                     <Button
                         type="button"
+                        variant="secondary"
                         className="w-full"
                         onClick={handleSplitSubmit}
                         disabled={isPending || !isSplitBalanced}
@@ -918,7 +920,12 @@ export const UnifiedEditTransactionForm = ({
             </div>
 
             <SheetFooter>
-                <Button className="w-full" disabled={isPending} type="submit">
+                <Button
+                    className="w-full"
+                    disabled={isPending}
+                    type="submit"
+                    variant="secondary"
+                >
                     {id ? 'Save changes' : 'Create transaction'}
                 </Button>
 
@@ -926,9 +933,13 @@ export const UnifiedEditTransactionForm = ({
                     <Button
                         type="button"
                         disabled={isPending}
-                        onClick={onDelete}
+                        // Not returned: the button would show a spinner while
+                        // the confirm dialog is open.
+                        onClick={() => {
+                            void onDelete();
+                        }}
                         className="w-full"
-                        variant="outlined"
+                        variant="outline"
                     >
                         <Trash className="mr-2 size-4" />
                         Delete transaction

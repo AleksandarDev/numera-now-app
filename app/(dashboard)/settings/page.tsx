@@ -1,12 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Loader2, Plus } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -22,6 +15,8 @@ import { ReconciliationSettingsCard } from '@/components/reconciliation-settings
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { StripeIntegrationCard } from '@/components/stripe-integration-card';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -174,12 +169,17 @@ function DefaultCustomerCountrySettings() {
                         <Label htmlFor="default-customer-country">
                             Country
                         </Label>
-                        <p className="text-xs text-muted-foreground">
+                        <p
+                            id="default-customer-country-hint"
+                            className="text-xs text-muted-foreground"
+                        >
                             New customers will be assigned this country by
                             default
                         </p>
                     </div>
                     <CountrySelect
+                        id="default-customer-country"
+                        aria-describedby="default-customer-country-hint"
                         value={defaultCustomerCountry}
                         onChange={handleChange}
                         disabled={isLoading || updateSettings.isPending}
@@ -229,7 +229,7 @@ function TagsSection() {
         <Card>
             <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
                 <CardTitle>Tags</CardTitle>
-                <Button onClick={newTag.onOpen} size="sm">
+                <Button variant="secondary" onClick={newTag.onOpen} size="sm">
                     <Plus className="size-4 mr-2" />
                     Add new
                 </Button>

@@ -1,15 +1,13 @@
 'use client';
 
 import { UTCDate } from '@date-fns/utc';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
-import { Stack } from '@signalco/ui-primitives/Stack';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { format } from 'date-fns';
 import { Amount } from '@/components/amount';
 import { CardSkeleton } from '@/components/card-skeleton';
 import { DateFilter } from '@/components/date-filter';
 import { ReportExcludedAccounts } from '@/components/report-excluded-accounts';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Card, CardContent } from '@/components/ui/card';
 import { useGetIncomeStatement } from '@/features/reports/api/use-get-income-statement';
 
 type Account = {
@@ -76,22 +74,18 @@ function renderAccountNode(node: AccountNode): React.ReactElement {
                 style={{ paddingLeft: `${indent + 16}px` }}
             >
                 <div className="flex items-center gap-2">
-                    <Typography level="body1" className="font-medium">
+                    <p className="text-base font-medium text-primary">
                         {node.name}
-                    </Typography>
+                    </p>
                     {node.code && (
-                        <Typography
-                            level="body2"
-                            mono
-                            className="text-muted-foreground"
-                        >
+                        <p className="font-mono text-sm text-muted-foreground">
                             {node.code}
-                        </Typography>
+                        </p>
                     )}
                 </div>
-                <Typography level="body1" className="font-medium">
+                <p className="text-base font-medium text-primary">
                     <Amount value={node.balance} tone="negative" />
-                </Typography>
+                </p>
             </div>
             {node.children.map((child) => renderAccountNode(child))}
         </div>
@@ -145,18 +139,15 @@ export default function IncomeStatementPage() {
                 period={<DateFilter />}
             />
             <Card>
-                <CardContent noHeader className="space-y-4">
+                <CardContent className="space-y-4 pt-2">
                     <ReportExcludedAccounts accounts={data?.excludedAccounts} />
                     {data && (
-                        <Stack spacing={4}>
+                        <div className="flex flex-col gap-8">
                             {/* Income Section */}
                             <div>
-                                <Typography
-                                    level="h4"
-                                    className="font-semibold mb-3"
-                                >
+                                <h4 className="mb-3 text-2xl font-semibold text-balance">
                                     Income
-                                </Typography>
+                                </h4>
                                 <div className="space-y-2">
                                     {data.incomeAccounts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground pl-4">
@@ -168,33 +159,24 @@ export default function IncomeStatementPage() {
                                         ).map((node) => renderAccountNode(node))
                                     )}
                                     <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        <p className="text-base font-bold text-primary">
                                             Total Income
-                                        </Typography>
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        </p>
+                                        <p className="text-base font-bold text-primary">
                                             <Amount
                                                 value={data.totalIncome}
                                                 tone="negative"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Expenses Section */}
                             <div>
-                                <Typography
-                                    level="h4"
-                                    className="font-semibold mb-3"
-                                >
+                                <h4 className="mb-3 text-2xl font-semibold text-balance">
                                     Expenses
-                                </Typography>
+                                </h4>
                                 <div className="space-y-2">
                                     {data.expenseAccounts.length === 0 ? (
                                         <p className="text-sm text-muted-foreground pl-4">
@@ -206,21 +188,15 @@ export default function IncomeStatementPage() {
                                         ).map((node) => renderAccountNode(node))
                                     )}
                                     <div className="flex justify-between items-center pt-2 border-t-2 border-foreground font-semibold">
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        <p className="text-base font-bold text-primary">
                                             Total Expenses
-                                        </Typography>
-                                        <Typography
-                                            level="body1"
-                                            className="font-bold"
-                                        >
+                                        </p>
+                                        <p className="text-base font-bold text-primary">
                                             <Amount
                                                 value={data.totalExpenses}
                                                 tone="negative"
                                             />
-                                        </Typography>
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -228,21 +204,15 @@ export default function IncomeStatementPage() {
                             {/* Net Income Section */}
                             <div className="pt-4 border-t-4 border-foreground">
                                 <div className="flex justify-between items-center">
-                                    <Typography
-                                        level="h3"
-                                        className="font-bold text-lg"
-                                    >
+                                    <h3 className="text-lg font-bold text-balance">
                                         Net Income
-                                    </Typography>
-                                    <Typography
-                                        level="h3"
-                                        className="font-bold text-lg"
-                                    >
+                                    </h3>
+                                    <h3 className="text-lg font-bold text-balance">
                                         <Amount value={data.netIncome} />
-                                    </Typography>
+                                    </h3>
                                 </div>
                             </div>
-                        </Stack>
+                        </div>
                     )}
                 </CardContent>
             </Card>

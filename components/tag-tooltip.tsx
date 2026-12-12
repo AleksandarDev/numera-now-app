@@ -1,10 +1,10 @@
-import { Divider } from '@signalco/ui-primitives/Divider';
 import type {
     NameType,
     Payload,
     ValueType,
 } from 'recharts/types/component/DefaultTooltipContent';
 import { Amount } from '@/components/amount';
+import { Separator } from '@/components/ui/separator';
 
 export type TagTooltipProps = {
     active: boolean | undefined;
@@ -23,7 +23,7 @@ export const TagTooltip = ({ active, payload }: TagTooltipProps) => {
                 {name}
             </div>
 
-            <Divider />
+            <Separator />
 
             <div className="space-y-1 p-2 px-3">
                 <div className="flex items-center justify-between gap-x-4">

@@ -1,7 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Table } from '@signalco/ui-primitives/Table';
 import {
     type ColumnDef,
     type ColumnFiltersState,
@@ -19,6 +17,15 @@ import { ChevronLeft, ChevronRight, Trash } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import * as React from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { Button } from '@/components/ui/button';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { useConfirm } from '@/hooks/use-confirm';
 import { cn } from '@/lib/utils';
 
@@ -131,7 +138,7 @@ export function DataTable<TData, TValue>({
     React.useEffect(() => {
         if (!autoPageSize) return;
 
-        // Get thead element from the table wrapper since signalco Table.Header doesn't support ref forwarding
+        // Get the thead element from the table wrapper
         tableHeaderRef.current =
             tableWrapperRef.current?.querySelector('thead') ?? null;
 
@@ -194,18 +201,19 @@ export function DataTable<TData, TValue>({
                         <Button
                             disabled={disabled}
                             size="sm"
-                            variant="outlined"
+                            variant="outline"
                             className="ml-auto"
-                            onClick={async () => {
-                                const ok = await confirm();
-
-                                if (ok) {
+                            // Not returned: the button would show a spinner
+                            // while the confirm dialog is open.
+                            onClick={() => {
+                                void confirm().then((ok) => {
+                                    if (!ok) return;
                                     onDelete(
                                         table.getFilteredSelectedRowModel()
                                             .rows,
                                     );
                                     table.resetRowSelection();
-                                }
+                                });
                             }}
                         >
                             <Trash className="size-4 mr-2" />
@@ -216,12 +224,12 @@ export function DataTable<TData, TValue>({
                 )}
             <div ref={tableWrapperRef} className="rounded-md border">
                 <Table>
-                    <Table.Header>
+                    <TableHeader>
                         {table.getHeaderGroups().map((headerGroup) => (
-                            <Table.Row key={headerGroup.id}>
+                            <TableRow key={headerGroup.id}>
                                 {headerGroup.headers.map((header) => {
                                     return (
-                                        <Table.Head key={header.id}>
+                                        <TableHead key={header.id}>
                                             {header.isPlaceholder
                                                 ? null
                                                 : flexRender(
@@ -229,25 +237,25 @@ export function DataTable<TData, TValue>({
                                                           .header,
                                                       header.getContext(),
                                                   )}
-                                        </Table.Head>
+                                        </TableHead>
                                     );
                                 })}
-                            </Table.Row>
+                            </TableRow>
                         ))}
-                    </Table.Header>
-                    <Table.Body>
+                    </TableHeader>
+                    <TableBody>
                         {loading ? (
-                            <Table.Row>
-                                <Table.Cell
+                            <TableRow>
+                                <TableCell
                                     colSpan={columns.length}
                                     className="h-24 text-center"
                                 >
                                     Loading...
-                                </Table.Cell>
-                            </Table.Row>
+                                </TableCell>
+                            </TableRow>
                         ) : table.getRowModel().rows?.length ? (
                             table.getRowModel().rows.map((row) => (
-                                <Table.Row
+                                <TableRow
                                     key={row.id}
                                     data-state={
                                         row.getIsSelected() && 'selected'
@@ -275,23 +283,23 @@ export function DataTable<TData, TValue>({
                                     }}
                                 >
                                     {row.getVisibleCells().map((cell) => (
-                                        <Table.Cell key={cell.id}>
+                                        <TableCell key={cell.id}>
                                             {flexRender(
                                                 cell.column.columnDef.cell,
                                                 cell.getContext(),
                                             )}
-                                        </Table.Cell>
+                                        </TableCell>
                                     ))}
-                                </Table.Row>
+                                </TableRow>
                             ))
                         ) : (
-                            <Table.Row>
-                                <Table.Cell colSpan={columns.length}>
+                            <TableRow>
+                                <TableCell colSpan={columns.length}>
                                     <EmptyState title="No results" />
-                                </Table.Cell>
-                            </Table.Row>
+                                </TableCell>
+                            </TableRow>
                         )}
-                    </Table.Body>
+                    </TableBody>
                 </Table>
             </div>
             <div
@@ -304,7 +312,7 @@ export function DataTable<TData, TValue>({
                 </div>
 
                 <Button
-                    variant="outlined"
+                    variant="outline"
                     size="sm"
                     className="px-2"
                     onClick={() => table.previousPage()}
@@ -313,7 +321,7 @@ export function DataTable<TData, TValue>({
                     <ChevronLeft className="size-4" />
                 </Button>
                 <Button
-                    variant="outlined"
+                    variant="outline"
                     size="sm"
                     className="px-2"
                     onClick={() => table.nextPage()}

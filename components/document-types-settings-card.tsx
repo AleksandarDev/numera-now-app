@@ -1,16 +1,10 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -18,6 +12,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     useCreateDocumentType,
@@ -126,7 +121,12 @@ export function DocumentTypesSettingsCard() {
             <CardContent className="space-y-4">
                 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                     <DialogTrigger
-                        render={<Button onClick={() => handleOpenDialog()} />}
+                        render={
+                            <Button
+                                variant="secondary"
+                                onClick={() => handleOpenDialog()}
+                            />
+                        }
                     >
                         <Plus className="h-4 w-4 mr-2" />
                         Add Document Type
@@ -174,6 +174,7 @@ export function DocumentTypesSettingsCard() {
 
                             <Button
                                 type="submit"
+                                variant="secondary"
                                 disabled={
                                     createDocumentType.isPending ||
                                     updateDocumentType.isPending
@@ -210,7 +211,7 @@ export function DocumentTypesSettingsCard() {
                                 <div className="flex items-center gap-2">
                                     <Button
                                         size="sm"
-                                        variant="outlined"
+                                        variant="outline"
                                         onClick={() =>
                                             handleOpenDialog(docType)
                                         }
@@ -219,8 +220,13 @@ export function DocumentTypesSettingsCard() {
                                     </Button>
                                     <Button
                                         size="sm"
-                                        variant="plain"
-                                        onClick={() => handleDelete(docType.id)}
+                                        variant="ghost"
+                                        aria-label="Delete document type"
+                                        // Not returned: the button would show a
+                                        // spinner while the confirm dialog is open.
+                                        onClick={() => {
+                                            void handleDelete(docType.id);
+                                        }}
                                         disabled={deleteDocumentType.isPending}
                                     >
                                         <Trash2 className="h-4 w-4 text-destructive" />

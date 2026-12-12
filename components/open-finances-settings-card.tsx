@@ -1,16 +1,11 @@
 'use client';
 
 import { useAuth } from '@clerk/nextjs';
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
 import { Check, Copy, ExternalLink, Info, Loader2, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -396,7 +391,7 @@ export function OpenFinancesSettingsCard() {
                                             className="flex-1 bg-background"
                                         />
                                         <Button
-                                            variant="outlined"
+                                            variant="outline"
                                             className="h-10 w-10 p-0"
                                             onClick={() =>
                                                 copyToClipboard(embedUrl)
@@ -439,7 +434,7 @@ export function OpenFinancesSettingsCard() {
                                                 rows={3}
                                             />
                                             <Button
-                                                variant="outlined"
+                                                variant="outline"
                                                 className="h-10 w-10 p-0"
                                                 onClick={() =>
                                                     copyToClipboard(embedCode)

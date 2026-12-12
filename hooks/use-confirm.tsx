@@ -1,5 +1,5 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { type ReactNode, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -50,12 +50,10 @@ export const useConfirm = (
                     <DialogDescription>{message}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter className="pt-2">
-                    <Button onClick={handleCancel} variant="outlined">
+                    <Button onClick={handleCancel} variant="outline">
                         Cancel
                     </Button>
-                    <Button onClick={handleConfirm} variant="solid">
-                        Confirm
-                    </Button>
+                    <Button onClick={handleConfirm}>Confirm</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

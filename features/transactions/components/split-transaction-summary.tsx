@@ -1,7 +1,7 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { Amount } from '@/components/amount';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { toTransactionStatus } from '@/lib/transaction-status';
 
 export type SplitTransactionSummaryItem = {
@@ -198,7 +198,7 @@ export const SplitTransactionSummary = ({
                                         {onOpenTransaction && !isCurrent && (
                                             <Button
                                                 type="button"
-                                                variant="outlined"
+                                                variant="outline"
                                                 size="sm"
                                                 onClick={() =>
                                                     onOpenTransaction(part.id)

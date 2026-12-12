@@ -1,13 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
 import {
     Copy,
     KeyRound,
@@ -19,6 +11,8 @@ import {
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -27,6 +21,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     useCreateApiKey,
@@ -164,11 +159,11 @@ export function ApiKeysSettingsCard() {
                                 id="created-api-key"
                                 value={createdKey?.apiKey ?? ''}
                                 readOnly
-                                className="font-mono text-xs"
+                                className="font-mono"
                             />
                             <Button
                                 type="button"
-                                variant="outlined"
+                                variant="outline"
                                 onClick={handleCopy}
                             >
                                 <Copy className="h-4 w-4 mr-2" />
@@ -177,7 +172,10 @@ export function ApiKeysSettingsCard() {
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button onClick={() => setCreatedKey(null)}>
+                        <Button
+                            variant="secondary"
+                            onClick={() => setCreatedKey(null)}
+                        >
                             Done
                         </Button>
                     </DialogFooter>
@@ -229,6 +227,7 @@ export function ApiKeysSettingsCard() {
                         <div className="flex items-end">
                             <Button
                                 type="submit"
+                                variant="secondary"
                                 className="w-full lg:w-auto"
                                 disabled={
                                     createApiKey.isPending || !name.trim()
@@ -375,7 +374,7 @@ export function ApiKeysSettingsCard() {
                                                     <td className="px-4 py-3 text-right">
                                                         <Button
                                                             type="button"
-                                                            variant="outlined"
+                                                            variant="outline"
                                                             size="sm"
                                                             disabled={
                                                                 !canRevoke ||

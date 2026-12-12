@@ -1,13 +1,13 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState, Row } from '@tanstack/react-table';
 import { Loader2, MoreHorizontal, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -56,7 +56,7 @@ const CustomersPage = () => {
             <PageShell>
                 <PageHeader title="Customers" />
                 <Card>
-                    <CardContent noHeader>
+                    <CardContent className="pt-2">
                         <div className="h-[500px] w-full flex items-center justify-center">
                             <Loader2 className="size-6 animate-spin text-muted-foreground" />
                         </div>
@@ -73,7 +73,11 @@ const CustomersPage = () => {
                 title="Customers"
                 actions={
                     <div className="flex flex-row items-center gap-2">
-                        <Button onClick={newCustomer.onOpen} size="sm">
+                        <Button
+                            variant="secondary"
+                            onClick={newCustomer.onOpen}
+                            size="sm"
+                        >
                             <Plus className="size-4 mr-2" />
                             Add new
                         </Button>
@@ -82,7 +86,7 @@ const CustomersPage = () => {
                                 render={
                                     <Button
                                         size="sm"
-                                        variant="plain"
+                                        variant="ghost"
                                         aria-label="More actions"
                                     />
                                 }
@@ -105,7 +109,7 @@ const CustomersPage = () => {
                 }
             />
             <Card>
-                <CardContent noHeader>
+                <CardContent className="pt-2">
                     <div className="mb-4 flex items-center">
                         <DataTableSearch
                             filterKey="name"

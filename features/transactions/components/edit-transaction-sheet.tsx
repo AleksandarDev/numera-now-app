@@ -1,4 +1,3 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { useQueries } from '@tanstack/react-query';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import React, { Fragment, useMemo, useState } from 'react';
@@ -8,6 +7,7 @@ import { InvoiceImport } from '@/components/invoice-import';
 import { StatusBadge } from '@/components/status-badge';
 import { StatusProgression } from '@/components/status-progression';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Sheet,
     SheetContent,
@@ -752,7 +752,7 @@ export const TransactionSheet = () => {
                                             <div className="pb-4">
                                                 <Button
                                                     type="button"
-                                                    variant="outlined"
+                                                    variant="outline"
                                                     onClick={handleDuplicate}
                                                     disabled={
                                                         isPending ||
@@ -849,7 +849,7 @@ export const TransactionSheet = () => {
                                                                 </div>
                                                                 <Button
                                                                     type="button"
-                                                                    variant="outlined"
+                                                                    variant="outline"
                                                                     size="sm"
                                                                     onClick={() =>
                                                                         onOpenTransaction(
@@ -934,7 +934,7 @@ export const TransactionSheet = () => {
                                                                     </div>
                                                                     <Button
                                                                         type="button"
-                                                                        variant="outlined"
+                                                                        variant="outline"
                                                                         size="sm"
                                                                         onClick={() =>
                                                                             onOpenTransaction(

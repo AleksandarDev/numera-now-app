@@ -1,8 +1,8 @@
 'use client';
 
-import { Input } from '@signalco/ui-primitives/Input';
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import * as React from 'react';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 interface DataTableSearchProps {
@@ -49,7 +49,9 @@ export function DataTableSearch({
             placeholder={placeholder ?? `Filter ${filterKey}...`}
             value={value}
             onChange={handleChange}
-            className={cn('max-w-sm', className)}
+            // Natural width (about 20 characters), the size this field has
+            // always had in the table toolbars.
+            className={cn('w-auto', className)}
         />
     );
 }

@@ -21,6 +21,33 @@
             "recommended": true,
             "suspicious": {
                 "noUnknownAtRules": "off"
+            },
+            "style": {
+                "noRestrictedImports": {
+                    "level": "error",
+                    "options": {
+                        "paths": {
+                            "cmdk": "cmdk was removed. Use @/components/ui/command or @/components/ui/combobox."
+                        },
+                        "patterns": [
+                            {
+                                "group": ["@signalco/**"],
+                                "message": "signalco was removed. Use the components in @/components/ui."
+                            },
+                            {
+                                "group": ["@radix-ui/**"],
+                                "message": "Radix was removed. Use the components in @/components/ui (built on UI SDK)."
+                            },
+                            {
+                                "group": [
+                                    "@ui-sdk/**",
+                                    "!@ui-sdk/core/layer.css"
+                                ],
+                                "message": "Import UI SDK only inside components/ui. Elsewhere use the components in @/components/ui."
+                            }
+                        ]
+                    }
+                }
             }
         },
         "domains": {
@@ -46,5 +73,34 @@
         "parser": {
             "tailwindDirectives": true
         }
-    }
+    },
+    "overrides": [
+        {
+            "includes": ["components/ui/**"],
+            "linter": {
+                "rules": {
+                    "style": {
+                        "noRestrictedImports": {
+                            "level": "error",
+                            "options": {
+                                "paths": {
+                                    "cmdk": "cmdk was removed. Use @/components/ui/command or @/components/ui/combobox."
+                                },
+                                "patterns": [
+                                    {
+                                        "group": ["@signalco/**"],
+                                        "message": "signalco was removed. Use the components in @/components/ui."
+                                    },
+                                    {
+                                        "group": ["@radix-ui/**"],
+                                        "message": "Radix was removed. Use the components in @/components/ui (built on UI SDK)."
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ]
 }
