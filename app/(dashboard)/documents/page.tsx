@@ -1,7 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState, Row } from '@tanstack/react-table';
 import { Upload } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -11,6 +9,8 @@ import { DataTableSearch } from '@/components/data-table-search';
 import { DateFilter } from '@/components/date-filter';
 import { DocumentDropzone } from '@/components/document-dropzone';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -153,14 +153,18 @@ export default function DocumentsPage() {
             <PageHeader
                 title="Documents"
                 actions={
-                    <Button size="sm" onClick={() => setShowUploadSheet(true)}>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setShowUploadSheet(true)}
+                    >
                         <Upload className="mr-2 h-4 w-4" />
                         Upload
                     </Button>
                 }
             />
             <Card>
-                <CardContent noHeader>
+                <CardContent className="pt-2">
                     {/* Filters */}
                     <div className="mb-6 space-y-4">
                         <div className="flex flex-wrap gap-4">
@@ -199,7 +203,7 @@ export default function DocumentsPage() {
 
                             <Button
                                 variant={
-                                    showUnattachedOnly ? 'solid' : 'outlined'
+                                    showUnattachedOnly ? 'default' : 'outline'
                                 }
                                 onClick={() =>
                                     setShowUnattachedOnly(!showUnattachedOnly)

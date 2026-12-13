@@ -1,6 +1,6 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { Import } from 'lucide-react';
 import { useCSVReader } from 'react-papaparse';
+import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
@@ -72,6 +72,7 @@ export const ImportButton = ({
                 const props = getRootProps();
                 return (
                     <Button
+                        variant="secondary"
                         size="sm"
                         className={cn('w-full lg:w-auto', className)}
                         onClick={(e) => {

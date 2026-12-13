@@ -1,11 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@signalco/ui-primitives/Button';
-import { Input } from '@signalco/ui-primitives/Input';
 import { AlertCircle, Info, Trash } from 'lucide-react';
 import CurrencyInput from 'react-currency-input-field';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Form,
@@ -16,6 +15,7 @@ import {
     FormLabel,
     FormMessage,
 } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
@@ -146,28 +146,28 @@ export const AccountForm = ({
                     render={({ field }) => (
                         <FormItem>
                             <FormLabel>Account type</FormLabel>
-                            <FormControl>
-                                <Select
-                                    disabled={disabled}
-                                    value={field.value}
-                                    onValueChange={field.onChange}
-                                >
+                            <Select
+                                disabled={disabled}
+                                value={field.value}
+                                onValueChange={field.onChange}
+                            >
+                                <FormControl>
                                     <SelectTrigger>
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="neutral">
-                                            Neutral (can credit or debit)
-                                        </SelectItem>
-                                        <SelectItem value="debit">
-                                            Debit only
-                                        </SelectItem>
-                                        <SelectItem value="credit">
-                                            Credit only
-                                        </SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </FormControl>
+                                </FormControl>
+                                <SelectContent>
+                                    <SelectItem value="neutral">
+                                        Neutral (can credit or debit)
+                                    </SelectItem>
+                                    <SelectItem value="debit">
+                                        Debit only
+                                    </SelectItem>
+                                    <SelectItem value="credit">
+                                        Credit only
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
                             <FormMessage />
                         </FormItem>
                     )}
@@ -185,47 +185,39 @@ export const AccountForm = ({
                                             *
                                         </span>
                                     </FormLabel>
-                                    <FormControl>
-                                        <Select
-                                            disabled={disabled}
-                                            value={field.value ?? undefined}
-                                            onValueChange={field.onChange}
-                                        >
+                                    <Select
+                                        disabled={disabled}
+                                        value={field.value ?? undefined}
+                                        onValueChange={field.onChange}
+                                    >
+                                        <FormControl>
                                             <SelectTrigger>
                                                 <SelectValue placeholder="Select account class" />
                                             </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="asset">
-                                                    {ACCOUNT_CLASS_LABELS.asset}{' '}
-                                                    (Debit normal)
-                                                </SelectItem>
-                                                <SelectItem value="expense">
-                                                    {
-                                                        ACCOUNT_CLASS_LABELS.expense
-                                                    }{' '}
-                                                    (Debit normal)
-                                                </SelectItem>
-                                                <SelectItem value="liability">
-                                                    {
-                                                        ACCOUNT_CLASS_LABELS.liability
-                                                    }{' '}
-                                                    (Credit normal)
-                                                </SelectItem>
-                                                <SelectItem value="equity">
-                                                    {
-                                                        ACCOUNT_CLASS_LABELS.equity
-                                                    }{' '}
-                                                    (Credit normal)
-                                                </SelectItem>
-                                                <SelectItem value="income">
-                                                    {
-                                                        ACCOUNT_CLASS_LABELS.income
-                                                    }{' '}
-                                                    (Credit normal)
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </FormControl>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="asset">
+                                                {ACCOUNT_CLASS_LABELS.asset}{' '}
+                                                (Debit normal)
+                                            </SelectItem>
+                                            <SelectItem value="expense">
+                                                {ACCOUNT_CLASS_LABELS.expense}{' '}
+                                                (Debit normal)
+                                            </SelectItem>
+                                            <SelectItem value="liability">
+                                                {ACCOUNT_CLASS_LABELS.liability}{' '}
+                                                (Credit normal)
+                                            </SelectItem>
+                                            <SelectItem value="equity">
+                                                {ACCOUNT_CLASS_LABELS.equity}{' '}
+                                                (Credit normal)
+                                            </SelectItem>
+                                            <SelectItem value="income">
+                                                {ACCOUNT_CLASS_LABELS.income}{' '}
+                                                (Credit normal)
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                     <FormDescription>
                                         Select the accounting classification for
                                         this account
@@ -323,7 +315,12 @@ export const AccountForm = ({
                     )}
                 />
                 <SheetFooter>
-                    <Button className="w-full" disabled={disabled}>
+                    <Button
+                        type="submit"
+                        variant="secondary"
+                        className="w-full"
+                        disabled={disabled}
+                    >
                         {id ? 'Save changes' : 'Create Account'}
                     </Button>
                     {!!id && (
@@ -332,7 +329,7 @@ export const AccountForm = ({
                             disabled={disabled}
                             onClick={handleDelete}
                             className="w-full"
-                            variant="outlined"
+                            variant="outline"
                         >
                             <Trash className="size-4 mr-2" />
                             Delete account

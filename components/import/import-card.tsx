@@ -1,14 +1,9 @@
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ImportTable } from './import-table';
 
 // Helper to check if a value is an empty placeholder (NA, -, N/A, etc.)
@@ -55,6 +50,7 @@ export const ImportCard = ({
                     <CardHeader className="gap-y-2 lg:flex-row lg:items-center lg:justify-between">
                         <CardTitle>{header}</CardTitle>
                         <Button
+                            variant="secondary"
                             size="sm"
                             onClick={onCancel}
                             className="w-full lg:w-auto"
@@ -182,6 +178,7 @@ export const ImportCard = ({
 
                     <div className="flex flex-col items-center gap-x-2 gap-y-2 lg:flex-row">
                         <Button
+                            variant="secondary"
                             size="sm"
                             onClick={onCancel}
                             disabled={isImporting}
@@ -191,6 +188,7 @@ export const ImportCard = ({
                         </Button>
 
                         <Button
+                            variant="secondary"
                             size="sm"
                             disabled={
                                 progress < requiredOptions.length || isImporting

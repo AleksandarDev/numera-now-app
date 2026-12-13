@@ -1,4 +1,3 @@
-import { Divider } from '@signalco/ui-primitives/Divider';
 import { format } from 'date-fns';
 import type {
     NameType,
@@ -6,6 +5,7 @@ import type {
     ValueType,
 } from 'recharts/types/component/DefaultTooltipContent';
 import { Amount } from '@/components/amount';
+import { Separator } from '@/components/ui/separator';
 
 export type CustomTooltipProps = {
     active: boolean | undefined;
@@ -25,7 +25,7 @@ export const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
                 {format(date, 'MMM dd, yyyy')}
             </div>
 
-            <Divider />
+            <Separator />
 
             <div className="space-y-1 p-2 px-3">
                 <div className="flex items-center justify-between gap-x-4">

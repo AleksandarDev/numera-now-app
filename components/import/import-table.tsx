@@ -1,5 +1,12 @@
-import { Table } from '@signalco/ui-primitives/Table';
 import { TableHeadSelect } from '@/components/import/table-head-select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 
 type ImportTableProps = {
     headers: string[];
@@ -22,36 +29,41 @@ export const ImportTable = ({
     return (
         <div className="overflow-hidden rounded-md border">
             <Table>
-                <Table.Header className="bg-muted">
-                    <Table.Row>
+                <TableHeader className="bg-muted">
+                    <TableRow>
                         {headers.map((header, index) => (
-                            <Table.Head key={`header-${index}-${header}`}>
+                            <TableHead
+                                // biome-ignore lint/suspicious/noArrayIndexKey: CSV columns are positional
+                                key={`header-${index}-${header}`}
+                            >
                                 <TableHeadSelect
                                     options={options}
                                     columnIndex={index}
                                     selectedColumns={selectedColumns}
                                     onChange={onTableHeadSelectChange}
                                 />
-                            </Table.Head>
+                            </TableHead>
                         ))}
-                    </Table.Row>
-                </Table.Header>
+                    </TableRow>
+                </TableHeader>
 
-                <Table.Body>
+                <TableBody>
                     {body.map((row: string[], rowIndex) => (
-                        <Table.Row
+                        <TableRow
+                            // biome-ignore lint/suspicious/noArrayIndexKey: CSV rows are positional
                             key={`row-${rowIndex}-${row.join('-').slice(0, 50)}`}
                         >
                             {row.map((cell, cellIndex) => (
-                                <Table.Cell
+                                <TableCell
+                                    // biome-ignore lint/suspicious/noArrayIndexKey: CSV cells are positional
                                     key={`cell-${rowIndex}-${cellIndex}-${cell?.slice(0, 20) ?? ''}`}
                                 >
                                     {cell}
-                                </Table.Cell>
+                                </TableCell>
                             ))}
-                        </Table.Row>
+                        </TableRow>
                     ))}
-                </Table.Body>
+                </TableBody>
             </Table>
         </div>
     );

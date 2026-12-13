@@ -1,22 +1,24 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Table } from '@signalco/ui-primitives/Table';
 import { format } from 'date-fns';
 import { CalendarClock, Loader2, MoreHorizontal, Trash } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { useDeleteAccountingPeriod } from '@/features/accounting-periods/api/use-delete-accounting-period';
 import { useGetAccountingPeriods } from '@/features/accounting-periods/api/use-get-accounting-periods';
 import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-year-closing-wizard';
@@ -50,7 +52,7 @@ export const AccountingPeriodsSettingsCard = () => {
                                 Manage your fiscal year closing periods
                             </p>
                         </div>
-                        <Button onClick={onOpen} size="sm">
+                        <Button variant="secondary" onClick={onOpen} size="sm">
                             <CalendarClock className="size-4 mr-2" />
                             Close Year
                         </Button>
@@ -69,18 +71,18 @@ export const AccountingPeriodsSettingsCard = () => {
                     ) : (
                         <div className="rounded-md border">
                             <Table>
-                                <Table.Header>
-                                    <Table.Row>
-                                        <Table.Head>Period</Table.Head>
-                                        <Table.Head>Status</Table.Head>
-                                        <Table.Head>Closed</Table.Head>
-                                        <Table.Head className="w-[50px]"></Table.Head>
-                                    </Table.Row>
-                                </Table.Header>
-                                <Table.Body>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Period</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>Closed</TableHead>
+                                        <TableHead className="w-[50px]"></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
                                     {periods.map((period) => (
-                                        <Table.Row key={period.id}>
-                                            <Table.Cell>
+                                        <TableRow key={period.id}>
+                                            <TableCell>
                                                 <div className="font-medium">
                                                     {format(
                                                         new Date(
@@ -101,8 +103,8 @@ export const AccountingPeriodsSettingsCard = () => {
                                                         {period.notes}
                                                     </div>
                                                 )}
-                                            </Table.Cell>
-                                            <Table.Cell>
+                                            </TableCell>
+                                            <TableCell>
                                                 <Badge
                                                     variant={
                                                         period.status ===
@@ -115,8 +117,8 @@ export const AccountingPeriodsSettingsCard = () => {
                                                         ? 'Closed'
                                                         : 'Open'}
                                                 </Badge>
-                                            </Table.Cell>
-                                            <Table.Cell>
+                                            </TableCell>
+                                            <TableCell>
                                                 {period.closedAt
                                                     ? format(
                                                           new Date(
@@ -125,15 +127,16 @@ export const AccountingPeriodsSettingsCard = () => {
                                                           'MMM d, yyyy',
                                                       )
                                                     : '-'}
-                                            </Table.Cell>
-                                            <Table.Cell>
+                                            </TableCell>
+                                            <TableCell>
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger
                                                         render={
                                                             <Button
-                                                                variant="plain"
+                                                                variant="ghost"
                                                                 size="sm"
                                                                 className="h-8 w-8 p-0"
+                                                                aria-label="Period actions"
                                                             />
                                                         }
                                                     >
@@ -165,10 +168,10 @@ export const AccountingPeriodsSettingsCard = () => {
                                                         )}
                                                     </DropdownMenuContent>
                                                 </DropdownMenu>
-                                            </Table.Cell>
-                                        </Table.Row>
+                                            </TableCell>
+                                        </TableRow>
                                     ))}
-                                </Table.Body>
+                                </TableBody>
                             </Table>
                         </div>
                     )}

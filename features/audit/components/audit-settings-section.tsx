@@ -1,16 +1,11 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Input } from '@signalco/ui-primitives/Input';
 import { format } from 'date-fns';
 import { RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -236,7 +231,7 @@ export function AuditSettingsSection() {
                                                 <Button
                                                     type="button"
                                                     size="sm"
-                                                    variant="outlined"
+                                                    variant="outline"
                                                     disabled={
                                                         restoreTransaction.isPending
                                                     }
@@ -299,7 +294,7 @@ export function AuditSettingsSection() {
                                                 <Button
                                                     type="button"
                                                     size="sm"
-                                                    variant="outlined"
+                                                    variant="outline"
                                                     disabled={
                                                         restoreDocument.isPending
                                                     }

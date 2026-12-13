@@ -1,11 +1,11 @@
 'use client';
 
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import { Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { InvoiceImport } from '@/components/invoice-import';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCreateCustomer } from '@/features/customers/api/use-create-customer';
 import { useCreateTag } from '@/features/tags/api/use-create-tag';
@@ -69,7 +69,7 @@ function NewTransactionContent() {
                 title="New transaction"
             />
             <Card>
-                <CardContent noHeader className="space-y-4">
+                <CardContent className="space-y-4 pt-2">
                     {isLoading ? (
                         <div className="flex h-[500px] w-full items-center justify-center">
                             <Loader2 className="size-6 animate-spin text-muted-foreground" />

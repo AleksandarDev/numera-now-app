@@ -1,12 +1,6 @@
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { IconType } from 'react-icons';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatCurrency, formatPercentage } from '@/lib/utils';
 
@@ -76,9 +70,9 @@ export const DataCard = ({
                 <div className="space-y-2">
                     <CardTitle>{title}</CardTitle>
 
-                    <Typography level="body2" className="line-clamp-1">
+                    <p className="line-clamp-1 text-sm text-secondary-foreground">
                         {dateRange}
-                    </Typography>
+                    </p>
                 </div>
 
                 <div className={cn(boxVariant({ variant }))}>

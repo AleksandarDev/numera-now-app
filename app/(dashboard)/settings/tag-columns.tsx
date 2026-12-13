@@ -1,9 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { InferResponseType } from 'hono';
 import { ArrowUpDown, MoreHorizontal, Pencil, Trash } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu,
@@ -44,7 +44,13 @@ const Actions = ({ id }: { id: string }) => {
             <ConfirmDialog />
             <DropdownMenu>
                 <DropdownMenuTrigger
-                    render={<Button variant="plain" className="size-8 p-0" />}
+                    render={
+                        <Button
+                            variant="ghost"
+                            className="size-8 p-0"
+                            aria-label="Tag actions"
+                        />
+                    }
                 >
                     <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
@@ -99,7 +105,7 @@ export const tagColumns: ColumnDef<ResponseType>[] = [
         header: ({ column }) => {
             return (
                 <Button
-                    variant="plain"
+                    variant="ghost"
                     onClick={() =>
                         column.toggleSorting(column.getIsSorted() === 'asc')
                     }
@@ -124,7 +130,7 @@ export const tagColumns: ColumnDef<ResponseType>[] = [
         header: ({ column }) => {
             return (
                 <Button
-                    variant="plain"
+                    variant="ghost"
                     onClick={() =>
                         column.toggleSorting(column.getIsSorted() === 'asc')
                     }

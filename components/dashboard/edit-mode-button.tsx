@@ -1,18 +1,19 @@
 'use client';
 
-import { IconButton } from '@signalco/ui-primitives/IconButton';
 import { Check, Pencil } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useDashboardStore } from '@/lib/widgets/store';
 
 export function EditModeButton() {
     const { isEditMode, toggleEditMode } = useDashboardStore();
 
     return (
-        <IconButton
+        <Button
+            variant="secondary"
+            size="icon"
             onClick={toggleEditMode}
-            size="lg"
             // Sits above the mobile tab bar
-            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 rounded-full shadow-lg lg:bottom-6 lg:right-6"
+            className="size-12 fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 rounded-full shadow-lg lg:bottom-6 lg:right-6"
             aria-label={isEditMode ? 'Exit edit mode' : 'Enter edit mode'}
             title={isEditMode ? 'Exit edit mode' : 'Edit dashboard'}
         >
@@ -21,6 +22,6 @@ export function EditModeButton() {
             ) : (
                 <Pencil className="size-6 shrink-0" />
             )}
-        </IconButton>
+        </Button>
     );
 }

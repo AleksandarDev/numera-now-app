@@ -1,7 +1,5 @@
 'use client';
 
-import { Row } from '@signalco/ui-primitives/Row';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { ValidationIndicator } from './validation-indicator';
 
 type CustomerColumnProps = {
@@ -19,45 +17,43 @@ export const CustomerColumn = ({
     // Has customer - all good
     if (hasCustomer) {
         return (
-            <Typography
-                level="body2"
-                className="line-clamp-1"
+            <p
+                className="line-clamp-1 text-sm text-secondary-foreground"
                 title={customerName}
             >
                 {customerName}
-            </Typography>
+            </p>
         );
     }
 
     // No payee and no customer
     if (!hasPayee && !hasCustomer) {
         return (
-            <Row spacing={1}>
+            <div className="flex items-center gap-2">
                 <ValidationIndicator
                     message="No customer information. This transaction has no payee or customer data."
                     severity="warning"
                 />
                 <span>-</span>
-            </Row>
+            </div>
         );
     }
 
     // Has payee but no customer link
     if (hasPayee && !hasCustomer) {
         return (
-            <Row spacing={1}>
+            <div className="flex items-center gap-2">
                 <ValidationIndicator
                     message="Customer not linked. This transaction has a payee but no associated customer record."
                     severity="warning"
                 />
-                <Typography
-                    level="body2"
-                    className="line-clamp-1"
+                <p
+                    className="line-clamp-1 text-sm text-secondary-foreground"
                     title={payee}
                 >
                     {payee}
-                </Typography>
-            </Row>
+                </p>
+            </div>
         );
     }
 };

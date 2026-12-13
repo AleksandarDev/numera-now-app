@@ -1,18 +1,12 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Typography } from '@signalco/ui-primitives/Typography';
 import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { preservedQuery } from '@/components/shell/nav-routing';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const reports = [
     {
@@ -41,7 +35,7 @@ export default function ReportsPage() {
                 description="View financial reports for your accounts"
             />
             <Card>
-                <CardContent noHeader>
+                <CardContent className="pt-2">
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                         {reports.map((report) => {
                             const Icon = report.icon;
@@ -62,18 +56,12 @@ export default function ReportsPage() {
                                                     {report.name}
                                                 </CardTitle>
                                             </div>
-                                            <Typography
-                                                level="body2"
-                                                className="text-muted-foreground"
-                                            >
+                                            <p className="text-sm text-muted-foreground">
                                                 {report.description}
-                                            </Typography>
+                                            </p>
                                         </CardHeader>
                                         <CardContent>
-                                            <Button
-                                                variant="outlined"
-                                                size="sm"
-                                            >
+                                            <Button variant="outline" size="sm">
                                                 View Report
                                             </Button>
                                         </CardContent>

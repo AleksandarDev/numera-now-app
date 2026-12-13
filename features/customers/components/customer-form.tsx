@@ -1,9 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@signalco/ui-primitives/Button';
-import { Input } from '@signalco/ui-primitives/Input';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { CountrySelect } from '@/components/country-select';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Form,
@@ -14,6 +13,7 @@ import {
     FormLabel,
     FormMessage,
 } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { SheetFooter } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { insertCustomerSchema } from '@/db/schema';
@@ -234,7 +234,12 @@ export const CustomerForm = ({
                     )}
                 />
                 <SheetFooter>
-                    <Button className="w-full" disabled={disabled}>
+                    <Button
+                        type="submit"
+                        variant="secondary"
+                        className="w-full"
+                        disabled={disabled}
+                    >
                         {id ? 'Save changes' : 'Create customer'}
                     </Button>
                     {!!id && (
@@ -243,7 +248,7 @@ export const CustomerForm = ({
                             disabled={disabled}
                             onClick={handleDelete}
                             className="w-full"
-                            variant="outlined"
+                            variant="outline"
                         >
                             Delete customer
                         </Button>

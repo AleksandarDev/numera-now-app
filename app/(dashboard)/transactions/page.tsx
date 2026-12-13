@@ -1,7 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { Card, CardContent } from '@signalco/ui-primitives/Card';
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Archive, Download, FileText, Loader2, MoreHorizontal, Plus } from 'lucide-react';
 import { Suspense, useState } from 'react';
@@ -13,6 +11,8 @@ import { DateFilter } from '@/components/date-filter';
 import { ImportCard } from '@/components/import/import-card';
 import { ImportButton } from '@/components/import-button';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -429,6 +429,7 @@ export default function TransactionsPage() {
                 actions={
                     <div className="flex flex-row items-center gap-2">
                         <Button
+                            variant="secondary"
                             size="sm"
                             onClick={() => newTransaction.onOpen()}
                         >
@@ -440,7 +441,7 @@ export default function TransactionsPage() {
                                 render={
                                     <Button
                                         size="sm"
-                                        variant="plain"
+                                        variant="ghost"
                                         aria-label="More actions"
                                     />
                                 }
@@ -493,7 +494,7 @@ export default function TransactionsPage() {
                 }
             />
             <Card>
-                <CardContent noHeader className="space-y-4">
+                <CardContent className="space-y-4 pt-2">
                     <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-start">
                         <DataTableSearch
                             filterKey="payeeCustomerName"

@@ -1,12 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import { IconButton } from '@signalco/ui-primitives/IconButton';
-import { Row } from '@signalco/ui-primitives/Row';
-import { Stack } from '@signalco/ui-primitives/Stack';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
+import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import {
     Popover,
@@ -56,23 +53,25 @@ export const DateFilter = () => {
     };
 
     return (
-        <Stack spacing={0.5}>
-            <Row>
-                <IconButton
+        <div className="flex flex-col gap-1">
+            <div className="flex items-center">
+                <Button
                     title="Previous period"
-                    variant="outlined"
+                    aria-label="Previous period"
+                    variant="outline"
+                    size="icon"
                     disabled={!range}
                     onClick={() => onShift(-1)}
-                    className="w-6 h-10 px-0 rounded-r-none border-r-0"
+                    className="size-9 w-6 h-10 px-0 rounded-r-none border-r-0"
                 >
                     <ChevronLeft className="size-4" />
-                </IconButton>
+                </Button>
                 <Popover open={open} onOpenChange={onOpenChange}>
                     <PopoverTrigger
                         render={
                             <Button
                                 size="sm"
-                                variant="outlined"
+                                variant="outline"
                                 className="h-10 w-full rounded-none px-3 transition lg:w-auto border-x-0"
                             />
                         }
@@ -89,7 +88,7 @@ export const DateFilter = () => {
                         align="start"
                     >
                         <div className="grid grid-cols-[auto,1fr]">
-                            <Stack spacing={1} className="p-2">
+                            <div className="flex flex-col gap-2 p-2">
                                 {PERIOD_PRESETS.map((preset) => (
                                     <PopoverClose
                                         key={preset.key}
@@ -98,8 +97,8 @@ export const DateFilter = () => {
                                                 variant={
                                                     period.presetKey ===
                                                     preset.key
-                                                        ? 'solid'
-                                                        : 'outlined'
+                                                        ? 'default'
+                                                        : 'outline'
                                                 }
                                                 aria-pressed={
                                                     period.presetKey ===
@@ -114,8 +113,8 @@ export const DateFilter = () => {
                                         {preset.label}
                                     </PopoverClose>
                                 ))}
-                            </Stack>
-                            <Stack>
+                            </div>
+                            <div className="flex flex-col">
                                 <Calendar
                                     autoFocus
                                     mode="range"
@@ -131,7 +130,7 @@ export const DateFilter = () => {
                                             <Button
                                                 onClick={period.reset}
                                                 className="w-full"
-                                                variant="outlined"
+                                                variant="outline"
                                             />
                                         }
                                     >
@@ -148,32 +147,34 @@ export const DateFilter = () => {
                                                     !draft?.from || !draft?.to
                                                 }
                                                 className="w-full"
-                                                variant="solid"
+                                                variant="default"
                                             />
                                         }
                                     >
                                         Apply
                                     </PopoverClose>
                                 </div>
-                            </Stack>
+                            </div>
                         </div>
                     </PopoverContent>
                 </Popover>
-                <IconButton
+                <Button
                     title="Next period"
-                    variant="outlined"
+                    aria-label="Next period"
+                    variant="outline"
+                    size="icon"
                     disabled={!range}
                     onClick={() => onShift(1)}
-                    className="w-6 h-10 px-0 rounded-l-none border-l-0"
+                    className="size-9 w-6 h-10 px-0 rounded-l-none border-l-0"
                 >
                     <ChevronRight className="size-4" />
-                </IconButton>
-            </Row>
+                </Button>
+            </div>
             {period.fallbackNote && (
                 <p className="px-2 pb-1.5 text-xs text-muted-foreground">
                     {period.fallbackNote}
                 </p>
             )}
-        </Stack>
+        </div>
     );
 };

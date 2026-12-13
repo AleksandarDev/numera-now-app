@@ -1,9 +1,9 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { format } from 'date-fns';
 import { RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import type { AuditEvent } from '@/features/audit/api/use-get-audit-events';
 
 type AuditJsonObject = Record<string, unknown>;
@@ -224,7 +224,7 @@ export const AuditEventList = ({
                                 <Button
                                     type="button"
                                     size="sm"
-                                    variant="outlined"
+                                    variant="outline"
                                     disabled={revertingEventId === event.id}
                                     onClick={() =>
                                         onRevertCustomerEvent(event, customerId)

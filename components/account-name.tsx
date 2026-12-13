@@ -1,6 +1,3 @@
-import { Stack } from '@signalco/ui-primitives/Stack';
-import { Typography } from '@signalco/ui-primitives/Typography';
-
 export function AccountName({
     account,
     accountCode,
@@ -8,18 +5,19 @@ export function AccountName({
     account: string;
     accountCode?: string | null;
 }) {
+    // Divs, not paragraphs: this renders inside the account picker's trigger
+    // button.
     return (
-        <Stack>
-            <Typography level="body2" className="line-clamp-1" title={account}>
-                {account}
-            </Typography>
-            <Typography
-                level="body3"
-                mono
-                className="text-foreground opacity-60 leading-none"
+        <div className="flex flex-col">
+            <div
+                className="line-clamp-1 text-sm text-secondary-foreground"
+                title={account}
             >
+                {account}
+            </div>
+            <div className="font-mono text-xs text-foreground opacity-60 leading-none">
                 {accountCode}
-            </Typography>
-        </Stack>
+            </div>
+        </div>
     );
 }

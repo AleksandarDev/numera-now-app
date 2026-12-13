@@ -1,6 +1,6 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { format } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import {
     Popover,
@@ -30,7 +30,7 @@ export const DatePicker = ({
                 render={
                     <Button
                         disabled={disabled}
-                        variant="outlined"
+                        variant="outline"
                         className={cn(
                             'w-full justify-start text-left font-normal',
                             !value && 'text-muted-foreground',

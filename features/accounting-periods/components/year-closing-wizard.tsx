@@ -1,8 +1,8 @@
-import { Button } from '@signalco/ui-primitives/Button';
 import { format } from 'date-fns';
 import { useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { DatePicker } from '@/components/date-picker';
+import { Button } from '@/components/ui/button';
 import {
     Sheet,
     SheetContent,
@@ -173,6 +173,7 @@ export const YearClosingWizard = () => {
                                     />
                                 </div>
                                 <Button
+                                    variant="secondary"
                                     onClick={handleStep1Next}
                                     disabled={
                                         !startDate ||
@@ -227,12 +228,13 @@ export const YearClosingWizard = () => {
                                 </div>
                                 <div className="flex gap-2">
                                     <Button
-                                        variant="outlined"
+                                        variant="outline"
                                         onClick={() => setStep(1)}
                                     >
                                         Back
                                     </Button>
                                     <Button
+                                        variant="secondary"
                                         onClick={handleStep2Next}
                                         disabled={
                                             !profitAndLossAccountId ||
@@ -301,12 +303,13 @@ export const YearClosingWizard = () => {
 
                                 <div className="flex gap-2">
                                     <Button
-                                        variant="outlined"
+                                        variant="outline"
                                         onClick={() => setStep(2)}
                                     >
                                         Back
                                     </Button>
                                     <Button
+                                        variant="secondary"
                                         onClick={handleStep3Next}
                                         disabled={
                                             createEntriesMutation.isPending
@@ -343,12 +346,13 @@ export const YearClosingWizard = () => {
                                 </div>
                                 <div className="flex gap-2">
                                     <Button
-                                        variant="outlined"
+                                        variant="outline"
                                         onClick={handleClose}
                                     >
                                         Cancel
                                     </Button>
                                     <Button
+                                        variant="secondary"
                                         onClick={handleStep4Finish}
                                         disabled={closePeriodMutation.isPending}
                                     >

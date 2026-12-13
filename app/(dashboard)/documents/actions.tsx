@@ -1,7 +1,7 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
 import { Download, History, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface DocumentActionsProps {
     documentId: string;
@@ -25,7 +25,7 @@ export function DocumentActions({
         >
             <Button
                 size="sm"
-                variant="plain"
+                variant="ghost"
                 onClick={(e) => {
                     e.stopPropagation();
                     onDownload(documentId);
@@ -36,7 +36,7 @@ export function DocumentActions({
             </Button>
             <Button
                 size="sm"
-                variant="plain"
+                variant="ghost"
                 onClick={(e) => {
                     e.stopPropagation();
                     onHistory(documentId);
@@ -47,7 +47,7 @@ export function DocumentActions({
             </Button>
             <Button
                 size="sm"
-                variant="plain"
+                variant="ghost"
                 onClick={(e) => {
                     e.stopPropagation();
                     onDelete(documentId);

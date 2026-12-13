@@ -10,7 +10,7 @@ function Table({ className, ...props }: React.ComponentProps<'table'>) {
         >
             <table
                 data-slot="table"
-                className={cn('w-full caption-bottom text-sm', className)}
+                className={cn('w-full caption-bottom', className)}
                 {...props}
             />
         </div>
@@ -68,7 +68,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
         <th
             data-slot="table-head"
             className={cn(
-                'h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0',
+                'h-12 px-4 text-left align-middle text-base font-medium text-muted-foreground',
                 className,
             )}
             {...props}
@@ -80,10 +80,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     return (
         <td
             data-slot="table-cell"
-            className={cn(
-                'p-1 px-4 align-middle [&:has([role=checkbox])]:pr-0',
-                className,
-            )}
+            className={cn('p-4 text-base align-middle', className)}
             {...props}
         />
     );

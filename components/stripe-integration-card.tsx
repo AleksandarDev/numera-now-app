@@ -1,14 +1,5 @@
 'use client';
 
-import { Button } from '@signalco/ui-primitives/Button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@signalco/ui-primitives/Card';
-import { Divider } from '@signalco/ui-primitives/Divider';
-import { Input } from '@signalco/ui-primitives/Input';
 import {
     AlertCircle,
     Check,
@@ -23,6 +14,9 @@ import {
 import { useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { DatePicker } from '@/components/date-picker';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -31,6 +25,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import {
     useDisconnectStripe,
@@ -196,7 +191,7 @@ export function StripeIntegrationCard() {
                         {isConnected && (
                             <div className="flex gap-2">
                                 <Button
-                                    variant="outlined"
+                                    variant="outline"
                                     size="sm"
                                     onClick={handleTestConnection}
                                     disabled={testConnection.isPending}
@@ -208,10 +203,13 @@ export function StripeIntegrationCard() {
                                     )}
                                 </Button>
                                 <Button
-                                    variant="solid"
-                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                    variant="destructive"
                                     size="sm"
-                                    onClick={handleDisconnect}
+                                    // Not returned: the button would show a
+                                    // spinner while the confirm dialog is open.
+                                    onClick={() => {
+                                        void handleDisconnect();
+                                    }}
                                     disabled={disconnectStripe.isPending}
                                 >
                                     <Unplug className="h-4 w-4 mr-1" />
@@ -248,7 +246,7 @@ export function StripeIntegrationCard() {
                                 />
                                 <Button
                                     type="button"
-                                    variant="plain"
+                                    variant="ghost"
                                     size="sm"
                                     className="absolute right-0 top-0 h-full px-3"
                                     onClick={() =>
@@ -263,6 +261,7 @@ export function StripeIntegrationCard() {
                                 </Button>
                             </div>
                             <Button
+                                variant="secondary"
                                 onClick={handleSaveSecretKey}
                                 disabled={
                                     !secretKey.trim() ||
@@ -281,7 +280,7 @@ export function StripeIntegrationCard() {
                     {/* Webhook Section - only shown when connected */}
                     {isConnected && (
                         <>
-                            <Divider />
+                            <Separator />
 
                             <div>
                                 <h4 className="font-medium">
@@ -364,7 +363,7 @@ export function StripeIntegrationCard() {
                                         />
                                         <Button
                                             type="button"
-                                            variant="plain"
+                                            variant="ghost"
                                             size="sm"
                                             className="absolute right-0 top-0 h-full px-3"
                                             onClick={() =>
@@ -381,6 +380,7 @@ export function StripeIntegrationCard() {
                                         </Button>
                                     </div>
                                     <Button
+                                        variant="secondary"
                                         onClick={handleSaveWebhookSecret}
                                         disabled={
                                             !webhookSecret.trim() ||
@@ -402,7 +402,7 @@ export function StripeIntegrationCard() {
                                 )}
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Default Transaction Settings */}
                             <div className="space-y-4">
@@ -485,7 +485,7 @@ export function StripeIntegrationCard() {
                                 </div>
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Sync From Date */}
                             <div className="space-y-2">
@@ -502,7 +502,7 @@ export function StripeIntegrationCard() {
                                 </p>
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Sync Section */}
                             <div className="space-y-3">
@@ -524,7 +524,7 @@ export function StripeIntegrationCard() {
                                         )}
                                     </div>
                                     <Button
-                                        variant="outlined"
+                                        variant="outline"
                                         size="sm"
                                         onClick={handleSync}
                                         disabled={
@@ -557,7 +557,7 @@ export function StripeIntegrationCard() {
                                 )}
                             </div>
 
-                            <Divider />
+                            <Separator />
 
                             {/* Enable/Disable Toggle - at the bottom */}
                             <div className="flex items-center justify-between">
