@@ -1,7 +1,7 @@
 'use client';
 
 import type { ColumnFiltersState } from '@tanstack/react-table';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Suspense, useState } from 'react';
 import { ApiKeysSettingsCard } from '@/components/api-keys-settings-card';
@@ -28,6 +28,8 @@ import { useUpdateSettings } from '@/features/settings/api/use-update-settings';
 import { useBulkDeleteTags } from '@/features/tags/api/use-bulk-delete-tags';
 import { useGetTags } from '@/features/tags/api/use-get-tags';
 import { useNewTag } from '@/features/tags/hooks/use-new-tag';
+import { useOpenTag } from '@/features/tags/hooks/use-open-tag';
+import { useConfirm } from '@/hooks/use-confirm';
 import { tagColumns } from './tag-columns';
 
 const settingsSectionValues = [
@@ -218,12 +220,14 @@ function AppearanceSettings() {
 
 function TagsSection() {
     const newTag = useNewTag();
+    const { onOpen: openTag } = useOpenTag();
     const deleteTags = useBulkDeleteTags();
     const tagsQuery = useGetTags();
-    const tags = tagsQuery.data || [];
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-
-    const isDisabled = tagsQuery.isLoading || deleteTags.isPending;
+    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
+        'Delete the selected tags?',
+        'They are removed from every transaction. This can’t be undone.',
+    );
 
     return (
         <Card>
@@ -235,24 +239,46 @@ function TagsSection() {
                 </Button>
             </CardHeader>
             <CardContent>
-                <div className="mb-4 flex items-center">
-                    <DataTableSearch
-                        filterKey="name"
-                        columnFilters={columnFilters}
-                        onColumnFiltersChange={setColumnFilters}
-                    />
-                </div>
+                <ConfirmDeleteDialog />
                 <DataTable
                     paginationKey="settingsTags"
                     columns={tagColumns}
-                    data={tags}
-                    onDelete={(row) => {
-                        const ids = row.map((r) => r.original.id);
-                        deleteTags.mutate({ ids });
-                    }}
-                    disabled={isDisabled}
+                    data={tagsQuery.data ?? []}
+                    getRowId={(tag) => tag.id}
+                    isLoading={tagsQuery.isLoading}
+                    busy={deleteTags.isPending}
+                    onRowClick={(row) => openTag(row.original.id)}
                     columnFilters={columnFilters}
                     onColumnFiltersChange={setColumnFilters}
+                    toolbar={
+                        <DataTableSearch
+                            filterKey="name"
+                            placeholder="Search tags..."
+                            columnFilters={columnFilters}
+                            onColumnFiltersChange={setColumnFilters}
+                        />
+                    }
+                    bulkActions={(selected, clearSelection) => (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            // Not returned: the button would show a spinner
+                            // while the confirm dialog is open.
+                            onClick={() => {
+                                void confirmDelete().then((ok) => {
+                                    if (!ok) return;
+                                    deleteTags.mutate(
+                                        { ids: selected.map((tag) => tag.id) },
+                                        { onSuccess: clearSelection },
+                                    );
+                                });
+                            }}
+                        >
+                            <Trash2 aria-hidden="true" className="size-4" />
+                            Delete
+                        </Button>
+                    )}
                 />
             </CardContent>
         </Card>

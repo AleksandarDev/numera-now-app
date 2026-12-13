@@ -1,13 +1,15 @@
 'use client';
 
-import type { ColumnFiltersState, Row } from '@tanstack/react-table';
-import { Upload } from 'lucide-react';
+import type { ColumnFiltersState } from '@tanstack/react-table';
+import { format } from 'date-fns';
+import { FileText, Upload } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
 import { DateFilter } from '@/components/date-filter';
 import { DocumentDropzone } from '@/components/document-dropzone';
+import { type FilterChip, FilterChips } from '@/components/filter-chips';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -26,7 +28,6 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
 import { AuditHistoryPanel } from '@/features/audit/components/audit-history-panel';
 import { useCreateStandaloneDocument } from '@/features/documents/api/use-create-standalone-document';
 import { useGetAllDocuments } from '@/features/documents/api/use-get-all-documents';
@@ -38,7 +39,8 @@ import {
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
-import { getColumns, type ResponseType } from './columns';
+import { DocumentActions } from './actions';
+import { formatFileSize, getColumns, type ResponseType } from './columns';
 
 export default function DocumentsPage() {
     const [showUploadSheet, setShowUploadSheet] = useState(false);
@@ -109,13 +111,6 @@ export default function DocumentsPage() {
         [deleteDocument, confirmDelete],
     );
 
-    const handleRowClick = (row: Row<ResponseType>) => {
-        const doc = row.original;
-        if (doc.transactionId) {
-            openTransaction(doc.transactionId, 'documents');
-        }
-    };
-
     const handleHistory = useCallback((documentId: string) => {
         setHistoryDocumentId(documentId);
     }, []);
@@ -131,21 +126,76 @@ export default function DocumentsPage() {
         [isDeleting, handleDownload, handleDelete, handleHistory],
     );
 
-    const skeletonColumns = useMemo(
-        () =>
-            columns.map((column) => ({
-                ...column,
-                cell: () => (
-                    <Skeleton className="h-[14px] w-[100%] rounded-sm" />
-                ),
-            })),
-        [columns],
-    );
+    const searchFilter = columnFilters.find(
+        (filter) => filter.id === 'fileName',
+    )?.value;
+    const filterChips: FilterChip[] = [
+        typeof searchFilter === 'string' && searchFilter
+            ? {
+                  id: 'search',
+                  label: `Search: ${searchFilter}`,
+                  onRemove: () =>
+                      setColumnFilters((prev) =>
+                          prev.filter((filter) => filter.id !== 'fileName'),
+                      ),
+              }
+            : null,
+        selectedTypeFilter !== 'all'
+            ? {
+                  id: 'type',
+                  label: `Type: ${
+                      documentTypes.find(
+                          (type) => type.id === selectedTypeFilter,
+                      )?.name ?? '…'
+                  }`,
+                  onRemove: () => setSelectedTypeFilter('all'),
+              }
+            : null,
+        showUnattachedOnly
+            ? {
+                  id: 'unattached',
+                  label: 'Not attached',
+                  onRemove: () => setShowUnattachedOnly(false),
+              }
+            : null,
+    ].filter((chip) => chip !== null);
 
-    const tableColumns = isInitialLoading ? skeletonColumns : columns;
-    const tableData = isInitialLoading
-        ? (Array.from({ length: 10 }, () => ({})) as ResponseType[])
-        : documents;
+    const clearFilters = () => {
+        setColumnFilters([]);
+        setSelectedTypeFilter('all');
+        setShowUnattachedOnly(false);
+    };
+
+    const renderCard = (doc: ResponseType) => (
+        <div className="flex items-start gap-3">
+            <FileText
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            />
+            <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="truncate font-medium">{doc.fileName}</p>
+                <p className="truncate text-sm text-muted-foreground">
+                    {[
+                        doc.documentTypeName || 'Unknown',
+                        formatFileSize(doc.fileSize),
+                        format(new Date(doc.uploadedAt), 'MMM d, yyyy'),
+                    ].join(' · ')}
+                </p>
+                {!doc.transactionId && (
+                    <p className="text-sm text-muted-foreground">
+                        Not attached
+                    </p>
+                )}
+            </div>
+            <DocumentActions
+                documentId={doc.id}
+                onDownload={handleDownload}
+                onDelete={handleDelete}
+                onHistory={handleHistory}
+                isDeleting={isDeleting}
+            />
+        </div>
+    );
 
     return (
         <PageShell>
@@ -165,68 +215,91 @@ export default function DocumentsPage() {
             />
             <Card>
                 <CardContent className="pt-2">
-                    {/* Filters */}
-                    <div className="mb-6 space-y-4">
-                        <div className="flex flex-wrap gap-4">
-                            <DataTableSearch
-                                filterKey="fileName"
-                                placeholder="Search documents..."
-                                columnFilters={columnFilters}
-                                onColumnFiltersChange={setColumnFilters}
-                            />
-                            <div className="w-[180px]">
-                                <Label className="sr-only">Document Type</Label>
-                                <Select
-                                    value={selectedTypeFilter}
-                                    onValueChange={setSelectedTypeFilter}
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="All types" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">
-                                            All types
-                                        </SelectItem>
-                                        {documentTypes.map((type) => (
-                                            <SelectItem
-                                                key={type.id}
-                                                value={type.id}
-                                            >
-                                                {type.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <DateFilter />
-
-                            <Button
-                                variant={
-                                    showUnattachedOnly ? 'default' : 'outline'
-                                }
-                                onClick={() =>
-                                    setShowUnattachedOnly(!showUnattachedOnly)
-                                }
-                            >
-                                {showUnattachedOnly
-                                    ? 'Showing Unattached'
-                                    : 'Show Unattached Only'}
-                            </Button>
-                        </div>
-                    </div>
-
-                    {/* Documents Table with Pagination */}
                     <DataTable
                         paginationKey="documents"
-                        autoResetPageIndex={false}
-                        columns={tableColumns}
-                        data={tableData}
-                        disabled={isInitialLoading || isDeleting}
-                        loading={isDeleting}
-                        onRowClick={handleRowClick}
+                        pageResetKey={[
+                            selectedTypeFilter,
+                            showUnattachedOnly,
+                            period.from,
+                            period.to,
+                        ].join('|')}
+                        columns={columns}
+                        data={documents}
+                        getRowId={(doc) => doc.id}
+                        isLoading={isInitialLoading}
+                        busy={isDeleting}
+                        // Opens the transaction the document is attached to.
+                        canClickRow={(doc) => Boolean(doc.transactionId)}
+                        onRowClick={(row) => {
+                            if (row.original.transactionId) {
+                                openTransaction(
+                                    row.original.transactionId,
+                                    'documents',
+                                );
+                            }
+                        }}
+                        renderCard={(row) => renderCard(row.original)}
                         columnFilters={columnFilters}
                         onColumnFiltersChange={setColumnFilters}
+                        toolbar={
+                            <div className="flex flex-wrap gap-2">
+                                <DataTableSearch
+                                    filterKey="fileName"
+                                    placeholder="Search documents..."
+                                    columnFilters={columnFilters}
+                                    onColumnFiltersChange={setColumnFilters}
+                                />
+                                <div className="w-[180px]">
+                                    <Select
+                                        value={selectedTypeFilter}
+                                        onValueChange={(value) =>
+                                            setSelectedTypeFilter(
+                                                value || 'all',
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger aria-label="Document type">
+                                            <SelectValue placeholder="All types" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">
+                                                All types
+                                            </SelectItem>
+                                            {documentTypes.map((type) => (
+                                                <SelectItem
+                                                    key={type.id}
+                                                    value={type.id}
+                                                >
+                                                    {type.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <DateFilter />
+                                <Button
+                                    variant={
+                                        showUnattachedOnly
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    aria-pressed={showUnattachedOnly}
+                                    onClick={() =>
+                                        setShowUnattachedOnly(
+                                            !showUnattachedOnly,
+                                        )
+                                    }
+                                >
+                                    Not attached only
+                                </Button>
+                            </div>
+                        }
+                        chips={
+                            <FilterChips
+                                chips={filterChips}
+                                onClearAll={clearFilters}
+                            />
+                        }
                     />
                 </CardContent>
             </Card>

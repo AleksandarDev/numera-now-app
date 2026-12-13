@@ -3,8 +3,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import type { InferResponseType } from 'hono';
-import { ArrowUpDown, FileText, Link2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { FileText, Link2 } from 'lucide-react';
 import type { client } from '@/lib/hono';
 import { DocumentActions } from './actions';
 
@@ -13,7 +12,7 @@ export type ResponseType = InferResponseType<
     200
 >['data'][0];
 
-function formatFileSize(bytes: number): string {
+export function formatFileSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -36,19 +35,7 @@ export const getColumns = ({
 }: GetColumnsProps): ColumnDef<ResponseType>[] => [
     {
         accessorKey: 'fileName',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    File Name
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'File Name',
         cell: ({ row }) => {
             return (
                 <div className="flex items-center gap-2">
@@ -62,57 +49,23 @@ export const getColumns = ({
     },
     {
         accessorKey: 'documentTypeName',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Type
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Type',
         cell: ({ row }) => {
             return row.getValue('documentTypeName') || 'Unknown';
         },
     },
     {
         accessorKey: 'fileSize',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Size
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Size',
+        meta: { cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
             return formatFileSize(row.getValue('fileSize'));
         },
     },
     {
         accessorKey: 'uploadedAt',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Uploaded
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Uploaded',
+        meta: { cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
             return format(new Date(row.getValue('uploadedAt')), 'MMM d, yyyy');
         },
@@ -153,7 +106,9 @@ export const getColumns = ({
     },
     {
         id: 'actions',
-        header: () => <div className="text-right">Actions</div>,
+        header: () => <span className="sr-only">Actions</span>,
+        enableHiding: false,
+        meta: { align: 'right' },
         cell: ({ row }) => {
             return (
                 <DocumentActions

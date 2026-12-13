@@ -1,6 +1,5 @@
 import { ChevronRight } from 'lucide-react';
 import { AccountName } from '@/components/account-name';
-import { Amount } from '@/components/amount';
 import type { ValidationIssue } from './validation';
 import { ValidationIndicator } from './validation-indicator';
 
@@ -23,7 +22,6 @@ type AccountColumnProps = {
     creditAccountCode?: string | null;
     creditAccountIsOpen?: boolean | null;
     creditAccountType?: string | null;
-    amount: number;
     debitAccount?: string | null;
     debitAccountCode?: string | null;
     debitAccountIsOpen?: boolean | null;
@@ -39,7 +37,6 @@ export const AccountColumn = ({
     creditAccountCode,
     creditAccountIsOpen,
     creditAccountType,
-    amount,
     debitAccount,
     debitAccountCode,
     debitAccountIsOpen,
@@ -63,14 +60,13 @@ export const AccountColumn = ({
         );
     };
 
-    // Legacy single-account transaction: keep the amount in the same grid
-    // column as double-entry rows so amounts line up down the table.
+    // Legacy single-account transaction
     if (account)
         return (
-            <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
-                <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                     {accountIsOpen === false && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                             <ValidationIndicator
                                 message={`Account "${account}" is closed/inactive`}
                                 severity="warning"
@@ -82,8 +78,6 @@ export const AccountColumn = ({
                     )}
                     <AccountName account={account} accountCode={accountCode} />
                 </div>
-                <span aria-hidden="true" />
-                <Amount value={amount} tone="negative" pill />
             </div>
         );
 
@@ -92,8 +86,8 @@ export const AccountColumn = ({
         const debitIssues = getDebitAccountIssues();
 
         return (
-            <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
-                <div className="flex items-center gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                     {creditAccountIsOpen === false && (
                         <ValidationIndicator
                             message={`Credit account "${creditAccount}" is closed/inactive`}
@@ -119,10 +113,11 @@ export const AccountColumn = ({
                         accountCode={creditAccountCode}
                     />
                 </div>
-                <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <Amount value={amount} tone="negative" pill />
-                <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <div className="flex items-center gap-2">
+                <ChevronRight
+                    aria-label="to"
+                    className="size-4 min-w-4 text-muted-foreground"
+                />
+                <div className="flex min-w-0 items-center gap-2">
                     {debitAccountIsOpen === false && (
                         <ValidationIndicator
                             message={`Debit account "${debitAccount}" is closed/inactive`}
@@ -158,9 +153,9 @@ export const AccountColumn = ({
         const debitIssues = getDebitAccountIssues();
 
         return (
-            <div className="grid grid-cols-[1fr_12px_auto_12px_1fr] gap-2 items-center">
+            <div className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] items-center gap-2">
                 {creditAccount ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                         {creditAccountIsOpen === false && (
                             <ValidationIndicator
                                 message={`Credit account "${creditAccount}" is closed/inactive`}
@@ -191,7 +186,7 @@ export const AccountColumn = ({
                         />
                     </div>
                 ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                         <ValidationIndicator
                             message="Missing credit account. Both credit and debit accounts are required for proper double-entry accounting."
                             severity="warning"
@@ -201,11 +196,12 @@ export const AccountColumn = ({
                         </p>
                     </div>
                 )}
-                <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-                <Amount value={amount} tone="negative" pill />
-                <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
+                <ChevronRight
+                    aria-label="to"
+                    className="size-4 min-w-4 text-muted-foreground"
+                />
                 {debitAccount ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                         {debitAccountIsOpen === false && (
                             <ValidationIndicator
                                 message={`Debit account "${debitAccount}" is closed/inactive`}
@@ -236,7 +232,7 @@ export const AccountColumn = ({
                         />
                     </div>
                 ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                         <ValidationIndicator
                             message="Missing debit account. Both credit and debit accounts are required for proper double-entry accounting."
                             severity="warning"
@@ -252,12 +248,12 @@ export const AccountColumn = ({
 
     // No accounts specified at all
     return (
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
             <ValidationIndicator
                 message="Transaction has no accounts specified. Accounts are required."
                 severity="error"
             />
-            <Amount value={amount} tone="negative" pill />
+            <p className="text-sm text-secondary-foreground">No accounts</p>
         </div>
     );
 };

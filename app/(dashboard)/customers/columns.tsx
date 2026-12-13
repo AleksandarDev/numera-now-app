@@ -3,7 +3,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import type { InferResponseType } from 'hono';
 import {
-    ArrowUpDown,
     Building2,
     ExternalLink,
     MoreHorizontal,
@@ -12,7 +11,6 @@ import {
 import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -30,33 +28,7 @@ export type ResponseType = InferResponseType<
     200
 >['data'][0];
 
-// Separate select column for conditional rendering
-export const selectColumn: ColumnDef<ResponseType> = {
-    id: 'select',
-    header: ({ table }) => (
-        <Checkbox
-            checked={
-                table.getIsAllPageRowsSelected() ||
-                (table.getIsSomePageRowsSelected() && 'indeterminate')
-            }
-            onCheckedChange={(value) =>
-                table.toggleAllPageRowsSelected(!!value)
-            }
-            aria-label="Select all"
-        />
-    ),
-    cell: ({ row }) => (
-        <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
-        />
-    ),
-    enableSorting: false,
-    enableHiding: false,
-};
-
-const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
+export const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
     const [ConfirmDialog, confirm] = useConfirm(
         'Are you sure?',
         'You are about to delete this customer.',
@@ -107,7 +79,7 @@ const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
     );
 };
 
-const CustomerAvatar = ({ customer }: { customer: ResponseType }) => {
+export const CustomerAvatar = ({ customer }: { customer: ResponseType }) => {
     const displayName = customer.friendlyName || customer.name;
     const initial = displayName.trim().charAt(0).toUpperCase() || '?';
 
@@ -142,41 +114,8 @@ const formatWebsiteLabel = (website: string) => {
 
 export const columns: ColumnDef<ResponseType>[] = [
     {
-        id: 'select',
-        header: ({ table }) => (
-            <Checkbox
-                checked={table.getIsAllPageRowsSelected()}
-                onCheckedChange={(value) =>
-                    table.toggleAllPageRowsSelected(!!value)
-                }
-                aria-label="Select all"
-            />
-        ),
-        cell: ({ row }) => (
-            <Checkbox
-                checked={row.getIsSelected()}
-                onCheckedChange={(value) => row.toggleSelected(!!value)}
-                aria-label="Select row"
-            />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-    },
-    {
         accessorKey: 'name',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Name
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Name',
         cell: ({ row }) => {
             const displayName = row.original.friendlyName || row.original.name;
 
@@ -265,26 +204,19 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'transactionCount',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Transactions
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
-        cell: ({ row }) => {
-            const count = row.getValue('transactionCount') as number;
-            return <div>{count}</div>;
-        },
+        header: 'Transactions',
+        meta: { align: 'right' },
+        cell: ({ row }) => (
+            <span className="tabular-nums">
+                {row.getValue<number>('transactionCount')}
+            </span>
+        ),
     },
     {
         id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        enableHiding: false,
+        meta: { cellClassName: 'w-12' },
         cell: ActionsCell,
     },
 ];

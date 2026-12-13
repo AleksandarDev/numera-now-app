@@ -2,11 +2,18 @@ import type * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+function Table({
+    className,
+    containerClassName,
+    ...props
+}: React.ComponentProps<'table'> & {
+    /** Classes for the scrolling wrapper, e.g. a max height. */
+    containerClassName?: string;
+}) {
     return (
         <div
             data-slot="table-container"
-            className="relative w-full overflow-auto"
+            className={cn('relative w-full overflow-auto', containerClassName)}
         >
             <table
                 data-slot="table"

@@ -2,12 +2,14 @@
 
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Archive, Download, FileText, Loader2, MoreHorizontal, Plus } from 'lucide-react';
+import { parseAsString, useQueryState } from 'nuqs';
 import { Suspense, useState } from 'react';
 import { toast } from 'sonner';
 import { AccountFilter } from '@/components/account-filter';
 import { CustomerFilter } from '@/components/customer-filter';
 import { DataTableSearch } from '@/components/data-table-search';
 import { DateFilter } from '@/components/date-filter';
+import { type FilterChip, FilterChips } from '@/components/filter-chips';
 import { ImportCard } from '@/components/import/import-card';
 import { ImportButton } from '@/components/import-button';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
@@ -17,15 +19,16 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useGetAccount } from '@/features/accounts/api/use-get-account';
 import { useSelectImportAccounts } from '@/features/accounts/hooks/use-select-import-accounts';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
 import { lookupCustomerByIban } from '@/features/customers/api/use-lookup-customer-by-iban';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { useBulkCreateTransactions } from '@/features/transactions/api/use-bulk-create-transactions';
 import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { convertAmountToMiliunits } from '@/lib/utils';
 import { TransactionsDataTable } from './TransactionsDataTable';
@@ -310,9 +313,16 @@ function TransactionsImportView({
 export default function TransactionsPage() {
     const [importResults, setImportResults] = useState(INITIAL_IMPORT_RESULTS);
     const [variant, setVariant] = useState<VARIANTS>(VARIANTS.LIST);
-    const [bulkDeleteMode, setBulkDeleteMode] = useState(false);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+    const [customerId, setCustomerId] = useQueryState(
+        'customerId',
+        parseAsString,
+    );
+    const [accountId, setAccountId] = useQueryState('accountId', parseAsString);
     const transactionsQuery = useGetTransactions();
+    // Both are already loaded by the filter pickers.
+    const customersQuery = useGetCustomers();
+    const accountQuery = useGetAccount(accountId ?? undefined);
 
     const newTransaction = useNewTransaction();
 
@@ -336,64 +346,49 @@ export default function TransactionsPage() {
             return;
         }
 
-        const exportRows = filteredTransactions.map((transaction) => ({
-            date: new Date(transaction.date).toISOString().split('T')[0],
-            payee: transaction.payeeCustomerName || transaction.payee || '',
-            amount: transaction.amount.toFixed(2),
-            status: transaction.splitSummary?.status ?? transaction.status,
-            account:
-                transaction.account ||
-                transaction.creditAccount ||
-                transaction.debitAccount ||
-                '',
-            notes: transaction.notes || '',
-        }));
-
-        const filenameDate = new Date().toISOString().split('T')[0];
-        if (format === 'csv') {
-            const headers = ['Date', 'Payee', 'Amount', 'Status', 'Account', 'Notes'];
-            const escape = (value: string) =>
-                value.includes(',') || value.includes('"') || value.includes('\n')
-                    ? `"${value.replace(/"/g, '""')}"`
-                    : value;
-            const content = [
-                headers.join(','),
-                ...exportRows.map((row) =>
-                    [row.date, row.payee, row.amount, row.status, row.account, row.notes]
-                        .map((item) => escape(String(item)))
-                        .join(','),
-                ),
-            ].join('\n');
-            const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `transactions-export-${filenameDate}.csv`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-        } else {
-            const markdown = [
-                '| Date | Payee | Amount | Status | Account | Notes |',
-                '|---|---|---:|---|---|---|',
-                ...exportRows.map(
-                    (row) =>
-                        `| ${row.date} | ${row.payee || '-'} | ${row.amount} | ${row.status} | ${row.account || '-'} | ${row.notes || '-'} |`,
-                ),
-            ].join('\n');
-            const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `transactions-export-${filenameDate}.md`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-        }
-
+        downloadTransactionsExport(filteredTransactions, format);
         toast.success(`Exported ${filteredTransactions.length} transactions`);
+    };
+
+    const searchFilter = columnFilters.find(
+        (filter) => filter.id === 'payeeCustomerName',
+    )?.value;
+    const customerName = customersQuery.data?.find(
+        (customer) => customer.id === customerId,
+    )?.name;
+    const filterChips: FilterChip[] = [
+        typeof searchFilter === 'string' && searchFilter
+            ? {
+                  id: 'search',
+                  label: `Search: ${searchFilter}`,
+                  onRemove: () =>
+                      setColumnFilters((prev) =>
+                          prev.filter(
+                              (filter) => filter.id !== 'payeeCustomerName',
+                          ),
+                      ),
+              }
+            : null,
+        customerId
+            ? {
+                  id: 'customer',
+                  label: `Customer: ${customerName ?? '…'}`,
+                  onRemove: () => void setCustomerId(null),
+              }
+            : null,
+        accountId
+            ? {
+                  id: 'account',
+                  label: `Account: ${accountQuery.data?.name ?? '…'}`,
+                  onRemove: () => void setAccountId(null),
+              }
+            : null,
+    ].filter((chip) => chip !== null);
+
+    const clearFilters = () => {
+        setColumnFilters([]);
+        void setCustomerId(null);
+        void setAccountId(null);
     };
 
     const onUpload = (results: typeof INITIAL_IMPORT_RESULTS) => {
@@ -478,35 +473,13 @@ export default function TransactionsPage() {
                                     <FileText className="mr-2 h-4 w-4" />
                                     Export Markdown
                                 </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    onClick={() =>
-                                        setBulkDeleteMode(!bulkDeleteMode)
-                                    }
-                                >
-                                    {bulkDeleteMode
-                                        ? 'Cancel bulk delete'
-                                        : 'Bulk delete'}
-                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
                 }
             />
             <Card>
-                <CardContent className="space-y-4 pt-2">
-                    <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-start">
-                        <DataTableSearch
-                            filterKey="payeeCustomerName"
-                            placeholder="Filter transactions..."
-                            columnFilters={columnFilters}
-                            onColumnFiltersChange={setColumnFilters}
-                            className="w-full md:w-[220px]"
-                        />
-                        <CustomerFilter />
-                        <AccountFilter />
-                        <DateFilter />
-                    </div>
+                <CardContent className="pt-2">
                     <Suspense
                         fallback={
                             <div className="flex h-[500px] w-full items-center justify-center">
@@ -515,9 +488,28 @@ export default function TransactionsPage() {
                         }
                     >
                         <TransactionsDataTable
-                            bulkDeleteMode={bulkDeleteMode}
                             columnFilters={columnFilters}
                             onColumnFiltersChange={setColumnFilters}
+                            toolbar={
+                                <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-start">
+                                    <DataTableSearch
+                                        filterKey="payeeCustomerName"
+                                        placeholder="Filter transactions..."
+                                        columnFilters={columnFilters}
+                                        onColumnFiltersChange={setColumnFilters}
+                                        className="w-full md:w-[220px]"
+                                    />
+                                    <CustomerFilter />
+                                    <AccountFilter />
+                                    <DateFilter />
+                                </div>
+                            }
+                            chips={
+                                <FilterChips
+                                    chips={filterChips}
+                                    onClearAll={clearFilters}
+                                />
+                            }
                         />
                     </Suspense>
                 </CardContent>

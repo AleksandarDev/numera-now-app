@@ -10,14 +10,31 @@ import {
     getSortedRowModel,
     type PaginationState,
     type Row,
+    type RowData,
+    type RowSelectionState,
     type SortingState,
+    type Table as TanstackTable,
+    type Updater,
     useReactTable,
+    type VisibilityState,
 } from '@tanstack/react-table';
-import { ChevronLeft, ChevronRight, Trash } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import * as React from 'react';
+import { DataTableBulkBar } from '@/components/data-table-bulk-bar';
+import { DataTableColumnHeader } from '@/components/data-table-column-header';
+import { DataTableViewOptions } from '@/components/data-table-view-options';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
     Table,
     TableBody,
@@ -26,310 +43,712 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { useConfirm } from '@/hooks/use-confirm';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
+
+declare module '@tanstack/react-table' {
+    interface ColumnMeta<TData extends RowData, TValue> {
+        /** The column's name in the columns menu, when `header` isn't a string. */
+        label?: string;
+        /** Right-align numbers and amounts. */
+        align?: 'left' | 'right';
+        headerClassName?: string;
+        cellClassName?: string;
+    }
+}
+
+const PAGE_SIZES = [10, 25, 50, 100];
+/** Rows per page in the mobile card list when the table sizes pages to the screen. */
+const CARD_PAGE_SIZE = 20;
+const SKELETON_ROWS = ['a', 'b', 'c', 'd', 'e', 'f'];
+const SELECT_COLUMN_ID = 'select';
 
 interface DataTableProps<TData, TValue> {
     columns: ColumnDef<TData, TValue>[];
     data: TData[];
-    onDelete?: (rows: Row<TData>[]) => void;
+    /** A stable id per row, so the selection survives sorting and refetches. */
+    getRowId?: (row: TData) => string;
+    /** Opens the row. Rows are focusable and open on Enter as well. */
     onRowClick?: (row: Row<TData>) => void;
-    disabled?: boolean;
-    loading?: boolean;
+    /** Rows that can't be opened get no pointer and ignore clicks. */
+    canClickRow?: (row: TData) => boolean;
+    /**
+     * Actions for the selected rows. When set, every row gets a checkbox and
+     * a bar with these actions floats at the bottom while rows are selected.
+     */
+    bulkActions?: (
+        rows: TData[],
+        clearSelection: () => void,
+    ) => React.ReactNode;
+    /** Content of a row's card in the list shown below the `md` breakpoint. */
+    renderCard?: (row: Row<TData>) => React.ReactNode;
+    /** Search and filters, shown above the table next to the columns menu. */
+    toolbar?: React.ReactNode;
+    /** Active filters, shown under the toolbar. */
+    chips?: React.ReactNode;
+    /** First load: shows placeholder rows. */
+    isLoading?: boolean;
+    /** Work in progress on the rows, e.g. a bulk delete: dims the table. */
+    busy?: boolean;
     getRowClassName?: (row: TData) => string;
+    /** Fit as many rows as the screen has room for, instead of a page size picker. */
     autoPageSize?: boolean;
     rowHeight?: number;
+    /** Prefix for the page and page size in the URL. */
     paginationKey?: string;
-    autoResetPageIndex?: boolean;
+    /** Returns to page 1 whenever this changes, e.g. server-side filters. */
+    pageResetKey?: string;
     columnFilters?: ColumnFiltersState;
-    onColumnFiltersChange?: (
-        updater:
-            | ColumnFiltersState
-            | ((prev: ColumnFiltersState) => ColumnFiltersState),
-    ) => void;
+    onColumnFiltersChange?: (updater: Updater<ColumnFiltersState>) => void;
+    /** Columns hidden until the user shows them. */
+    initialColumnVisibility?: VisibilityState;
+    emptyState?: React.ReactNode;
+}
+
+/** The "select all" checkbox: checked, unchecked or partly checked. */
+function getPageSelectionState<TData>(table: TanstackTable<TData>) {
+    if (table.getIsAllPageRowsSelected()) return true;
+    return table.getIsSomePageRowsSelected() ? 'indeterminate' : false;
+}
+
+function getSelectColumn<TData, TValue>(): ColumnDef<TData, TValue> {
+    return {
+        id: SELECT_COLUMN_ID,
+        header: ({ table }) => (
+            <Checkbox
+                checked={getPageSelectionState(table)}
+                onCheckedChange={(value) =>
+                    table.toggleAllPageRowsSelected(Boolean(value))
+                }
+                aria-label="Select all rows on this page"
+            />
+        ),
+        cell: ({ row }) => (
+            <Checkbox
+                checked={row.getIsSelected()}
+                onCheckedChange={(value) => row.toggleSelected(Boolean(value))}
+                aria-label="Select row"
+            />
+        ),
+        enableSorting: false,
+        enableHiding: false,
+        meta: { headerClassName: 'w-10', cellClassName: 'w-10' },
+    };
+}
+
+/** Column visibility, remembered per table on this device. */
+function useColumnVisibility(
+    tableKey: string | undefined,
+    initial: VisibilityState | undefined,
+) {
+    const storageKey = tableKey ? `numera.table.${tableKey}.columns` : null;
+    const initialRef = React.useRef(initial ?? {});
+    const [visibility, setVisibility] = React.useState<VisibilityState>(
+        initialRef.current,
+    );
+
+    React.useEffect(() => {
+        if (!storageKey) return;
+        try {
+            const saved = window.localStorage.getItem(storageKey);
+            if (saved) {
+                setVisibility({ ...initialRef.current, ...JSON.parse(saved) });
+            }
+        } catch {
+            // Unreadable storage: keep the defaults.
+        }
+    }, [storageKey]);
+
+    const update = React.useCallback(
+        (updater: Updater<VisibilityState>) => {
+            setVisibility((prev) => {
+                const next =
+                    typeof updater === 'function' ? updater(prev) : updater;
+                if (storageKey) {
+                    try {
+                        window.localStorage.setItem(
+                            storageKey,
+                            JSON.stringify(next),
+                        );
+                    } catch {
+                        // Storage full or blocked: the choice lasts this visit.
+                    }
+                }
+                return next;
+            });
+        },
+        [storageKey],
+    );
+
+    return [visibility, update] as const;
+}
+
+const shouldIgnoreRowClick = (target: HTMLElement | null) =>
+    Boolean(
+        target?.closest(
+            'button, a, input, select, textarea, label, [role="button"], [role="menuitem"], [role="checkbox"], [data-row-interactive]',
+        ),
+    );
+
+function getAriaSort<TData>(table: TanstackTable<TData>, columnId: string) {
+    const column = table.getColumn(columnId);
+    if (!column?.getCanSort()) return undefined;
+    const sorted = column.getIsSorted();
+    return sorted === 'asc'
+        ? 'ascending'
+        : sorted === 'desc'
+          ? 'descending'
+          : 'none';
 }
 
 export function DataTable<TData, TValue>({
     columns,
     data,
-    onDelete,
+    getRowId,
     onRowClick,
-    disabled,
-    loading,
+    canClickRow,
+    bulkActions,
+    renderCard,
+    toolbar,
+    chips,
+    isLoading = false,
+    busy = false,
     getRowClassName,
     autoPageSize = false,
-    rowHeight = 44.5,
+    rowHeight = 48,
     paginationKey,
-    autoResetPageIndex = true,
+    pageResetKey,
     columnFilters: columnFiltersProp,
     onColumnFiltersChange,
+    initialColumnVisibility,
+    emptyState,
 }: DataTableProps<TData, TValue>) {
-    const [ConfirmationDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to perform a bulk delete.',
-    );
+    const isDesktop = useMediaQuery('(min-width: 768px)', true);
+    const cardMode = Boolean(renderCard) && !isDesktop;
+    const selectable = Boolean(bulkActions);
 
-    const tableWrapperRef = React.useRef<HTMLDivElement>(null);
-    const tableHeaderRef = React.useRef<HTMLTableSectionElement | null>(null);
-    const paginationRef = React.useRef<HTMLDivElement>(null);
+    const wrapperRef = React.useRef<HTMLDivElement>(null);
+    const footerRef = React.useRef<HTMLDivElement>(null);
+
     const [sorting, setSorting] = React.useState<SortingState>([]);
     const [internalColumnFilters, setInternalColumnFilters] =
         React.useState<ColumnFiltersState>([]);
-    const [rowSelection, setRowSelection] = React.useState({});
+    const [rowSelection, setRowSelection] = React.useState<RowSelectionState>(
+        {},
+    );
+    const [columnVisibility, setColumnVisibility] = useColumnVisibility(
+        paginationKey,
+        initialColumnVisibility,
+    );
     const columnFilters = columnFiltersProp ?? internalColumnFilters;
     const handleColumnFiltersChange =
         onColumnFiltersChange ?? setInternalColumnFilters;
-    const pageQueryKey = paginationKey ? `${paginationKey}Page` : 'page';
-    const pageSizeQueryKey = paginationKey
-        ? `${paginationKey}PageSize`
-        : 'pageSize';
-    const [pageParam, setPageParam] = useQueryState(
-        pageQueryKey,
+
+    const [page, setPage] = useQueryState(
+        paginationKey ? `${paginationKey}Page` : 'page',
         parseAsInteger.withDefault(1),
     );
     const [pageSizeParam, setPageSizeParam] = useQueryState(
-        pageSizeQueryKey,
-        parseAsInteger.withDefault(10),
+        paginationKey ? `${paginationKey}PageSize` : 'pageSize',
+        parseAsInteger.withDefault(PAGE_SIZES[0]),
     );
+    const [fittedPageSize, setFittedPageSize] = React.useState(PAGE_SIZES[0]);
 
+    const pageSize = autoPageSize
+        ? cardMode
+            ? CARD_PAGE_SIZE
+            : fittedPageSize
+        : Math.max(1, pageSizeParam);
     const pagination = React.useMemo<PaginationState>(
-        () => ({
-            pageIndex: Math.max(0, pageParam - 1),
-            pageSize: Math.max(1, pageSizeParam),
-        }),
-        [pageParam, pageSizeParam],
+        () => ({ pageIndex: Math.max(0, page - 1), pageSize }),
+        [page, pageSize],
     );
 
     const handlePaginationChange = React.useCallback(
-        (
-            updater:
-                | PaginationState
-                | ((prev: PaginationState) => PaginationState),
-        ) => {
+        (updater: Updater<PaginationState>) => {
             const next =
                 typeof updater === 'function' ? updater(pagination) : updater;
-            void setPageParam(next.pageIndex + 1);
-            void setPageSizeParam(next.pageSize);
+            void setPage(next.pageIndex > 0 ? next.pageIndex + 1 : null);
+            if (!autoPageSize && next.pageSize !== pagination.pageSize) {
+                void setPageSizeParam(
+                    next.pageSize === PAGE_SIZES[0] ? null : next.pageSize,
+                );
+            }
         },
-        [pagination, setPageParam, setPageSizeParam],
+        [autoPageSize, pagination, setPage, setPageSizeParam],
     );
 
-    const recalcPageSize = React.useCallback(() => {
-        if (!autoPageSize) return;
-        if (!tableWrapperRef.current || !tableHeaderRef.current) return;
-
-        const tableTop = tableWrapperRef.current.getBoundingClientRect().top;
-        const headerHeight =
-            tableHeaderRef.current.getBoundingClientRect().height;
-        const paginationHeight =
-            paginationRef.current?.getBoundingClientRect().height ?? 0;
-        const availableHeight =
-            window.innerHeight - tableTop - paginationHeight;
-        const nextPageSize = Math.max(
-            1,
-            Math.floor((availableHeight - headerHeight) / rowHeight),
-        );
-
-        if (nextPageSize !== pageSizeParam) {
-            void setPageSizeParam(nextPageSize);
-        }
-    }, [autoPageSize, pageSizeParam, rowHeight, setPageSizeParam]);
-
-    React.useEffect(() => {
-        if (!autoPageSize) return;
-
-        // Get the thead element from the table wrapper
-        tableHeaderRef.current =
-            tableWrapperRef.current?.querySelector('thead') ?? null;
-
-        recalcPageSize();
-        const handleResize = () => recalcPageSize();
-        window.addEventListener('resize', handleResize);
-
-        const observer = new ResizeObserver(() => recalcPageSize());
-        if (tableWrapperRef.current) {
-            observer.observe(tableWrapperRef.current);
-        }
-        if (tableHeaderRef.current) {
-            observer.observe(tableHeaderRef.current);
-        }
-        if (paginationRef.current) {
-            observer.observe(paginationRef.current);
-        }
-
-        return () => {
-            window.removeEventListener('resize', handleResize);
-            observer.disconnect();
-        };
-    }, [autoPageSize, recalcPageSize]);
+    const tableColumns = React.useMemo(
+        () =>
+            selectable
+                ? [getSelectColumn<TData, TValue>(), ...columns]
+                : columns,
+        [columns, selectable],
+    );
 
     const table = useReactTable({
         data,
-        columns,
+        columns: tableColumns,
+        getRowId: getRowId ? (row) => getRowId(row) : undefined,
         getCoreRowModel: getCoreRowModel(),
         getPaginationRowModel: getPaginationRowModel(),
-        autoResetPageIndex,
-        onSortingChange: setSorting,
         getSortedRowModel: getSortedRowModel(),
-        onColumnFiltersChange: handleColumnFiltersChange,
         getFilteredRowModel: getFilteredRowModel(),
+        // Page resets are handled below, so a background refetch keeps the page.
+        autoResetPageIndex: false,
+        enableRowSelection: selectable,
+        onSortingChange: setSorting,
+        onColumnFiltersChange: handleColumnFiltersChange,
         onRowSelectionChange: setRowSelection,
+        onColumnVisibilityChange: setColumnVisibility,
         onPaginationChange: handlePaginationChange,
         state: {
             sorting,
             columnFilters,
             rowSelection,
+            columnVisibility,
             pagination,
         },
     });
 
-    const shouldIgnoreRowClick = (target: HTMLElement | null) => {
-        if (!target) return false;
-        return Boolean(
-            target.closest(
-                'button, a, input, select, textarea, label, [role="button"], [role="menuitem"], [data-row-interactive]',
-            ),
-        );
-    };
+    // A new search, filter or sort order starts again from page 1.
+    const resetSignature = JSON.stringify([
+        columnFilters,
+        sorting,
+        pageResetKey ?? null,
+    ]);
+    const lastResetSignature = React.useRef(resetSignature);
+    React.useEffect(() => {
+        if (lastResetSignature.current === resetSignature) return;
+        lastResetSignature.current = resetSignature;
+        void setPage(null);
+    }, [resetSignature, setPage]);
+
+    // Stay within the pages there are, e.g. after deleting the last rows.
+    const pageCount = table.getPageCount();
+    React.useEffect(() => {
+        if (isLoading || pageCount === 0) return;
+        if (pagination.pageIndex >= pageCount) {
+            void setPage(pageCount > 1 ? pageCount : null);
+        }
+    }, [isLoading, pageCount, pagination.pageIndex, setPage]);
+
+    const fitPageSize = React.useCallback(() => {
+        if (!autoPageSize || cardMode) return;
+        const wrapper = wrapperRef.current;
+        if (!wrapper) return;
+
+        const rect = wrapper.getBoundingClientRect();
+        const headerHeight =
+            wrapper.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+        // Everything under the rows: the pager, then the padding of each
+        // surrounding box up to <main>, whose padding leaves room for the
+        // mobile tab bar. The bulk bar doesn't count; it only shows while
+        // rows are selected.
+        const root = wrapper.parentElement;
+        const footer = footerRef.current;
+        let below = footer
+            ? footer.getBoundingClientRect().bottom - rect.bottom
+            : 0;
+        let node: HTMLElement | null = root;
+        while (node?.parentElement && node.tagName !== 'MAIN') {
+            const parent: HTMLElement = node.parentElement;
+            if (parent.tagName === 'MAIN') {
+                below += Number.parseFloat(
+                    getComputedStyle(parent).paddingBottom,
+                );
+            } else {
+                below +=
+                    parent.getBoundingClientRect().bottom -
+                    node.getBoundingClientRect().bottom;
+            }
+            node = parent;
+        }
+        const available =
+            window.innerHeight -
+            (rect.top + window.scrollY) -
+            headerHeight -
+            below -
+            // Table borders, plus a little room for rounding.
+            6;
+        setFittedPageSize(Math.max(5, Math.floor(available / rowHeight)));
+    }, [autoPageSize, cardMode, rowHeight]);
+
+    React.useEffect(() => {
+        if (!autoPageSize || cardMode) return;
+        fitPageSize();
+        window.addEventListener('resize', fitPageSize);
+        const observer = new ResizeObserver(fitPageSize);
+        if (footerRef.current) observer.observe(footerRef.current);
+        return () => {
+            window.removeEventListener('resize', fitPageSize);
+            observer.disconnect();
+        };
+    }, [autoPageSize, cardMode, fitPageSize]);
+
+    const rows = table.getRowModel().rows;
+    const visibleColumns = table.getVisibleLeafColumns();
+    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const clearSelection = () => table.resetRowSelection();
+    const isClickable = (row: Row<TData>) =>
+        Boolean(onRowClick) && (canClickRow?.(row.original) ?? true);
+
+    const rowInteraction = (row: Row<TData>) =>
+        isClickable(row)
+            ? {
+                  tabIndex: 0,
+                  onClick: (event: React.MouseEvent<HTMLElement>) => {
+                      if (shouldIgnoreRowClick(event.target as HTMLElement)) {
+                          return;
+                      }
+                      onRowClick?.(row);
+                  },
+                  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onRowClick?.(row);
+                      }
+                  },
+              }
+            : {};
+
+    // Clicking around a row's checkbox selects it too: a bigger target.
+    const toggleFromCell =
+        (row: Row<TData>) => (event: React.MouseEvent<HTMLElement>) => {
+            if ((event.target as HTMLElement).closest('button')) return;
+            row.toggleSelected();
+        };
+
+    const empty = emptyState ?? (
+        <EmptyState
+            title={columnFilters.length > 0 ? 'No matches' : 'Nothing here yet'}
+            description={
+                columnFilters.length > 0 ? 'Try a different search.' : undefined
+            }
+        />
+    );
+
+    const showPageSize =
+        !autoPageSize && !isLoading && data.length > PAGE_SIZES[0];
+    const showPager = !isLoading && pageCount > 1;
 
     return (
-        <div>
-            <ConfirmationDialog />
-            {onDelete &&
-                table.getFilteredSelectedRowModel().rows.length > 0 && (
-                    <div className="flex items-center py-4">
-                        <Button
-                            disabled={disabled}
-                            size="sm"
-                            variant="outline"
-                            className="ml-auto"
-                            // Not returned: the button would show a spinner
-                            // while the confirm dialog is open.
-                            onClick={() => {
-                                void confirm().then((ok) => {
-                                    if (!ok) return;
-                                    onDelete(
-                                        table.getFilteredSelectedRowModel()
-                                            .rows,
-                                    );
-                                    table.resetRowSelection();
-                                });
+        <div className="flex flex-col gap-3">
+            {(toolbar || !cardMode) && (
+                <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">{toolbar}</div>
+                    {!cardMode && <DataTableViewOptions table={table} />}
+                </div>
+            )}
+            {chips}
+
+            <div
+                ref={wrapperRef}
+                aria-busy={isLoading || busy}
+                className={cn(
+                    'transition-opacity',
+                    busy && 'pointer-events-none opacity-60',
+                )}
+            >
+                {cardMode && renderCard ? (
+                    <ul className="divide-y rounded-md border">
+                        {selectable && rows.length > 0 && (
+                            <li className="flex items-center gap-3 px-3 py-2 text-sm text-muted-foreground">
+                                <Checkbox
+                                    checked={getPageSelectionState(table)}
+                                    onCheckedChange={(value) =>
+                                        table.toggleAllPageRowsSelected(
+                                            Boolean(value),
+                                        )
+                                    }
+                                    aria-label="Select all rows on this page"
+                                />
+                                Select all
+                            </li>
+                        )}
+                        {isLoading ? (
+                            SKELETON_ROWS.map((key) => (
+                                <li key={key} className="space-y-2 p-3">
+                                    <Skeleton className="h-4 w-2/3" />
+                                    <Skeleton className="h-3 w-1/3" />
+                                </li>
+                            ))
+                        ) : rows.length ? (
+                            rows.map((row) => (
+                                <li
+                                    key={row.id}
+                                    data-state={
+                                        row.getIsSelected()
+                                            ? 'selected'
+                                            : undefined
+                                    }
+                                    className={cn(
+                                        'flex items-start gap-3 p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=selected]:bg-muted',
+                                        isClickable(row) &&
+                                            'cursor-pointer active:bg-muted/50',
+                                        getRowClassName?.(row.original),
+                                    )}
+                                    {...rowInteraction(row)}
+                                >
+                                    {selectable && (
+                                        // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control; the label widens its touch target
+                                        <label className="-m-3 mr-0 flex self-stretch p-3 pr-0">
+                                            <Checkbox
+                                                className="mt-0.5"
+                                                checked={row.getIsSelected()}
+                                                onCheckedChange={(value) =>
+                                                    row.toggleSelected(
+                                                        Boolean(value),
+                                                    )
+                                                }
+                                                aria-label="Select row"
+                                            />
+                                        </label>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                        {renderCard(row)}
+                                    </div>
+                                </li>
+                            ))
+                        ) : (
+                            <li>{empty}</li>
+                        )}
+                    </ul>
+                ) : (
+                    <div className="rounded-md border">
+                        <Table
+                            containerClassName={cn(
+                                'rounded-md',
+                                // Long pages scroll inside the table, so the
+                                // header stays in view.
+                                !autoPageSize &&
+                                    'md:max-h-[calc(100dvh-12rem)]',
+                            )}
+                        >
+                            <TableHeader className="[&_tr]:border-0">
+                                {table.getHeaderGroups().map((headerGroup) => (
+                                    <TableRow
+                                        key={headerGroup.id}
+                                        className="hover:bg-transparent"
+                                    >
+                                        {headerGroup.headers.map((header) => {
+                                            const { columnDef } = header.column;
+                                            return (
+                                                <TableHead
+                                                    key={header.id}
+                                                    aria-sort={getAriaSort(
+                                                        table,
+                                                        header.column.id,
+                                                    )}
+                                                    className={cn(
+                                                        'sticky top-0 z-10 h-10 bg-card text-sm shadow-[inset_0_-1px_0_hsl(var(--border))]',
+                                                        columnDef.meta
+                                                            ?.align ===
+                                                            'right' &&
+                                                            'text-right',
+                                                        columnDef.meta
+                                                            ?.headerClassName,
+                                                    )}
+                                                >
+                                                    {header.isPlaceholder ? null : typeof columnDef.header ===
+                                                      'string' ? (
+                                                        <DataTableColumnHeader
+                                                            column={
+                                                                header.column
+                                                            }
+                                                            title={
+                                                                columnDef.header
+                                                            }
+                                                        />
+                                                    ) : (
+                                                        flexRender(
+                                                            columnDef.header,
+                                                            header.getContext(),
+                                                        )
+                                                    )}
+                                                </TableHead>
+                                            );
+                                        })}
+                                    </TableRow>
+                                ))}
+                            </TableHeader>
+                            <TableBody>
+                                {isLoading ? (
+                                    SKELETON_ROWS.map((key) => (
+                                        <TableRow
+                                            key={key}
+                                            className="hover:bg-transparent"
+                                        >
+                                            {visibleColumns.map((column) => (
+                                                <TableCell
+                                                    key={column.id}
+                                                    className="px-4 py-3"
+                                                >
+                                                    {column.id ===
+                                                        SELECT_COLUMN_ID ||
+                                                    column.id ===
+                                                        'actions' ? null : (
+                                                        <Skeleton className="h-4 w-full max-w-32" />
+                                                    )}
+                                                </TableCell>
+                                            ))}
+                                        </TableRow>
+                                    ))
+                                ) : rows.length ? (
+                                    rows.map((row) => (
+                                        <TableRow
+                                            key={row.id}
+                                            data-state={
+                                                row.getIsSelected()
+                                                    ? 'selected'
+                                                    : undefined
+                                            }
+                                            className={cn(
+                                                'focus-visible:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                                                isClickable(row) &&
+                                                    'cursor-pointer',
+                                                getRowClassName?.(row.original),
+                                            )}
+                                            {...rowInteraction(row)}
+                                        >
+                                            {row
+                                                .getVisibleCells()
+                                                .map((cell) => {
+                                                    const meta =
+                                                        cell.column.columnDef
+                                                            .meta;
+                                                    const isSelect =
+                                                        cell.column.id ===
+                                                        SELECT_COLUMN_ID;
+                                                    return (
+                                                        <TableCell
+                                                            key={cell.id}
+                                                            data-row-interactive={
+                                                                isSelect ||
+                                                                undefined
+                                                            }
+                                                            onClick={
+                                                                isSelect
+                                                                    ? toggleFromCell(
+                                                                          row,
+                                                                      )
+                                                                    : undefined
+                                                            }
+                                                            className={cn(
+                                                                'px-4 py-2',
+                                                                isSelect &&
+                                                                    'cursor-default',
+                                                                meta?.align ===
+                                                                    'right' &&
+                                                                    'text-right',
+                                                                meta?.cellClassName,
+                                                            )}
+                                                        >
+                                                            {flexRender(
+                                                                cell.column
+                                                                    .columnDef
+                                                                    .cell,
+                                                                cell.getContext(),
+                                                            )}
+                                                        </TableCell>
+                                                    );
+                                                })}
+                                        </TableRow>
+                                    ))
+                                ) : (
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableCell
+                                            colSpan={visibleColumns.length}
+                                        >
+                                            {empty}
+                                        </TableCell>
+                                    </TableRow>
+                                )}
+                            </TableBody>
+                        </Table>
+                    </div>
+                )}
+            </div>
+
+            <div
+                ref={footerRef}
+                className={cn(
+                    'flex flex-wrap items-center justify-between gap-3',
+                    // A steady height, so fitting rows to the screen doesn't jump.
+                    autoPageSize && 'min-h-9',
+                    !showPageSize && !showPager && !autoPageSize && 'hidden',
+                )}
+            >
+                {showPageSize ? (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span id={`${paginationKey ?? 'table'}-page-size`}>
+                            Rows per page
+                        </span>
+                        <Select
+                            value={String(pageSize)}
+                            onValueChange={(value) => {
+                                if (value) table.setPageSize(Number(value));
                             }}
                         >
-                            <Trash className="size-4 mr-2" />
-                            Delete (
-                            {table.getFilteredSelectedRowModel().rows.length})
+                            <SelectTrigger
+                                aria-labelledby={`${paginationKey ?? 'table'}-page-size`}
+                                className="h-8 w-[4.5rem]"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {PAGE_SIZES.map((size) => (
+                                    <SelectItem key={size} value={String(size)}>
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                ) : (
+                    <span />
+                )}
+                {showPager && (
+                    <div className="flex items-center gap-2">
+                        <span className="text-sm tabular-nums text-muted-foreground">
+                            Page {pagination.pageIndex + 1}
+                        </span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="px-2"
+                            aria-label="Previous page"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                        >
+                            <ChevronLeft className="size-4" />
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="px-2"
+                            aria-label="Next page"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                        >
+                            <ChevronRight className="size-4" />
                         </Button>
                     </div>
                 )}
-            <div ref={tableWrapperRef} className="rounded-md border">
-                <Table>
-                    <TableHeader>
-                        {table.getHeaderGroups().map((headerGroup) => (
-                            <TableRow key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => {
-                                    return (
-                                        <TableHead key={header.id}>
-                                            {header.isPlaceholder
-                                                ? null
-                                                : flexRender(
-                                                      header.column.columnDef
-                                                          .header,
-                                                      header.getContext(),
-                                                  )}
-                                        </TableHead>
-                                    );
-                                })}
-                            </TableRow>
-                        ))}
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell
-                                    colSpan={columns.length}
-                                    className="h-24 text-center"
-                                >
-                                    Loading...
-                                </TableCell>
-                            </TableRow>
-                        ) : table.getRowModel().rows?.length ? (
-                            table.getRowModel().rows.map((row) => (
-                                <TableRow
-                                    key={row.id}
-                                    data-state={
-                                        row.getIsSelected() && 'selected'
-                                    }
-                                    className={cn(
-                                        getRowClassName
-                                            ? getRowClassName(row.original)
-                                            : undefined,
-                                        (onDelete || onRowClick) &&
-                                            'cursor-pointer',
-                                    )}
-                                    onClick={(event) => {
-                                        if (
-                                            shouldIgnoreRowClick(
-                                                event.target as HTMLElement | null,
-                                            )
-                                        ) {
-                                            return;
-                                        }
-                                        if (onDelete) {
-                                            row.toggleSelected();
-                                            return;
-                                        }
-                                        onRowClick?.(row);
-                                    }}
-                                >
-                                    {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id}>
-                                            {flexRender(
-                                                cell.column.columnDef.cell,
-                                                cell.getContext(),
-                                            )}
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))
-                        ) : (
-                            <TableRow>
-                                <TableCell colSpan={columns.length}>
-                                    <EmptyState title="No results" />
-                                </TableCell>
-                            </TableRow>
-                        )}
-                    </TableBody>
-                </Table>
             </div>
-            <div
-                ref={paginationRef}
-                className="flex items-center justify-end space-x-2 py-4"
-            >
-                <div className="flex-1 text-sm text-muted-foreground">
-                    {table.getFilteredSelectedRowModel().rows.length} of{' '}
-                    {table.getFilteredRowModel().rows.length} row(s) selected.
-                </div>
 
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="px-2"
-                    onClick={() => table.previousPage()}
-                    disabled={!table.getCanPreviousPage()}
+            {selectable && selectedRows.length > 0 && (
+                <DataTableBulkBar
+                    count={selectedRows.length}
+                    onClear={clearSelection}
                 >
-                    <ChevronLeft className="size-4" />
-                </Button>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="px-2"
-                    onClick={() => table.nextPage()}
-                    disabled={!table.getCanNextPage()}
-                >
-                    <ChevronRight className="size-4" />
-                </Button>
-            </div>
+                    {bulkActions?.(
+                        selectedRows.map((row) => row.original),
+                        clearSelection,
+                    )}
+                </DataTableBulkBar>
+            )}
         </div>
     );
 }

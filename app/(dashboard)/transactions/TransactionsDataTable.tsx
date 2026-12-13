@@ -1,40 +1,55 @@
 'use client';
 
-import type { ColumnFiltersState, Row } from '@tanstack/react-table';
+import type { ColumnFiltersState, Updater } from '@tanstack/react-table';
+import { Download, Trash2 } from 'lucide-react';
+import { parseAsString, useQueryState } from 'nuqs';
+import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { usePeriod } from '@/features/period/use-period';
 import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-delete-transactions';
 import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
-import { columns, type ResponseType, selectColumn } from './columns';
+import { useConfirm } from '@/hooks/use-confirm';
+import { columns, type ResponseType } from './columns';
+import { TransactionCard } from './transaction-card';
 import { hasValidationIssues } from './validation';
 
 type TransactionsDataTableProps = {
-    bulkDeleteMode?: boolean;
+    toolbar?: ReactNode;
+    chips?: ReactNode;
     columnFilters?: ColumnFiltersState;
-    onColumnFiltersChange?: (
-        updater:
-            | ColumnFiltersState
-            | ((prev: ColumnFiltersState) => ColumnFiltersState),
-    ) => void;
+    onColumnFiltersChange?: (updater: Updater<ColumnFiltersState>) => void;
 };
 
 export function TransactionsDataTable({
-    bulkDeleteMode = false,
+    toolbar,
+    chips,
     columnFilters,
     onColumnFiltersChange,
 }: TransactionsDataTableProps) {
     const transactionsQuery = useGetTransactions();
     const bulkDeleteMutation = useBulkDeleteTransactions();
     const { onOpen } = useOpenTransaction();
-    const transactions = transactionsQuery.data || [];
-    // Use isLoading only for initial load (no cached data)
-    // isFetching is true during background refetch but we keep showing cached data
-    const isInitialLoading = transactionsQuery.isLoading;
-    const isDeleting = bulkDeleteMutation.isPending;
+    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
+        'Delete the selected transactions?',
+        'They move to the trash. You can restore them from Settings, under Audit.',
+    );
+    // The hook types a split group's status as a plain string; the rows
+    // carry the same data the columns expect.
+    const transactions = (transactionsQuery.data ?? []) as ResponseType[];
+
+    // The server-side filters: a change starts again from page 1.
+    const [customerId] = useQueryState('customerId', parseAsString);
+    const [accountId] = useQueryState('accountId', parseAsString);
+    const period = usePeriod();
+    const pageResetKey = [customerId, accountId, period.from, period.to].join(
+        '|',
+    );
 
     const getRowClassName = (transaction: ResponseType) => {
-        if (isInitialLoading) return '';
         const displayStatus =
             transaction.splitSummary?.status ?? transaction.status;
         if (displayStatus === 'draft') {
@@ -43,9 +58,7 @@ export function TransactionsDataTable({
         if (transaction.splitType === 'child') {
             return 'bg-muted/30 hover:bg-muted/60';
         }
-        const effectiveStatus =
-            transaction.splitSummary?.status ?? transaction.status;
-        if (effectiveStatus === 'reconciled') {
+        if (displayStatus === 'reconciled') {
             return '';
         }
         return hasValidationIssues(transaction)
@@ -53,42 +66,69 @@ export function TransactionsDataTable({
             : '';
     };
 
-    const handleBulkDelete = (rows: Row<ResponseType>[]) => {
-        const ids = rows.map((row) => row.original.id);
-        bulkDeleteMutation.mutate({ ids });
-    };
-
-    const handleRowClick = (row: Row<ResponseType>) => {
-        onOpen(row.original.id);
-    };
-
-    // Add select column when in bulk delete mode
-    const tableColumns = bulkDeleteMode ? [selectColumn, ...columns] : columns;
-
     return (
-        <DataTable
-            autoPageSize
-            rowHeight={48}
-            paginationKey="transactions"
-            autoResetPageIndex={false}
-            columns={
-                isInitialLoading
-                    ? tableColumns.map((column) => ({
-                          ...column,
-                          cell: () => (
-                              <Skeleton className="h-[14px] w-[100%] rounded-sm" />
-                          ),
-                      }))
-                    : tableColumns
-            }
-            data={isInitialLoading ? Array(5).fill({}) : transactions}
-            disabled={isInitialLoading || isDeleting}
-            loading={isDeleting}
-            onDelete={bulkDeleteMode ? handleBulkDelete : undefined}
-            onRowClick={bulkDeleteMode ? undefined : handleRowClick}
-            getRowClassName={getRowClassName}
-            columnFilters={columnFilters}
-            onColumnFiltersChange={onColumnFiltersChange}
-        />
+        <>
+            <ConfirmDeleteDialog />
+            <DataTable
+                autoPageSize
+                rowHeight={49}
+                paginationKey="transactions"
+                pageResetKey={pageResetKey}
+                columns={columns}
+                data={transactions}
+                getRowId={(transaction) => transaction.id}
+                isLoading={transactionsQuery.isLoading}
+                busy={bulkDeleteMutation.isPending}
+                onRowClick={(row) => onOpen(row.original.id)}
+                getRowClassName={getRowClassName}
+                renderCard={(row) => (
+                    <TransactionCard transaction={row.original} />
+                )}
+                toolbar={toolbar}
+                chips={chips}
+                columnFilters={columnFilters}
+                onColumnFiltersChange={onColumnFiltersChange}
+                bulkActions={(selected, clearSelection) => (
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                                downloadTransactionsExport(selected, 'csv');
+                                toast.success(
+                                    `Exported ${selected.length} transactions`,
+                                );
+                            }}
+                        >
+                            <Download aria-hidden="true" className="size-4" />
+                            Export
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            // Not returned: the button would show a spinner
+                            // while the confirm dialog is open.
+                            onClick={() => {
+                                void confirmDelete().then((ok) => {
+                                    if (!ok) return;
+                                    bulkDeleteMutation.mutate(
+                                        {
+                                            ids: selected.map(
+                                                (transaction) => transaction.id,
+                                            ),
+                                        },
+                                        { onSuccess: clearSelection },
+                                    );
+                                });
+                            }}
+                        >
+                            <Trash2 aria-hidden="true" className="size-4" />
+                            Delete
+                        </Button>
+                    </>
+                )}
+            />
+        </>
     );
 }

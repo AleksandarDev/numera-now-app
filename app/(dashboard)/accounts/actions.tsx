@@ -48,7 +48,7 @@ export const Actions = ({ id, disabled }: Props) => {
                     render={
                         <Button
                             variant="ghost"
-                            className="size-8 p-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                            className="size-8 p-0 transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-hover:opacity-100 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:data-[open]:opacity-100"
                             aria-label="Account actions"
                         />
                     }
@@ -82,5 +82,3 @@ export const Actions = ({ id, disabled }: Props) => {
         </>
     );
 };
-
-// TODO: FUCK SHIT UP

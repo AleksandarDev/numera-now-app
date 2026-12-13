@@ -19,8 +19,10 @@ import {
 } from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
 
-// Grid layout for ledger table
-const LEDGER_GRID_COLS = 'grid-cols-[140px_1fr_120px_120px_120px]';
+// Grid layout for ledger table. The minimum width keeps the columns readable
+// on phones, where the ledger scrolls sideways.
+const LEDGER_GRID_COLS =
+    'min-w-[640px] grid-cols-[140px_1fr_120px_120px_120px]';
 
 type Props = {
     params: Promise<{
@@ -235,7 +237,7 @@ export default function AccountLedgerPage({ params }: Props) {
                             }
                         />
                     ) : (
-                        <div className="border rounded-md overflow-hidden">
+                        <div className="overflow-x-auto rounded-md border">
                             {/* Table Header */}
                             <div
                                 className={cn(
