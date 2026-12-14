@@ -1,5 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import type { BookkeepingServices } from '../services/bookkeeping-contracts.ts';
+import { registerBookkeepingTools } from './bookkeeping-tools.ts';
 
 import {
     createJsonToolResult,
@@ -31,10 +33,11 @@ import {
 } from './transaction-tools.ts';
 
 export const NUMERA_MCP_SERVER_NAME = 'numera-now';
-export const NUMERA_MCP_SERVER_VERSION = '0.1.0';
+export const NUMERA_MCP_SERVER_VERSION = '0.2.0';
 
 export type NumeraMcpServerOptions = {
     readServices?: McpReadServices;
+    bookkeeping?: BookkeepingServices;
     mutationServices?: McpMutationServices;
     callFinance?: McpFinanceCall;
 };
@@ -42,17 +45,20 @@ export type NumeraMcpServerOptions = {
 export const registerBaseMcpTools = (
     server: McpServer,
     context: NumeraMcpContext,
+    services?: McpReadServices,
 ) => {
     server.registerTool(
         'numera_whoami',
         {
             title: 'Current Numera User',
             description:
-                'Return the authenticated Numera user scope for this MCP session.',
-            inputSchema: z.object({}),
+                'Check user ID, own firm label and granted scopes before writing.',
+            inputSchema: z.strictObject({}),
             outputSchema: z.object({
                 userId: z.string(),
                 source: z.literal(MCP_SOURCE),
+                scopes: z.array(z.string()),
+                accountLabel: z.string(),
             }),
             annotations: {
                 readOnlyHint: true,
@@ -63,6 +69,10 @@ export const registerBaseMcpTools = (
             createJsonToolResult({
                 userId: context.userId,
                 source: context.source,
+                scopes: context.authInfo.scopes,
+                accountLabel:
+                    (await services?.getAccountLabel?.(context.userId)) ??
+                    context.userId,
             }),
     );
 };
@@ -76,7 +86,7 @@ export const createNumeraMcpServer = (
         version: NUMERA_MCP_SERVER_VERSION,
     });
 
-    registerBaseMcpTools(server, context);
+    registerBaseMcpTools(server, context, options.readServices);
     if (options.readServices) {
         registerReadMcpTools(server, context, options.readServices);
     }
@@ -84,6 +94,8 @@ export const createNumeraMcpServer = (
         registerMutationMcpTools(server, context, options.mutationServices);
     }
 
+    if (options.bookkeeping)
+        registerBookkeepingTools(server, context, options.bookkeeping);
     const call = options.callFinance;
     if (call) {
         registerTransactionMcpReadTools(server, call);

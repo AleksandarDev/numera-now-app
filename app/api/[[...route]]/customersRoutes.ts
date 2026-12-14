@@ -4,14 +4,9 @@ import { and, asc, desc, eq, exists, inArray, ne, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
-
 import { db } from '@/db/drizzle';
 import { auditEvents, customerIbans, customers } from '@/db/schema';
 import { type AuditAction, writeAuditEvent } from '@/lib/audit';
-import {
-    fetchCustomerAvatarImage,
-    normalizeCustomerWebsite,
-} from '@/lib/customer-favicon';
 import {
     createCustomerIbanRestorePatch,
     createCustomerIbanSoftDeletePatch,
@@ -24,6 +19,10 @@ import {
     type SnapshotRecord,
 } from '@/lib/customer-lifecycle';
 import {
+    missingRequiredFields,
+    requiredProfileFields,
+} from '@/lib/customer-profile';
+import {
     createCustomerPayload,
     updateCustomerPayload,
 } from '@/lib/finance-record-schemas';
@@ -32,21 +31,13 @@ import {
     getAuth,
     getFinanceRouteSource,
 } from '@/lib/finance-route-auth';
+import { prepareCustomerWriteValues } from '@/lib/services/customer-profile';
 import { listCustomers } from '@/lib/services/finance-entities';
 
 type DeletedMode = 'include' | 'only';
 type CustomerRow = typeof customers.$inferSelect;
 type CustomerIbanRow = typeof customerIbans.$inferSelect;
 type CustomerUpdate = Partial<typeof customers.$inferInsert>;
-
-const requiredProfileFields = [
-    'name',
-    'vatNumber',
-    'address',
-    'contactEmail',
-    'contactTelephone',
-    'country',
-] as const;
 
 const customerLifecycleSchema = z.object({
     reason: z.string().max(500).optional(),
@@ -57,13 +48,8 @@ const customerRevertSchema = customerLifecycleSchema.extend({
 });
 
 type CustomerPatch = z.infer<typeof updateCustomerPayload>;
-type CustomerWebsiteFields = {
-    website?: string | null;
-    avatarImage?: string | null;
-};
-
 const isCustomerComplete = (customer: CustomerPatch) =>
-    requiredProfileFields.every((field) => Boolean(customer[field]));
+    missingRequiredFields(customer).length === 0;
 
 const isCustomerCompleteAfterPatch = (values: CustomerPatch) => {
     const checks = requiredProfileFields.map((field) =>
@@ -73,51 +59,6 @@ const isCustomerCompleteAfterPatch = (values: CustomerPatch) => {
     );
 
     return sql<boolean>`(${sql.join(checks, sql` AND `)})`;
-};
-
-const prepareCustomerWriteValues = async <Payload extends CustomerPatch>(
-    values: Payload,
-    existingCustomer?: CustomerRow | null,
-): Promise<
-    | {
-          ok: true;
-          values: Payload & CustomerWebsiteFields;
-      }
-    | {
-          ok: false;
-          error: string;
-      }
-> => {
-    if (existingCustomer && values.website === undefined) {
-        return { ok: true, values };
-    }
-
-    const submittedWebsite = values.website?.trim() ?? '';
-    const website = normalizeCustomerWebsite(submittedWebsite);
-
-    if (submittedWebsite && !website) {
-        return {
-            ok: false,
-            error: 'Website must be a public http or https URL.',
-        };
-    }
-
-    const shouldFetchAvatar =
-        !!website &&
-        (website !== existingCustomer?.website ||
-            !existingCustomer.avatarImage);
-    const avatarImage = shouldFetchAvatar
-        ? await fetchCustomerAvatarImage(website)
-        : (existingCustomer?.avatarImage ?? null);
-
-    return {
-        ok: true,
-        values: {
-            ...values,
-            website,
-            avatarImage: website ? avatarImage : null,
-        },
-    };
 };
 
 const normalizeIban = (iban: string) => iban.toUpperCase().replace(/\s/g, '');

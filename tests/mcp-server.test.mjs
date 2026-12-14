@@ -187,6 +187,8 @@ test('base MCP server registers authenticated whoami tool', async () => {
         assert.deepEqual(result.structuredContent, {
             userId: 'user_test_123',
             source: MCP_SOURCE,
+            scopes: ['numera:user'],
+            accountLabel: 'user_test_123',
         });
 
         const customersResult = await client.callTool({
@@ -199,7 +201,23 @@ test('base MCP server registers authenticated whoami tool', async () => {
 
         assert.deepEqual(customersResult.structuredContent, {
             entity: 'customers',
-            data: [{ id: 'customer_1', name: 'ACME' }],
+            data: [
+                {
+                    id: 'customer_1',
+                    name: 'ACME',
+                    isComplete: false,
+                    missingRequiredFields: [
+                        'vatNumber',
+                        'address',
+                        'contactEmail',
+                        'contactTelephone',
+                        'country',
+                    ],
+                    missingOptionalFields: [],
+                },
+            ],
+            hasMore: false,
+            nextOffset: null,
         });
         assert.deepEqual(read.calls, [
             {
@@ -208,6 +226,8 @@ test('base MCP server registers authenticated whoami tool', async () => {
                     userId: 'user_test_123',
                     search: 'ACME',
                     limit: 5,
+                    lookahead: true,
+                    includeAvatar: false,
                 },
             },
         ]);
@@ -305,8 +325,23 @@ test('expanded MCP capabilities get tool discovery only after separate consent',
     const calls = [];
     const callFinance = async (route) => {
         calls.push(route);
+        const structuredContent = {
+            status: 200,
+            data: {
+                startDate: '2026-01-01',
+                endDate: '2026-12-10',
+                incomeAccounts: [],
+                expenseAccounts: [],
+                totalIncome: 0,
+                totalExpenses: 0,
+                netIncome: 0,
+            },
+        };
         return {
-            content: [{ type: 'text', text: 'ok' }],
+            content: [
+                { type: 'text', text: JSON.stringify(structuredContent) },
+            ],
+            structuredContent,
         };
     };
     const { client: existingClient } = await connectWithScopes(
@@ -344,4 +379,43 @@ test('expanded MCP capabilities get tool discovery only after separate consent',
             query: { from: '2026-01-01', to: '2026-12-10' },
         },
     ]);
+});
+test('bookkeeping tools respect the independent manage and file-read grants', async (t) => {
+    const names = async (scopes) => {
+        const server = createNumeraMcpServer(
+            createTestContext(['numera:read', ...scopes]),
+            {
+                bookkeeping: {},
+                callFinance: async () => {
+                    throw Error('No requests expected');
+                },
+            },
+        );
+        const client = new Client({ name: 'discovery', version: '1' });
+        const [c, s] = InMemoryTransport.createLinkedPair();
+        await server.connect(s);
+        await client.connect(c);
+        t.after(async () => {
+            await client.close();
+            await server.close();
+        });
+        return (await client.listTools()).tools.map((row) => row.name);
+    };
+    const manage = await names(['numera:manage']);
+    const files = await names(['numera:files:read']);
+    const lifecycle = await names(['numera:write']);
+    for (const name of [
+        'numera_bulk_update_customers',
+        'numera_bulk_update_document_type',
+        'numera_create_document_type',
+        'numera_prepare_document_uploads',
+        'numera_complete_document_uploads',
+    ]) {
+        assert.ok(manage.includes(name));
+        assert.ok(!files.includes(name));
+        assert.ok(!lifecycle.includes(name));
+    }
+    assert.ok(files.includes('numera_verify_document_hashes'));
+    assert.ok(!manage.includes('numera_verify_document_hashes'));
+    assert.ok(!lifecycle.includes('numera_verify_document_hashes'));
 });

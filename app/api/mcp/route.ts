@@ -8,6 +8,7 @@ import { createMcpFinanceCall } from '@/lib/mcp/finance-tool-dispatcher';
 import { handleMcpRequest } from '@/lib/mcp/http';
 import { getMcpOAuthConfig } from '@/lib/mcp/oauth';
 import { createNumeraMcpServer } from '@/lib/mcp/server';
+import { bookkeepingServices } from '@/lib/services/mcp-bookkeeping';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,7 @@ const handleAuthenticatedMcpRequest = (request: Request) => {
         createServer: (context) =>
             createNumeraMcpServer(context, {
                 readServices: defaultMcpReadServices,
+                bookkeeping: bookkeepingServices,
                 mutationServices: defaultMcpMutationServices,
                 callFinance: createMcpFinanceCall(context, (req) =>
                     Promise.resolve(financeApi.fetch(req)),

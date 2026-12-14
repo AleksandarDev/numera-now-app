@@ -3,7 +3,6 @@ import { createId } from '@paralleldrive/cuid2';
 import { aliasedTable, and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
-
 import { db } from '@/db/drizzle';
 import {
     accounts,
@@ -21,6 +20,7 @@ import {
     generateStandaloneUploadUrl,
     generateUploadUrl,
     inspectMcpDocumentUpload,
+    isMcpDocumentPath,
     verifyStoragePathOwnership,
 } from '@/lib/azure-storage';
 import { categorizeDocument } from '@/lib/document-categorization';
@@ -44,6 +44,7 @@ import {
     mcpDocumentUploadSchema,
     readMcpDocumentUpload,
 } from '@/lib/services/mcp-document-upload';
+import { reserveUpload } from '@/lib/services/mcp-upload-reservations';
 
 const getAuthorizedTransaction = async (
     transactionId: string,
@@ -392,8 +393,11 @@ const isOwnedDocumentType = async (id: string, userId: string) => {
 const saveMcpDocument = async (
     intent: NonNullable<ReturnType<typeof readMcpDocumentUpload>>,
     storagePath: string,
+    verified: { sha256: string; blobEtag: string },
 ) => {
     const newDocument = {
+        sha256: verified.sha256,
+        blobEtag: verified.blobEtag,
         id: intent.id,
         transactionId: intent.transactionId,
         documentTypeId: intent.documentTypeId,
@@ -421,14 +425,17 @@ const saveMcpDocument = async (
         WITH new_document AS (
             INSERT INTO documents (
                 id, transaction_id, document_type_id, file_name, file_size, mime_type,
-                storage_path, uploaded_by
-            ) VALUES (
+                storage_path, uploaded_by, sha256, blob_etag
+            ) SELECT
                 ${newDocument.id}, ${newDocument.transactionId}, ${newDocument.documentTypeId},
                 ${newDocument.fileName}, ${newDocument.fileSize}, ${newDocument.mimeType},
-                ${newDocument.storagePath}, ${newDocument.uploadedBy}
-            )
+                ${newDocument.storagePath}, ${newDocument.uploadedBy}, ${verified.sha256}, ${verified.blobEtag}
+            WHERE NOT EXISTS (SELECT 1 FROM mcp_upload_requests WHERE id = ${intent.id} AND completed_at IS NOT NULL)
             ON CONFLICT (id) DO NOTHING
             RETURNING id, transaction_id
+        ), finished_request AS (
+            UPDATE mcp_upload_requests SET completed_at=now()
+            WHERE id IN (SELECT id FROM new_document) AND user_id=${intent.userId}
         ), new_link AS (
             INSERT INTO document_transaction_links (id, document_id, transaction_id)
             SELECT ${createId()}, id, transaction_id FROM new_document WHERE transaction_id IS NOT NULL
@@ -498,7 +505,7 @@ const app = new Hono()
             }
             return ctx.json(
                 {
-                    error: 'Choose a type from numera_list_document_types. If you have no types, add one in Numera Settings under Document Types.',
+                    error: 'Choose a type from numera_list_document_types. Use numera_create_document_type when authorized to add a type.',
                 },
                 400,
             );
@@ -508,9 +515,43 @@ const app = new Hono()
         }
 
         try {
+            const reservation = await reserveUpload(
+                actor.userId,
+                input,
+                documentTypeId,
+            );
+            if (!reservation)
+                return ctx.json(
+                    {
+                        error: 'Retry key already used with different metadata.',
+                    },
+                    409,
+                );
+            if (reservation.completed) {
+                const existing = await getAuthorizedDocument({
+                    id: reservation.id,
+                    userId: actor.userId,
+                    requireUploader: true,
+                });
+                if (!existing)
+                    return ctx.json(
+                        { error: 'This upload has been removed.' },
+                        409,
+                    );
+                return ctx.json({
+                    data: {
+                        completed: true,
+                        documentId: existing.id,
+                        sha256: existing.sha256,
+                        blobEtag: existing.blobEtag,
+                    },
+                });
+            }
+            const { idempotencyKey: _key, ...file } = input;
             const { uploadExpiresAt, uploadId, storagePath } =
                 createMcpDocumentUpload({
-                    ...input,
+                    ...file,
+                    id: reservation.id,
                     userId: actor.userId,
                     transactionId: input.transactionId ?? null,
                     documentTypeId,
@@ -562,7 +603,10 @@ const app = new Hono()
             deleted: 'include',
             requireUploader: true,
         });
-        if (existing) return ctx.json({ data: existing });
+        if (existing)
+            return existing.isDeleted
+                ? ctx.json({ error: 'This upload has been removed.' }, 409)
+                : ctx.json({ data: existing });
         if (
             intent.transactionId &&
             !(await getAuthorizedTransaction(
@@ -589,6 +633,18 @@ const app = new Hono()
                 );
             }
             if (
+                blob.status === 'uploaded' &&
+                intent.sha256 &&
+                blob.sha256 !== intent.sha256
+            ) {
+                return ctx.json(
+                    {
+                        error: 'Uploaded SHA-256 does not match the expected file.',
+                    },
+                    422,
+                );
+            }
+            if (
                 blob.status !== 'uploaded' ||
                 !matchesMcpUploadFormat(blob.header, intent.mimeType)
             ) {
@@ -602,6 +658,7 @@ const app = new Hono()
             const { data, created } = await saveMcpDocument(
                 intent,
                 storagePath,
+                blob,
             );
             if (!data)
                 return ctx.json(
@@ -958,19 +1015,7 @@ const app = new Hono()
 
             if (
                 !doc ||
-                (mcpActor &&
-                    (!verifyStoragePathOwnership(
-                        doc.storagePath,
-                        auth.userId,
-                    ) ||
-                        doc.storagePath
-                            .split('/')
-                            .some(
-                                (part) =>
-                                    !/^[-.\w]+$/u.test(part) ||
-                                    part === '.' ||
-                                    part === '..',
-                            )))
+                (mcpActor && !isMcpDocumentPath(doc.storagePath, auth.userId))
             ) {
                 return ctx.json({ error: 'Document not found.' }, 404);
             }

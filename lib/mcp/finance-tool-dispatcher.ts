@@ -28,6 +28,7 @@ const routePermissions: Record<
         [/^\/documents\/[\w-]+\/download-url$/, MCP_FILE_READ_SCOPE],
     ],
     POST: [
+        [/^\/document-types$/, MCP_MANAGE_SCOPE],
         [/^\/(transactions|accounts|customers|tags)$/, MCP_MANAGE_SCOPE],
         [/^\/transactions\/(bulk-create|create-split)$/, MCP_MANAGE_SCOPE],
         [
@@ -86,6 +87,13 @@ export function createMcpFinanceCall(
         const status = response.status;
         const payload = await response.json().catch(() => undefined);
         if (response.ok) {
+            // Inline icons and internal blob locations can dwarf the actual mutation receipt.
+            if (payload?.data && typeof payload.data === 'object') {
+                if (path.startsWith('/documents/'))
+                    delete payload.data.storagePath;
+                if (path === '/customers' || path.startsWith('/customers/'))
+                    delete payload.data.avatarImage;
+            }
             return createJsonToolResult({
                 status,
                 ...(payload && typeof payload === 'object'

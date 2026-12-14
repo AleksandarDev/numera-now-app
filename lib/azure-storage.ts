@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
     BlobSASPermissions,
     BlobServiceClient,
@@ -254,6 +255,18 @@ export function verifyStoragePathOwnership(
     return storagePath.startsWith(`users/${userId}/`);
 }
 
+export function isMcpDocumentPath(storagePath: string, userId: string) {
+    return (
+        verifyStoragePathOwnership(storagePath, userId) &&
+        storagePath
+            .split('/')
+            .every(
+                (part) =>
+                    /^[-.\w]+$/u.test(part) && part !== '.' && part !== '..',
+            )
+    );
+}
+
 export function generateMcpDocumentUploadUrl(
     storagePath: string,
     expiresOn: Date,
@@ -293,6 +306,7 @@ export function generateMcpDocumentDownloadUrl(storagePath: string): string {
 export async function inspectMcpDocumentUpload(
     storagePath: string,
     expected: { fileSize: number; mimeType: string },
+    cached?: { blobEtag: string | null; sha256: string | null },
 ) {
     const { containerClient } = getAzureClients();
     const blob = containerClient.getBlockBlobClient(storagePath);
@@ -308,12 +322,24 @@ export async function inspectMcpDocumentUpload(
             return { status: 'mismatch' } as const;
         }
 
-        const header = await blob.downloadToBuffer(
-            0,
-            Math.min(expected.fileSize, 1024),
-            { conditions: { ifMatch: properties.etag } },
-        );
-        return { status: 'uploaded', header } as const;
+        if (cached?.blobEtag === properties.etag && cached.sha256) {
+            return {
+                status: 'cached',
+                sha256: cached.sha256,
+                blobEtag: properties.etag,
+            } as const;
+        }
+        const bytes = await blob.downloadToBuffer(0, expected.fileSize, {
+            conditions: { ifMatch: properties.etag },
+        });
+        if (bytes.length !== expected.fileSize)
+            return { status: 'mismatch' } as const;
+        return {
+            status: 'uploaded',
+            header: bytes.subarray(0, 1024),
+            sha256: createHash('sha256').update(bytes).digest('hex'),
+            blobEtag: properties.etag,
+        } as const;
     } catch (error) {
         if (
             typeof error === 'object' &&
