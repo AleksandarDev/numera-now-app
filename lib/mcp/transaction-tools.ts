@@ -129,7 +129,17 @@ export function registerTransactionMcpReadTools(
             title: 'Get Transaction Split Group',
             description:
                 'Read the parent and parts of a transaction split group.',
-            inputSchema: z.object({ splitGroupId: mcpRouteId }),
+            inputSchema: z.strictObject({ splitGroupId: mcpRouteId }),
+            outputSchema: z.object({
+                status: z.number(),
+                data: z.array(
+                    z.looseObject({
+                        id: z.string(),
+                        amount,
+                        splitGroupId: z.string(),
+                    }),
+                ),
+            }),
             annotations: readOnly,
         },
         ({ splitGroupId }) =>
@@ -143,7 +153,18 @@ export function registerTransactionMcpReadTools(
         {
             title: 'Get Transaction Status History',
             description: 'Read the status changes for a transaction.',
-            inputSchema: z.object({ id: mcpRouteId }),
+            inputSchema: z.strictObject({ id: mcpRouteId }),
+            outputSchema: z.object({
+                status: z.number(),
+                data: z.array(
+                    z.looseObject({
+                        transactionId: z.string(),
+                        fromStatus: z.string().nullable(),
+                        toStatus: z.string(),
+                        changedAt: z.string(),
+                    }),
+                ),
+            }),
             annotations: readOnly,
         },
         ({ id }) =>
@@ -158,7 +179,16 @@ export function registerTransactionMcpReadTools(
             title: 'Check Transaction Reconciliation',
             description:
                 'Check the reconciliation conditions for a transaction.',
-            inputSchema: z.object({ id: mcpRouteId }),
+            inputSchema: z.strictObject({ id: mcpRouteId }),
+            outputSchema: z.object({
+                status: z.number(),
+                data: z.looseObject({
+                    isReconciled: z.boolean(),
+                    conditions: z.array(
+                        z.object({ name: z.string(), met: z.boolean() }),
+                    ),
+                }),
+            }),
             annotations: readOnly,
         },
         ({ id }) =>

@@ -2,6 +2,7 @@ import {
     getAccount,
     getCustomer,
     getDocument,
+    getOwnFirmLabel,
     getTag,
     getTransaction,
     listAccounts,
@@ -27,6 +28,7 @@ import type { McpMutationServices } from './mutation-tools.ts';
 import type { McpReadServices } from './read-tools.ts';
 
 export const defaultMcpReadServices: McpReadServices = {
+    getAccountLabel: getOwnFirmLabel,
     listTransactions: (input) =>
         listTransactions(input as Parameters<typeof listTransactions>[0]),
     getTransaction: (input) =>

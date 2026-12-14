@@ -10,10 +10,12 @@ import {
     inArray,
     isNotNull,
     isNull,
+    lt,
     lte,
     max,
     min,
     ne,
+    notInArray,
     or,
     sql,
 } from 'drizzle-orm';
@@ -34,6 +36,7 @@ import {
 } from '@/db/schema';
 import { normalizeAuditEventSource } from '@/lib/audit-query';
 import { generateDownloadUrl } from '@/lib/azure-storage';
+import { requiredProfileFields } from '@/lib/customer-profile';
 import { getDocumentRequirement } from '@/lib/document-requirements';
 import {
     buildTransactionDocumentCounts,
@@ -50,6 +53,7 @@ type Database = typeof db;
 export type ServicePageOptions = {
     limit?: number | null;
     offset?: number | null;
+    lookahead?: boolean;
 };
 
 export type ListAccountsInput = ServicePageOptions & {
@@ -72,6 +76,8 @@ export type ListAuditEventsInput = ServicePageOptions & {
 };
 
 export type ListCustomersInput = ServicePageOptions & {
+    incompleteOnly?: boolean;
+    includeAvatar?: boolean;
     userId: string;
     search?: string | null;
     deleted?: DeletedMode;
@@ -92,6 +98,12 @@ export type ListDocumentsInput = ServicePageOptions & {
     unattached?: boolean | null;
     deleted?: DeletedMode;
     includeDownloadUrl?: boolean;
+    transactionIds?: string[];
+    payeeCustomerId?: string;
+    documentIds?: string[];
+    fileName?: string;
+    sha256?: string;
+    includeSplitGroup?: boolean;
 };
 
 export type ListTagsInput = ServicePageOptions & {
@@ -116,7 +128,9 @@ const applyLimitOffset = <
 ) => {
     let current = query;
     if (typeof options.limit === 'number') {
-        current = current.limit(normalizeEntityLimit(options.limit));
+        current = current.limit(
+            normalizeEntityLimit(options.limit) + (options.lookahead ? 1 : 0),
+        );
     }
     if (typeof options.offset === 'number') {
         current = current.offset(normalizeEntityOffset(options.offset));
@@ -172,6 +186,10 @@ const transactionDeletedFilter = (deleted?: DeletedMode) => {
     return isNull(transactions.deletedAt);
 };
 
+const dateOnly = (value: string | Date | null | undefined) =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const nextDay = (date: Date) => new Date(date.getTime() + 86400000);
+
 const createTransactionAccessFilter = (
     userId: string,
     creditAccounts: ReturnType<typeof aliasedTable<typeof accounts>>,
@@ -223,6 +241,7 @@ export const listAccounts = async (
                 input.showClosed ? undefined : eq(accounts.isOpen, true),
             ),
         )
+        .orderBy(accounts.id)
         .$dynamic();
 
     const data = await applyLimitOffset(query, input);
@@ -289,6 +308,7 @@ export const listTags = async (
         })
         .from(tags)
         .where(eq(tags.userId, input.userId))
+        .orderBy(tags.id)
         .$dynamic();
 
     return applyLimitOffset(query, input);
@@ -311,6 +331,25 @@ export const getTag = async (
     return tag ?? null;
 };
 
+export const getOwnFirmLabel = async (
+    userId: string,
+    database: Database = db,
+) => {
+    const [firm] = await database
+        .select({ name: customers.name, friendlyName: customers.friendlyName })
+        .from(customers)
+        .where(
+            and(
+                eq(customers.userId, userId),
+                eq(customers.isOwnFirm, true),
+                eq(customers.isDeleted, false),
+            ),
+        )
+        .orderBy(customers.id)
+        .limit(1);
+    return firm?.friendlyName || firm?.name;
+};
+
 export const listCustomers = async (
     input: ListCustomersInput,
     database: Database = db,
@@ -322,7 +361,9 @@ export const listCustomers = async (
             name: customers.name,
             friendlyName: customers.friendlyName,
             website: customers.website,
-            avatarImage: customers.avatarImage,
+            ...(input.includeAvatar === false
+                ? {}
+                : { avatarImage: customers.avatarImage }),
             vatNumber: customers.vatNumber,
             address: customers.address,
             contactEmail: customers.contactEmail,
@@ -353,6 +394,14 @@ export const listCustomers = async (
             and(
                 eq(customers.userId, input.userId),
                 customerDeletedFilter(input.deleted),
+                input.incompleteOnly
+                    ? or(
+                          ...requiredProfileFields.map(
+                              (field) =>
+                                  sql`nullif(${customers[field]}, '') IS NULL`,
+                          ),
+                      )
+                    : undefined,
                 input.search
                     ? or(
                           ilike(customers.name, `%${escapedSearch}%`),
@@ -364,7 +413,7 @@ export const listCustomers = async (
             ),
         )
         .groupBy(customers.id)
-        .orderBy(desc(customers.name))
+        .orderBy(desc(customers.name), customers.id)
         .$dynamic();
 
     return applyLimitOffset(query, input);
@@ -414,6 +463,7 @@ export const listCustomerIbans = async (
                 customerIbanDeletedFilter(input.deleted),
             ),
         )
+        .orderBy(customerIbans.id)
         .$dynamic();
 
     return applyLimitOffset(query, input);
@@ -453,7 +503,11 @@ export const listAuditEvents = async (
     }
 
     if (to) {
-        conditions.push(lte(auditEvents.createdAt, to));
+        conditions.push(
+            dateOnly(input.to)
+                ? lt(auditEvents.createdAt, nextDay(to))
+                : lte(auditEvents.createdAt, to),
+        );
     }
 
     if (source) {
@@ -466,7 +520,7 @@ export const listAuditEvents = async (
         .select()
         .from(auditEvents)
         .where(and(...conditions))
-        .orderBy(desc(auditEvents.createdAt))
+        .orderBy(desc(auditEvents.createdAt), auditEvents.id)
         .$dynamic();
 
     return applyLimitOffset(query, {
@@ -479,139 +533,197 @@ export const listDocuments = async (
     input: ListDocumentsInput,
     database: Database = db,
 ) => {
-    const conditions = [eq(documents.uploadedBy, input.userId)];
-    const deletedFilter = documentDeletedFilter(input.deleted);
+    const { userId } = input;
+    const credit = aliasedTable(accounts, 'docCredit');
+    const debit = aliasedTable(accounts, 'docDebit');
+    const visible = database.$with('visible_tx').as(
+        database
+            .select({
+                id: transactions.id,
+                date: transactions.date,
+                payee: transactions.payee,
+                customerId: transactions.payeeCustomerId,
+                groupId: transactions.splitGroupId,
+            })
+            .from(transactions)
+            .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+            .leftJoin(credit, eq(transactions.creditAccountId, credit.id))
+            .leftJoin(debit, eq(transactions.debitAccountId, debit.id))
+            .where(
+                and(
+                    createTransactionAccessFilter(userId, credit, debit),
+                    input.deleted ? undefined : isNull(transactions.deletedAt),
+                ),
+            ),
+    );
+
+    // A stored primary link may predate the link table, or also exist in it.
+    const refs = database.$with('doc_refs').as(
+        database
+            .select({
+                documentId: sql<string>`${documents.id}`.as('document_id'),
+                transactionId: documents.transactionId,
+            })
+            .from(documents)
+            .where(
+                and(
+                    eq(documents.uploadedBy, userId),
+                    isNotNull(documents.transactionId),
+                ),
+            )
+            .union(
+                database
+                    .select({
+                        documentId: documentTransactionLinks.documentId,
+                        transactionId: documentTransactionLinks.transactionId,
+                    })
+                    .from(documentTransactionLinks)
+                    .innerJoin(
+                        documents,
+                        eq(documents.id, documentTransactionLinks.documentId),
+                    )
+                    .where(eq(documents.uploadedBy, userId)),
+            ),
+    );
+    const conditions = [
+        eq(documents.uploadedBy, userId),
+        documentDeletedFilter(input.deleted),
+    ];
     const from = normalizeEntityDate(input.from);
     const to = normalizeEntityDate(input.to);
-
-    if (deletedFilter) conditions.push(deletedFilter);
-
-    if (!input.deleted) {
-        const activeTransactionFilter = or(
-            isNull(documents.transactionId),
-            isNull(transactions.deletedAt),
+    if (from) conditions.push(gte(documents.uploadedAt, from));
+    if (to)
+        conditions.push(
+            dateOnly(input.to)
+                ? lt(documents.uploadedAt, nextDay(to))
+                : lte(documents.uploadedAt, to),
         );
-        if (activeTransactionFilter) {
-            conditions.push(activeTransactionFilter);
-        }
-    }
-
-    if (input.documentTypeId) {
+    if (input.documentTypeId)
         conditions.push(eq(documents.documentTypeId, input.documentTypeId));
-    }
-
-    if (from) {
-        conditions.push(gte(documents.uploadedAt, from));
-    }
-
-    if (to) {
-        conditions.push(lte(documents.uploadedAt, to));
-    }
-
-    if (input.unattached) {
-        const unattachedFilter = and(
-            isNull(documents.transactionId),
-            isNull(documentTransactionLinks.id),
+    if (input.fileName)
+        conditions.push(
+            ilike(documents.fileName, `%${escapeLikePattern(input.fileName)}%`),
         );
-        if (unattachedFilter) {
-            conditions.push(unattachedFilter);
-        }
+    if (input.documentIds)
+        conditions.push(inArray(documents.id, input.documentIds));
+    if (input.sha256) conditions.push(eq(documents.sha256, input.sha256));
+    const withLinks = database.select({ id: refs.documentId }).from(refs);
+    const unattached = notInArray(documents.id, withLinks);
+    if (input.unattached) conditions.push(unattached);
+    else {
+        const match = and(
+            input.transactionIds
+                ? inArray(visible.id, input.transactionIds)
+                : undefined,
+            input.payeeCustomerId
+                ? eq(visible.customerId, input.payeeCustomerId)
+                : undefined,
+        );
+        const matchingGroups = database
+            .select({ groupId: visible.groupId })
+            .from(visible)
+            .where(and(match, isNotNull(visible.groupId)));
+        const linked = database
+            .select({ id: refs.documentId })
+            .from(refs)
+            .innerJoin(visible, eq(refs.transactionId, visible.id))
+            .where(
+                match && input.includeSplitGroup
+                    ? or(match, inArray(visible.groupId, matchingGroups))
+                    : match,
+            );
+        conditions.push(
+            match
+                ? inArray(documents.id, linked)
+                : or(unattached, inArray(documents.id, linked)),
+        );
     }
-
+    // Page unique documents before expanding links. Both steps use one database snapshot.
     const query = database
-        .select({
-            id: documents.id,
-            fileName: documents.fileName,
-            fileSize: documents.fileSize,
-            mimeType: documents.mimeType,
-            documentTypeId: documents.documentTypeId,
-            documentTypeName: documentTypes.name,
-            transactionId: sql<
-                string | null
-            >`coalesce(${documentTransactionLinks.transactionId}, ${documents.transactionId})`,
-            uploadedBy: documents.uploadedBy,
-            uploadedAt: documents.uploadedAt,
-            storagePath: documents.storagePath,
-            isDeleted: documents.isDeleted,
-            deletedAt: documents.deletedAt,
-            deletedBy: documents.deletedBy,
-            deleteReason: documents.deleteReason,
-            restoredAt: documents.restoredAt,
-            restoredBy: documents.restoredBy,
-            restoreReason: documents.restoreReason,
-            transactionDate: transactions.date,
-            transactionPayee: transactions.payee,
-        })
+        .select({ id: documents.id })
         .from(documents)
-        .leftJoin(documentTypes, eq(documents.documentTypeId, documentTypes.id))
+        .where(and(...conditions))
+        .orderBy(desc(documents.uploadedAt), documents.id)
+        .$dynamic();
+    const page = database.$with('doc_page').as(applyLimitOffset(query, input));
+    const sibling = database
+        .select({ id: visible.id, groupId: visible.groupId })
+        .from(visible)
+        .as('sibling');
+    const rows = await database
+        .with(visible, refs, page)
+        .select({
+            document: documents,
+            documentTypeName: documentTypes.name,
+            linkedId: visible.id,
+            transactionDate: visible.date,
+            transactionPayee: visible.payee,
+            inheritedId: sibling.id,
+        })
+        .from(page)
+        .innerJoin(documents, eq(page.id, documents.id))
         .leftJoin(
-            documentTransactionLinks,
-            eq(documentTransactionLinks.documentId, documents.id),
-        )
-        .leftJoin(
-            transactions,
-            eq(
-                transactions.id,
-                sql`coalesce(${documentTransactionLinks.transactionId}, ${documents.transactionId})`,
+            documentTypes,
+            and(
+                eq(documentTypes.id, documents.documentTypeId),
+                eq(documentTypes.userId, userId),
             ),
         )
-        .where(and(...conditions))
-        .orderBy(desc(documents.uploadedAt))
-        .$dynamic();
-
-    const data = await applyLimitOffset(query, input);
-    const documentsById = new Map<
-        string,
-        (typeof data)[number] & {
-            transactionIds: string[];
-            transactionCount: number;
-        }
-    >();
-
-    for (const document of data) {
-        const existing = documentsById.get(document.id);
-        const transactionIds = existing?.transactionIds ?? [];
-        if (
-            document.transactionId &&
-            !transactionIds.includes(document.transactionId)
-        ) {
-            transactionIds.push(document.transactionId);
-        }
-
-        documentsById.set(document.id, {
-            ...(existing ?? document),
-            transactionIds,
-            transactionCount: transactionIds.length,
-        });
+        .leftJoin(refs, eq(refs.documentId, page.id))
+        .leftJoin(visible, eq(visible.id, refs.transactionId))
+        .leftJoin(
+            sibling,
+            and(
+                eq(sibling.groupId, visible.groupId),
+                ne(sibling.id, visible.id),
+            ),
+        )
+        .orderBy(desc(documents.uploadedAt), page.id, visible.id, sibling.id);
+    const grouped = new Map<string, typeof rows>();
+    for (const row of rows) {
+        const group = grouped.get(row.document.id);
+        if (group) group.push(row);
+        else grouped.set(row.document.id, [row]);
     }
-
-    const aggregatedDocuments = [...documentsById.values()];
-
-    if (input.includeDownloadUrl === false) {
-        return aggregatedDocuments;
-    }
-
-    return aggregatedDocuments.map((document) => ({
-        ...document,
-        downloadUrl: generateDownloadUrl(document.storagePath),
-    }));
+    return [...grouped.values()].map((group) => {
+        const { document, documentTypeName } = group[0];
+        const direct = new Set(
+            group.flatMap((row) => (row.linkedId ? [row.linkedId] : [])),
+        );
+        const inherited = new Set(
+            group.flatMap((row) =>
+                row.inheritedId && !direct.has(row.inheritedId)
+                    ? [row.inheritedId]
+                    : [],
+            ),
+        );
+        const primary = group.find(
+            (row) => row.linkedId && row.linkedId === document.transactionId,
+        );
+        return {
+            ...document,
+            documentTypeName,
+            transactionId: primary?.linkedId ?? null,
+            transactionDate: primary?.transactionDate ?? null,
+            transactionPayee: primary?.transactionPayee ?? null,
+            transactionIds: [...direct],
+            transactionCount: direct.size,
+            inheritedTransactionIds: [...inherited].sort(),
+            ...(input.includeDownloadUrl === false
+                ? {}
+                : { downloadUrl: generateDownloadUrl(document.storagePath) }),
+        };
+    });
 };
 
 export const getDocument = async (
-    input: { userId: string; id: string; deleted?: DeletedMode },
+    { id, ...input }: { userId: string; id: string; deleted?: DeletedMode },
     database: Database = db,
 ) => {
-    const [document] = await database
-        .select()
-        .from(documents)
-        .where(
-            and(
-                eq(documents.id, input.id),
-                eq(documents.uploadedBy, input.userId),
-                documentDeletedFilter(input.deleted),
-            ),
-        );
-
+    const [document] = await listDocuments(
+        { ...input, documentIds: [id], includeDownloadUrl: false },
+        database,
+    );
     return document ?? null;
 };
 
@@ -759,12 +871,12 @@ export const listTransactions = async (
                     creditAccounts,
                     debitAccounts,
                 ),
-                gte(transactions.date, startDate),
-                lte(transactions.date, endDate),
+                input.id ? undefined : gte(transactions.date, startDate),
+                input.id ? undefined : lte(transactions.date, endDate),
                 transactionDeletedFilter(input.deleted),
             ),
         )
-        .orderBy(desc(transactions.date))
+        .orderBy(desc(transactions.date), transactions.id)
         .$dynamic();
 
     const data = await applyLimitOffset(query, input);
@@ -842,6 +954,7 @@ export const listTransactions = async (
             .where(
                 and(
                     inArray(documents.transactionId, documentTransactionIds),
+                    eq(documents.uploadedBy, input.userId),
                     eq(documents.isDeleted, false),
                 ),
             );
@@ -862,6 +975,7 @@ export const listTransactions = async (
                         documentTransactionLinks.transactionId,
                         documentTransactionIds,
                     ),
+                    eq(documents.uploadedBy, input.userId),
                     eq(documents.isDeleted, false),
                 ),
             );
@@ -932,7 +1046,7 @@ export const getTransaction = async (
         {
             userId: input.userId,
             id: input.id,
-            deleted: input.deleted ?? 'include',
+            deleted: input.deleted,
             limit: 1,
         },
         database,

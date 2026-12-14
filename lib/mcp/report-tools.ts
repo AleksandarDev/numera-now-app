@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { createJsonErrorToolResult } from './context.ts';
 import type { McpFinanceCall } from './finance-tool-types.ts';
 
+const amount = z
+    .number()
+    .int()
+    .describe('Integer milliunits. 1000 equals one currency unit.');
+const accounts = z.array(
+    z.looseObject({ id: z.string(), name: z.string(), balance: amount }),
+);
 const reportAnnotations = {
     readOnlyHint: true,
     destructiveHint: false,
@@ -18,9 +25,21 @@ export function registerReportMcpReadTools(
             title: 'Get Income Statement',
             description:
                 'Get income, expenses and net income for a date range. The default range is the current year through today.',
-            inputSchema: z.object({
+            inputSchema: z.strictObject({
                 from: z.iso.date().optional(),
                 to: z.iso.date().optional(),
+            }),
+            outputSchema: z.object({
+                status: z.number(),
+                data: z.looseObject({
+                    startDate: z.string(),
+                    endDate: z.string(),
+                    incomeAccounts: accounts,
+                    expenseAccounts: accounts,
+                    totalIncome: amount,
+                    totalExpenses: amount,
+                    netIncome: amount,
+                }),
             }),
             annotations: reportAnnotations,
         },
@@ -45,7 +64,22 @@ export function registerReportMcpReadTools(
             title: 'Get Balance Sheet',
             description:
                 'Get assets, liabilities, and equity as of a date. Defaults to today.',
-            inputSchema: z.object({ asOf: z.iso.date().optional() }),
+            inputSchema: z.strictObject({ asOf: z.iso.date().optional() }),
+            outputSchema: z.object({
+                status: z.number(),
+                data: z.looseObject({
+                    asOfDate: z.string(),
+                    assetAccounts: accounts,
+                    liabilityAccounts: accounts,
+                    equityAccounts: accounts,
+                    totalAssets: amount,
+                    totalLiabilities: amount,
+                    totalEquity: amount,
+                    liabilitiesAndEquity: amount,
+                    difference: amount,
+                    isBalanced: z.boolean(),
+                }),
+            }),
             annotations: reportAnnotations,
         },
         async ({ asOf }) =>

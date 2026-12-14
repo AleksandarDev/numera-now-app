@@ -108,7 +108,8 @@ export default async function AuthorizeMcp({ searchParams }: Props) {
                     {manage && (
                         <li>
                             Create and edit records, import, split and reconcile
-                            transactions, and upload or attach documents.
+                            transactions, create document types, and upload,
+                            classify or attach documents.
                         </li>
                     )}
                     {write && (

@@ -42,7 +42,13 @@ const extensions = {
 } satisfies Record<(typeof MIME_TYPES)[number], string[]>;
 
 const recordId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/u);
-const fileSchema = z.object({
+const fileSchema = z.strictObject({
+    sha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/i)
+        .toLowerCase()
+        .optional()
+        .describe('Expected SHA-256 of the file bytes. Checked at completion.'),
     fileName: z
         .string()
         .trim()
@@ -57,6 +63,15 @@ const fileSchema = z.object({
 });
 
 export const mcpDocumentUploadSchema = fileSchema.extend({
+    idempotencyKey: z
+        .string()
+        .trim()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe(
+            'Stable per-file retry key. Reuse only with identical metadata and bytes.',
+        ),
     documentTypeId: recordId.optional(),
     transactionId: recordId.optional(),
 });
@@ -87,12 +102,14 @@ const getEnvironment = () => process.env.VERCEL_ENV ?? 'local';
 
 export const createMcpDocumentUpload = (
     input: z.infer<typeof fileSchema> &
-        Pick<UploadIntent, 'documentTypeId' | 'transactionId' | 'userId'>,
+        Pick<UploadIntent, 'documentTypeId' | 'transactionId' | 'userId'> & {
+            id?: string;
+        },
     now = Date.now(),
 ) => {
     const intent = uploadIntentSchema.parse({
         ...input,
-        id: createId(),
+        id: input.id ?? createId(),
         expiresAt: now + COMPLETION_MINUTES * 60 * 1000,
         environment: getEnvironment(),
     });

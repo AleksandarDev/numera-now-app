@@ -1,13 +1,17 @@
-import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
-import { createId } from '@paralleldrive/cuid2';
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-
 import { db } from '@/db/drizzle';
 import { documentTypes, insertDocumentTypeSchema } from '@/db/schema';
 import { writeAuditEvent } from '@/lib/audit';
+import {
+    clerkMiddleware,
+    getAuth,
+    getFinanceRouteSource,
+    getMcpFinanceActor,
+} from '@/lib/finance-route-auth';
+import { createDocumentType } from '@/lib/services/document-types';
 
 const writeDocumentTypeAuditEvent = async ({
     action,
@@ -78,42 +82,21 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
-            // Check if document type with same name already exists for user
-            const [existing] = await db
-                .select()
-                .from(documentTypes)
-                .where(
-                    and(
-                        eq(documentTypes.userId, auth.userId),
-                        eq(documentTypes.name, values.name),
-                    ),
-                );
-
-            if (existing) {
-                return ctx.json(
-                    { error: 'Document type with this name already exists.' },
-                    400,
-                );
-            }
-
             try {
-                const [data] = await db
-                    .insert(documentTypes)
-                    .values({
-                        id: createId(),
-                        userId: auth.userId,
-                        ...values,
-                    })
-                    .returning();
-
-                await writeDocumentTypeAuditEvent({
-                    action: 'create',
-                    userId: auth.userId,
-                    after: data,
-                    source: 'document_types_create',
-                });
-
-                return ctx.json({ data }, 201);
+                const result = await createDocumentType(
+                    auth.userId,
+                    values,
+                    getFinanceRouteSource(ctx, 'document_types_create'),
+                );
+                if (!result.created && !getMcpFinanceActor(ctx)) {
+                    return ctx.json(
+                        {
+                            error: 'Document type with this name already exists.',
+                        },
+                        400,
+                    );
+                }
+                return ctx.json(result, result.created ? 201 : 200);
             } catch (error) {
                 console.error('Error creating document type:', error);
                 return ctx.json(

@@ -10,17 +10,16 @@ export type NumeraMcpContext = {
 
 export type JsonToolResultData = Record<string, unknown>;
 
-const toJsonSafeData = (data: JsonToolResultData): JsonToolResultData =>
-    JSON.parse(JSON.stringify(data)) as JsonToolResultData;
-
 export const createJsonToolResult = (data: JsonToolResultData) => {
-    const jsonSafeData = toJsonSafeData(data);
+    // Keep the text fallback byte-for-byte identical to the structured result.
+    const text = JSON.stringify(data);
+    const jsonSafeData = JSON.parse(text) as JsonToolResultData;
 
     return {
         content: [
             {
                 type: 'text' as const,
-                text: JSON.stringify(jsonSafeData),
+                text,
             },
         ],
         structuredContent: jsonSafeData,

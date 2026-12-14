@@ -388,6 +388,8 @@ export const documents = pgTable(
         ),
         // Azure Blob Storage path
         storagePath: text('storage_path').notNull(),
+        sha256: text('sha256'),
+        blobEtag: text('blob_etag'),
         // Uploader user ID
         uploadedBy: text('uploaded_by').notNull(),
         uploadedAt: timestamp('uploaded_at', { mode: 'date' })
@@ -406,6 +408,12 @@ export const documents = pgTable(
         index('documents_transactionid_idx').on(table.transactionId),
         index('documents_documenttypeid_idx').on(table.documentTypeId),
         index('documents_uploadedby_idx').on(table.uploadedBy),
+        index('documents_owner_digest_idx').on(table.uploadedBy, table.sha256),
+        index('documents_owner_page_idx').on(
+            table.uploadedBy,
+            table.uploadedAt,
+            table.id,
+        ),
         index('documents_isdeleted_idx').on(table.isDeleted),
         index('documents_deletedat_idx').on(table.deletedAt),
         index('documents_deletedby_idx').on(table.deletedBy),
@@ -465,7 +473,28 @@ export const documentTransactionLinksRelations = relations(
     }),
 );
 
-export const insertDocumentSchema = createInsertSchema(documents);
+export const insertDocumentSchema = createInsertSchema(documents).omit({
+    sha256: true,
+    blobEtag: true,
+});
+
+// Keep the reservation after a purge so a delayed retry cannot recreate a file.
+export const mcpUploadRequests = pgTable(
+    'mcp_upload_requests',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        keyHash: text('key_hash').notNull(),
+        requestHash: text('request_hash').notNull(),
+        completedAt: timestamp('completed_at', { mode: 'date' }),
+    },
+    (table) => [
+        uniqueIndex('mcp_upload_requests_owner_key_idx').on(
+            table.userId,
+            table.keyHash,
+        ),
+    ],
+);
 
 export const transactions = pgTable(
     'transactions',
