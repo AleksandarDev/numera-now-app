@@ -34,6 +34,7 @@ import {
 } from '@/db/schema';
 import { normalizeAuditEventSource } from '@/lib/audit-query';
 import { generateDownloadUrl } from '@/lib/azure-storage';
+import { getDocumentRequirement } from '@/lib/document-requirements';
 import {
     buildTransactionDocumentCounts,
     type DeletedMode,
@@ -905,15 +906,11 @@ export const listTransactions = async (
         const attachedRequiredCount =
             documentCounts.get(transaction.id)?.requiredTypes.length ?? 0;
         const totalRequiredTypes = requiredDocTypeIds.length;
-        let hasAllRequiredDocuments = true;
-
-        if (totalRequiredTypes > 0) {
-            hasAllRequiredDocuments =
-                minRequiredDocs === 0
-                    ? attachedRequiredCount >= totalRequiredTypes
-                    : attachedRequiredCount >=
-                      Math.min(minRequiredDocs, totalRequiredTypes);
-        }
+        const hasAllRequiredDocuments = getDocumentRequirement({
+            requiredTypes: totalRequiredTypes,
+            minRequired: minRequiredDocs,
+            attachedTypes: attachedRequiredCount,
+        }).met;
 
         return {
             ...transaction,

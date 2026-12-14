@@ -1,6 +1,13 @@
 'use client';
 
-import { AlertCircle, ArrowRight, CheckCircle, Undo2 } from 'lucide-react';
+import {
+    AlertCircle,
+    ArrowRight,
+    CheckCircle,
+    CheckCircle2,
+    Circle,
+    Undo2,
+} from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -15,12 +22,12 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import type { StatusTransition } from '@/features/transactions/hooks/use-status-transition';
+import type { StatusBlocker } from '@/lib/status-transition';
 import {
-    nextTransactionStatus,
     TRANSACTION_STATUS_INFO as STATUS_INFO,
     TRANSACTION_STATUSES as STATUS_ORDER,
     type StatusTone,
-    type TransactionStatus,
     transactionStatusRank,
 } from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
@@ -33,35 +40,78 @@ const currentStepTone: Record<StatusTone, string> = {
     positive: 'border-positive/40 bg-positive-soft text-positive',
 };
 
+/** Requirements that are only about reconciling, not every status. */
+const RECONCILE_ONLY = (blocker: StatusBlocker) =>
+    blocker.id !== 'customer' && blocker.id !== 'accounts';
+
+/** Each thing reconciling needs, done or still to do. */
+function ReconcileChecklist({
+    blockers,
+    checking,
+}: {
+    blockers: StatusBlocker[];
+    checking: boolean;
+}) {
+    const ready = blockers.every((blocker) => blocker.met);
+    return (
+        <div
+            className={cn(
+                'rounded-lg border p-4',
+                ready ? 'bg-muted/30' : 'border-warning/30 bg-warning-soft',
+            )}
+        >
+            <p className="mb-2 text-sm font-medium text-foreground">
+                {checking
+                    ? 'Checking what reconciling needs…'
+                    : ready
+                      ? 'Ready to reconcile'
+                      : 'Before reconciling'}
+            </p>
+            <ul className="space-y-1.5 text-sm">
+                {blockers.map((blocker) => (
+                    <li key={blocker.id} className="flex items-start gap-2">
+                        {blocker.met ? (
+                            <CheckCircle2
+                                className="mt-0.5 size-4 shrink-0 text-positive"
+                                aria-hidden="true"
+                            />
+                        ) : (
+                            <Circle
+                                className="mt-0.5 size-4 shrink-0 text-warning"
+                                aria-hidden="true"
+                            />
+                        )}
+                        <span
+                            className={cn(
+                                blocker.met
+                                    ? 'text-muted-foreground'
+                                    : 'text-foreground',
+                            )}
+                        >
+                            <span className="sr-only">
+                                {blocker.met ? 'Done: ' : 'To do: '}
+                            </span>
+                            {blocker.met ? blocker.label : blocker.action}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 interface StatusProgressionProps {
-    currentStatus: TransactionStatus;
-    onAdvance: (nextStatus: TransactionStatus) => Promise<void>;
+    transition: StatusTransition;
     onUnreconcile?: (reason: string) => Promise<void>;
     onUncomplete?: (reason: string) => Promise<void>;
     disabled?: boolean;
-    autoDraftToPendingEnabled?: boolean;
-    canReconcile?: boolean;
-    reconciliationBlockers?: string[];
-    // Document validation props
-    hasAllRequiredDocuments?: boolean;
-    requiredDocumentTypes?: number;
-    attachedRequiredTypes?: number;
-    minRequiredDocuments?: number;
 }
 
 export function StatusProgression({
-    currentStatus,
-    onAdvance,
+    transition,
     onUnreconcile,
     onUncomplete,
     disabled = false,
-    autoDraftToPendingEnabled = false,
-    canReconcile = true,
-    reconciliationBlockers = [],
-    hasAllRequiredDocuments = true,
-    requiredDocumentTypes = 0,
-    attachedRequiredTypes = 0,
-    minRequiredDocuments = 0,
 }: StatusProgressionProps) {
     const [isAdvancing, setIsAdvancing] = useState(false);
     const [isUnreconciling, setIsUnreconciling] = useState(false);
@@ -71,61 +121,23 @@ export function StatusProgression({
     const [unreconcileReason, setUnreconcileReason] = useState('');
     const [uncompleteReason, setUncompleteReason] = useState('');
 
+    const { current: currentStatus, next: nextStatus } = transition;
     const currentIndex = transactionStatusRank(currentStatus);
-    const nextStatus = nextTransactionStatus(currentStatus);
-
-    // Check if document requirements block progression
-    const getDocumentBlocker = (): string | null => {
-        // Only check when advancing to reconciled
-        if (nextStatus !== 'reconciled') {
-            return null;
-        }
-
-        // No required document types
-        if (requiredDocumentTypes === 0 || hasAllRequiredDocuments) {
-            return null;
-        }
-
-        // Generate appropriate message
-        if (minRequiredDocuments === 0) {
-            const missing = requiredDocumentTypes - attachedRequiredTypes;
-            return `Attach ${missing} more required document type${missing > 1 ? 's' : ''}`;
-        } else {
-            const needed = Math.min(
-                minRequiredDocuments,
-                requiredDocumentTypes,
-            );
-            const stillNeed = needed - attachedRequiredTypes;
-            return `Attach ${stillNeed} more of the ${requiredDocumentTypes} required document types`;
-        }
-    };
-
-    const documentBlocker = getDocumentBlocker();
-    const isDocumentBlocked = documentBlocker !== null;
-
     const isAutoDraftToPendingBlocked =
-        autoDraftToPendingEnabled &&
-        currentStatus === 'draft' &&
-        nextStatus === 'pending';
+        transition.automatic && nextStatus === 'pending';
+    const showChecklist =
+        nextStatus === 'reconciled' &&
+        (transition.checking ||
+            transition.unmet.length > 0 ||
+            transition.blockers.some(RECONCILE_ONLY));
 
     const handleAdvance = async () => {
-        if (
-            !nextStatus ||
-            isAdvancing ||
-            disabled ||
-            isDocumentBlocked ||
-            isAutoDraftToPendingBlocked
-        )
-            return;
-
-        // Check if trying to advance to reconciled but conditions aren't met
-        if (nextStatus === 'reconciled' && !canReconcile) {
-            return;
-        }
+        if (isAdvancing || disabled || !transition.canAdvance) return;
 
         setIsAdvancing(true);
         try {
-            await onAdvance(nextStatus);
+            // advance() reports its own errors and resolves false.
+            await transition.advance();
         } finally {
             setIsAdvancing(false);
         }
@@ -156,8 +168,6 @@ export function StatusProgression({
             setIsUncompleting(false);
         }
     };
-
-    const isReconcileBlocked = nextStatus === 'reconciled' && !canReconcile;
 
     return (
         <>
@@ -417,8 +427,7 @@ export function StatusProgression({
                                                     disabled={
                                                         disabled ||
                                                         isAdvancing ||
-                                                        isReconcileBlocked ||
-                                                        isDocumentBlocked
+                                                        !transition.canAdvance
                                                     }
                                                     className="gap-2"
                                                 >
@@ -447,45 +456,33 @@ export function StatusProgression({
                                 )}
                             </div>
 
-                            {/* Document Blockers */}
-                            {isDocumentBlocked && (
-                                <div className="rounded-lg border border-warning/30 bg-warning-soft p-4">
-                                    <div className="flex items-start gap-2">
-                                        <AlertCircle className="mt-0.5 size-5 shrink-0 text-warning" />
-                                        <div>
-                                            <p className="mb-2 text-sm font-medium text-foreground">
-                                                Cannot reconcile. Missing
-                                                required documents:
-                                            </p>
-                                            <p className="text-sm text-foreground/80">
-                                                {documentBlocker}
-                                            </p>
-                                            <p className="mt-2 text-xs text-muted-foreground">
-                                                {minRequiredDocuments === 0
-                                                    ? `${attachedRequiredTypes}/${requiredDocumentTypes} required document types attached`
-                                                    : `${attachedRequiredTypes}/${Math.min(minRequiredDocuments, requiredDocumentTypes)} minimum required (of ${requiredDocumentTypes} types)`}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Reconciliation Blockers */}
-                            {isReconcileBlocked &&
-                                reconciliationBlockers.length > 0 && (
+                            {showChecklist ? (
+                                <ReconcileChecklist
+                                    blockers={transition.blockers}
+                                    checking={transition.checking}
+                                />
+                            ) : (
+                                nextStatus &&
+                                !isAutoDraftToPendingBlocked &&
+                                transition.unmet.length > 0 && (
                                     <div className="rounded-lg border border-warning/30 bg-warning-soft p-4">
                                         <div className="flex items-start gap-2">
                                             <AlertCircle className="mt-0.5 size-5 shrink-0 text-warning" />
                                             <div>
                                                 <p className="mb-2 text-sm font-medium text-foreground">
-                                                    Cannot reconcile yet. Please
-                                                    complete:
+                                                    Before{' '}
+                                                    {
+                                                        STATUS_INFO[nextStatus]
+                                                            .label
+                                                    }
                                                 </p>
                                                 <ul className="list-inside list-disc space-y-1 text-sm text-foreground/80">
-                                                    {reconciliationBlockers.map(
+                                                    {transition.unmet.map(
                                                         (blocker) => (
-                                                            <li key={blocker}>
-                                                                {blocker}
+                                                            <li
+                                                                key={blocker.id}
+                                                            >
+                                                                {blocker.action}
                                                             </li>
                                                         ),
                                                     )}
@@ -493,7 +490,8 @@ export function StatusProgression({
                                             </div>
                                         </div>
                                     </div>
-                                )}
+                                )
+                            )}
                         </>
                     )}
                 </CardContent>

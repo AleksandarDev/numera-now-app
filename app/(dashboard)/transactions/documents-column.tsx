@@ -8,11 +8,15 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import {
+    describeDocumentAction,
+    describeDocumentProgress,
+    getDocumentRequirement,
+} from '@/lib/document-requirements';
 import { cn } from '@/lib/utils';
 
 type DocumentsColumnProps = {
     documentCount: number;
-    hasAllRequiredDocuments: boolean;
     requiredDocumentTypes: number;
     attachedRequiredTypes: number;
     status: string;
@@ -23,7 +27,6 @@ type DocumentsColumnProps = {
 
 export const DocumentsColumn = ({
     documentCount,
-    hasAllRequiredDocuments,
     requiredDocumentTypes,
     attachedRequiredTypes,
     status,
@@ -32,17 +35,13 @@ export const DocumentsColumn = ({
     readOnly = false,
 }: DocumentsColumnProps) => {
     const { onOpen } = useOpenTransaction();
-    const showWarning =
-        status !== 'draft' &&
-        requiredDocumentTypes > 0 &&
-        !hasAllRequiredDocuments;
+    const requirement = getDocumentRequirement({
+        requiredTypes: requiredDocumentTypes,
+        minRequired: minRequiredDocuments,
+        attachedTypes: attachedRequiredTypes,
+    });
+    const showWarning = status !== 'draft' && !requirement.met;
     const isReconciled = status === 'reconciled';
-
-    // Calculate the effective minimum required
-    const effectiveMinRequired =
-        minRequiredDocuments === 0
-            ? requiredDocumentTypes
-            : Math.min(minRequiredDocuments, requiredDocumentTypes);
 
     if (documentCount === 0 && !showWarning) {
         return <span className="text-muted-foreground text-sm">—</span>;
@@ -54,29 +53,6 @@ export const DocumentsColumn = ({
     };
 
     const isInteractive = !readOnly;
-
-    // Generate appropriate message based on min required setting
-    const getRequirementMessage = () => {
-        if (minRequiredDocuments === 0) {
-            // All required types needed
-            return showWarning
-                ? `${attachedRequiredTypes}/${requiredDocumentTypes} required document types attached`
-                : `All ${requiredDocumentTypes} required document type${requiredDocumentTypes > 1 ? 's' : ''} attached`;
-        } else {
-            // At least N required
-            return showWarning
-                ? `${attachedRequiredTypes}/${effectiveMinRequired} minimum required (of ${requiredDocumentTypes} types)`
-                : `Document requirement met (${attachedRequiredTypes}/${effectiveMinRequired} minimum)`;
-        }
-    };
-
-    const getWarningMessage = () => {
-        if (minRequiredDocuments === 0) {
-            return 'Attach all required documents before completing this transaction.';
-        } else {
-            return `Attach at least ${effectiveMinRequired} of the ${requiredDocumentTypes} required document types before completing this transaction.`;
-        }
-    };
 
     return (
         <Tooltip>
@@ -92,7 +68,7 @@ export const DocumentsColumn = ({
                         showWarning &&
                             'border-warning/30 bg-warning-soft text-warning hover:bg-warning-soft/80',
                         isReconciled &&
-                            hasAllRequiredDocuments &&
+                            requirement.met &&
                             'border-positive/30 bg-positive-soft text-positive hover:bg-positive-soft/80',
                     )}
                     data-row-interactive={isInteractive ? 'true' : undefined}
@@ -116,19 +92,20 @@ export const DocumentsColumn = ({
                         {documentCount} document
                         {documentCount !== 1 ? 's' : ''} attached
                     </p>
-                    {requiredDocumentTypes > 0 && (
+                    {requirement.applies && (
                         <p
                             className={cn(
                                 'text-xs',
                                 showWarning ? 'text-warning' : 'text-positive',
                             )}
                         >
-                            {getRequirementMessage()}
+                            {describeDocumentProgress(requirement)}
                         </p>
                     )}
                     {showWarning && (
                         <p className="text-xs text-warning">
-                            {getWarningMessage()}
+                            {describeDocumentAction(requirement)} before
+                            reconciling.
                         </p>
                     )}
                     {!readOnly && (

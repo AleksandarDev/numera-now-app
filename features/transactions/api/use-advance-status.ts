@@ -14,6 +14,20 @@ type ResponseType = InferResponseType<
     (typeof client.api.transactions)[':id']['$patch']
 >;
 
+/** Transaction data the PATCH request needs, with the amount in units. */
+export type AdvanceStatusTransaction = {
+    date?: Date | string | null;
+    amount?: number | null;
+    payee?: string | null;
+    payeeCustomerId?: string | null;
+    notes?: string | null;
+    accountId?: string | null;
+    creditAccountId?: string | null;
+    debitAccountId?: string | null;
+    splitGroupId?: string | null;
+    splitType?: string | null;
+};
+
 /**
  * Hook to advance a transaction's status to the next state.
  * Handles fetching current transaction data and updating status.
@@ -27,19 +41,7 @@ export const useAdvanceStatus = () => {
         {
             transactionId: string;
             currentStatus: TransactionStatus;
-            // Transaction data needed for the PATCH request
-            transactionData: {
-                date: Date | string;
-                amount: number;
-                payee?: string | null;
-                payeeCustomerId?: string | null;
-                notes?: string | null;
-                accountId?: string | null;
-                creditAccountId?: string | null;
-                debitAccountId?: string | null;
-                splitGroupId?: string | null;
-                splitType?: string | 'parent' | 'child' | null;
-            };
+            transactionData: AdvanceStatusTransaction;
         }
     >({
         mutationFn: async ({
@@ -63,11 +65,14 @@ export const useAdvanceStatus = () => {
 
             const response = await client.api.transactions[':id'].$patch({
                 json: {
-                    date: new Date(transactionData.date),
+                    // Missing values stay as they are on the server.
+                    date: transactionData.date
+                        ? new Date(transactionData.date)
+                        : undefined,
                     amount:
                         typeof transactionData.amount === 'number'
                             ? convertAmountToMiliunits(transactionData.amount)
-                            : transactionData.amount,
+                            : undefined,
                     payee: transactionData.payee ?? undefined,
                     payeeCustomerId:
                         transactionData.payeeCustomerId ?? undefined,
@@ -103,6 +108,13 @@ export const useAdvanceStatus = () => {
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id: variables.transactionId }],
             });
+            queryClient.invalidateQueries({
+                queryKey: [
+                    'transaction-status-history',
+                    { id: variables.transactionId },
+                ],
+            });
+            queryClient.invalidateQueries({ queryKey: ['can-reconcile'] });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
@@ -112,20 +124,4 @@ export const useAdvanceStatus = () => {
     });
 
     return mutation;
-};
-
-/**
- * Helper to get the next status for a transaction
- */
-export const getNextStatus = (
-    currentStatus: TransactionStatus,
-): TransactionStatus | null => {
-    return nextTransactionStatus(currentStatus);
-};
-
-/**
- * Helper to check if status can be advanced
- */
-export const canAdvanceStatus = (currentStatus: TransactionStatus): boolean => {
-    return getNextStatus(currentStatus) !== null;
 };

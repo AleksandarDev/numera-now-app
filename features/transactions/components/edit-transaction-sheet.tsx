@@ -23,7 +23,6 @@ import { useCreateCustomer } from '@/features/customers/api/use-create-customer'
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
 import { useCreateTag } from '@/features/tags/api/use-create-tag';
 import { useGetTags } from '@/features/tags/api/use-get-tags';
-import { useCanReconcile } from '@/features/transactions/api/use-can-reconcile';
 import { useCreateUnifiedTransaction } from '@/features/transactions/api/use-create-unified-transaction';
 import { useDeleteTransaction } from '@/features/transactions/api/use-delete-transaction';
 import { useGetDocuments } from '@/features/transactions/api/use-documents';
@@ -36,6 +35,7 @@ import { useUncompleteTransaction } from '@/features/transactions/api/use-uncomp
 import { useUnreconcileTransaction } from '@/features/transactions/api/use-unreconcile-transaction';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import { useStatusTransition } from '@/features/transactions/hooks/use-status-transition';
 import type {
     TransactionFormInput,
     TransactionFormValues,
@@ -53,7 +53,7 @@ import {
     lowestTransactionStatus,
     toTransactionStatus,
 } from '@/lib/transaction-status';
-import { cn, convertAmountToMiliunits, formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
 
 import { SplitTransactionSummary } from './split-transaction-summary';
 import { UnifiedEditTransactionForm } from './unified-edit-transaction-form';
@@ -127,7 +127,6 @@ export const TransactionSheet = () => {
     const splitParentTransaction = splitGroupTransactions.find(
         (transaction) => transaction.splitType === 'parent',
     );
-    const canReconcileQuery = useCanReconcile(id);
     const editMutation = useEditTransaction(id);
     const splitMutation = useSplitTransaction(id);
     const deleteMutation = useDeleteTransaction(id);
@@ -196,25 +195,6 @@ export const TransactionSheet = () => {
                 doubleEntryMode: settingsQuery.data?.doubleEntryMode ?? false,
             }),
         );
-    };
-
-    const onAdvanceStatus = async (
-        nextStatus: 'draft' | 'pending' | 'completed' | 'reconciled',
-    ) => {
-        if (!transactionQuery.data) return;
-
-        const { splitType, amount, ...transactionData } = transactionQuery.data;
-
-        await editMutation.mutateAsync({
-            ...transactionData,
-            // Convert amount back to miliunits since useGetTransaction converts it from miliunits
-            amount: convertAmountToMiliunits(amount),
-            status: nextStatus,
-            splitType:
-                splitType === 'parent' || splitType === 'child'
-                    ? splitType
-                    : undefined,
-        });
     };
 
     const onUnreconcile = async (reason: string) => {
@@ -391,42 +371,27 @@ export const TransactionSheet = () => {
         );
     };
 
-    const reconciliationStatus = canReconcileQuery.data;
-    const canReconcile = reconciliationStatus?.isReconciled ?? false;
-    const reconciliationBlockers: string[] = [];
-
-    // Calculate document requirement status from settings
+    // What the next status needs: required documents from settings and
+    // the attached documents, then the server's own check for Reconciled.
     const documents = documentsQuery.data ?? [];
     const requiredDocTypeIds: string[] =
         settingsQuery.data?.requiredDocumentTypeIds ?? [];
-    const minRequiredDocuments = settingsQuery.data?.minRequiredDocuments ?? 0;
-
-    // Count attached required document types
-    const attachedRequiredTypeIds = new Set(
-        documents
-            .filter((doc) => requiredDocTypeIds.includes(doc.documentTypeId))
-            .map((doc) => doc.documentTypeId),
-    );
-    const attachedRequiredTypesCount = attachedRequiredTypeIds.size;
-
-    // Check if document requirements are met
-    const hasAllRequiredDocuments = useMemo(() => {
-        if (requiredDocTypeIds.length === 0) return true;
-        if (minRequiredDocuments === 0) {
-            // All required types must be attached
-            return attachedRequiredTypesCount >= requiredDocTypeIds.length;
-        } else {
-            // At least minRequiredDocuments of the required types must be attached
-            return (
-                attachedRequiredTypesCount >=
-                Math.min(minRequiredDocuments, requiredDocTypeIds.length)
-            );
-        }
-    }, [
-        requiredDocTypeIds.length,
-        attachedRequiredTypesCount,
-        minRequiredDocuments,
-    ]);
+    const statusTransition = useStatusTransition({
+        transactionId: id,
+        status: transactionQuery.data?.status,
+        transaction: transactionQuery.data,
+        documents: {
+            requiredTypes: requiredDocTypeIds.length,
+            minRequired: settingsQuery.data?.minRequiredDocuments,
+            attachedTypes: new Set(
+                documents
+                    .map((doc) => doc.documentTypeId)
+                    .filter((typeId) => requiredDocTypeIds.includes(typeId)),
+            ).size,
+        },
+        documentCount: documents.length,
+        checkServer: isEdit && !isSplitParent,
+    });
 
     const onDelete = async () => {
         const ok = await confirm();
@@ -565,29 +530,10 @@ export const TransactionSheet = () => {
                                 </div>
                             ) : (
                                 <StatusProgression
-                                    currentStatus={currentStatus}
-                                    onAdvance={onAdvanceStatus}
+                                    transition={statusTransition}
                                     onUnreconcile={onUnreconcile}
                                     onUncomplete={onUncomplete}
                                     disabled={isPending}
-                                    autoDraftToPendingEnabled={
-                                        settingsQuery.data
-                                            ?.autoDraftToPending ?? false
-                                    }
-                                    canReconcile={canReconcile}
-                                    reconciliationBlockers={
-                                        reconciliationBlockers
-                                    }
-                                    hasAllRequiredDocuments={
-                                        hasAllRequiredDocuments
-                                    }
-                                    requiredDocumentTypes={
-                                        requiredDocTypeIds.length
-                                    }
-                                    attachedRequiredTypes={
-                                        attachedRequiredTypesCount
-                                    }
-                                    minRequiredDocuments={minRequiredDocuments}
                                 />
                             )}
                         </div>
