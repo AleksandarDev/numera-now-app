@@ -144,10 +144,10 @@ export const columns: ColumnDef<ResponseType>[] = [
                         splitGroupId: row.original.splitGroupId,
                         splitType: row.original.splitType,
                     }}
-                    hasAllRequiredDocuments={
-                        splitSummary?.hasAllRequiredDocuments ??
-                        row.original.hasAllRequiredDocuments ??
-                        true
+                    documentCount={
+                        splitSummary?.documentCount ??
+                        row.original.documentCount ??
+                        0
                     }
                     requiredDocumentTypes={
                         splitSummary?.requiredDocumentTypes ??
@@ -273,11 +273,6 @@ export const columns: ColumnDef<ResponseType>[] = [
                         splitSummary?.documentCount ??
                         row.original.documentCount ??
                         0
-                    }
-                    hasAllRequiredDocuments={
-                        splitSummary?.hasAllRequiredDocuments ??
-                        row.original.hasAllRequiredDocuments ??
-                        true
                     }
                     requiredDocumentTypes={
                         splitSummary?.requiredDocumentTypes ??

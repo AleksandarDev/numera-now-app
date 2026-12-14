@@ -43,6 +43,11 @@ import {
     listTransactions,
 } from '@/lib/services/finance-entities';
 import {
+    describeBlockedStatusChange,
+    getReconcileBlockers,
+    getStatusChangeError,
+} from '@/lib/status-transition';
+import {
     createTransactionRestorePatch,
     createTransactionSoftDeletePatch,
     expandTransactionLifecycleTargetIds,
@@ -92,8 +97,6 @@ const accountReferences = (values: {
     [values.accountId, values.creditAccountId, values.debitAccountId].filter(
         (id): id is string => Boolean(id),
     );
-
-const statusOrder = ['draft', 'pending', 'completed', 'reconciled'];
 
 const getReferenceError = async (
     userId: string,
@@ -1828,24 +1831,15 @@ const app = new Hono()
                 );
             }
 
-            if (
-                mcp &&
-                values.status &&
-                values.status !== existingTransaction.status
-            ) {
-                const currentIndex = statusOrder.indexOf(
+            // Status rules hold for every caller: one step forward at a
+            // time, and Reconciled only once its requirements are met.
+            if (values.status && values.status !== existingTransaction.status) {
+                const statusError = getStatusChangeError(
                     existingTransaction.status,
+                    values.status,
                 );
-                if (
-                    currentIndex < 0 ||
-                    values.status !== statusOrder[currentIndex + 1]
-                ) {
-                    return ctx.json(
-                        {
-                            error: 'Advance the transaction one status at a time. Use the dedicated tools to reverse a completed or reconciled status.',
-                        },
-                        400,
-                    );
+                if (statusError) {
+                    return ctx.json({ error: statusError }, 400);
                 }
                 if (values.status === 'reconciled') {
                     const { getReconciliationStatus } = await import(
@@ -1856,9 +1850,14 @@ const app = new Hono()
                         auth.userId,
                     );
                     if (!reconciliation.isReconciled) {
+                        const blockers = getReconcileBlockers(reconciliation);
                         return ctx.json(
                             {
-                                error: 'This transaction does not meet the reconciliation requirements.',
+                                error: describeBlockedStatusChange(
+                                    'reconciled',
+                                    blockers,
+                                ),
+                                blockers,
                             },
                             400,
                         );

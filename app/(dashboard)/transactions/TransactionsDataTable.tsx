@@ -52,8 +52,10 @@ export function TransactionsDataTable({
     const getRowClassName = (transaction: ResponseType) => {
         const displayStatus =
             transaction.splitSummary?.status ?? transaction.status;
+        // Drafts carry their Draft badge and aren't flagged until they leave
+        // Draft, so a half-entered row doesn't look like an error.
         if (displayStatus === 'draft') {
-            return 'bg-muted/50 hover:bg-muted opacity-60 italic';
+            return '';
         }
         if (transaction.splitType === 'child') {
             return 'bg-muted/30 hover:bg-muted/60';

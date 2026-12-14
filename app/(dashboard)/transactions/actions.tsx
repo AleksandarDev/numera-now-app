@@ -1,13 +1,7 @@
 'use client';
 
-import {
-    ArrowRight,
-    Copy,
-    Edit,
-    MoreHorizontal,
-    Paperclip,
-    Trash,
-} from 'lucide-react';
+import { Copy, Edit, MoreHorizontal, Paperclip, Trash } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -16,20 +10,13 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-    canAdvanceStatus,
-    getNextStatus,
-    useAdvanceStatus,
-} from '@/features/transactions/api/use-advance-status';
 import { useDeleteTransaction } from '@/features/transactions/api/use-delete-transaction';
+import { StatusAdvanceMenuItem } from '@/features/transactions/components/status-advance-menu-item';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import { useStatusTransition } from '@/features/transactions/hooks/use-status-transition';
 import { useConfirm } from '@/hooks/use-confirm';
 import { toDuplicateDefaults } from '@/lib/transaction-form';
-import {
-    TRANSACTION_STATUS_INFO,
-    toTransactionStatus,
-} from '@/lib/transaction-status';
 
 type ActionsProps = {
     transaction: {
@@ -50,12 +37,28 @@ type ActionsProps = {
             name: string;
             color?: string | null;
         }> | null;
+        documentCount?: number | null;
+        requiredDocumentTypes?: number | null;
+        attachedRequiredTypes?: number | null;
+        minRequiredDocuments?: number | null;
     };
 };
 
 export const Actions = ({ transaction }: ActionsProps) => {
     const deleteMutation = useDeleteTransaction(transaction.id);
-    const advanceStatusMutation = useAdvanceStatus();
+    const [menuOpen, setMenuOpen] = useState(false);
+    const transition = useStatusTransition({
+        transactionId: transaction.id,
+        status: transaction.status,
+        transaction,
+        documents: {
+            requiredTypes: transaction.requiredDocumentTypes ?? 0,
+            minRequired: transaction.minRequiredDocuments,
+            attachedTypes: transaction.attachedRequiredTypes ?? 0,
+        },
+        documentCount: transaction.documentCount ?? undefined,
+        checkServer: menuOpen,
+    });
     const { onOpen } = useOpenTransaction();
     const { onOpen: onOpenNew } = useNewTransaction();
 
@@ -77,47 +80,21 @@ export const Actions = ({ transaction }: ActionsProps) => {
         }
     };
 
-    const currentStatus = toTransactionStatus(transaction.status);
-    const nextStatus = getNextStatus(currentStatus);
-    const canAdvance = canAdvanceStatus(currentStatus);
-    const isCompleted = currentStatus === 'reconciled';
+    const canAdvance = transition.next !== null;
+    const isCompleted = transition.current === 'reconciled';
     const isSplitParent = transaction.splitType === 'parent';
-
-    const handleAdvanceStatus = () => {
-        if (!canAdvance || !nextStatus) return;
-
-        advanceStatusMutation.mutate({
-            transactionId: transaction.id,
-            currentStatus,
-            transactionData: {
-                date: transaction.date
-                    ? new Date(transaction.date)
-                    : new Date(),
-                amount: transaction.amount ?? 0,
-                payee: transaction.payee,
-                payeeCustomerId: transaction.payeeCustomerId,
-                notes: transaction.notes,
-                accountId: transaction.accountId,
-                creditAccountId: transaction.creditAccountId,
-                debitAccountId: transaction.debitAccountId,
-                splitGroupId: transaction.splitGroupId,
-                splitType: transaction.splitType,
-            },
-        });
-    };
 
     const handleAttachDocuments = () => {
         // Open the edit sheet and navigate to documents tab
         onOpen(transaction.id, 'documents');
     };
 
-    const isPending =
-        deleteMutation.isPending || advanceStatusMutation.isPending;
+    const isPending = deleteMutation.isPending || transition.pending;
 
     return (
         <>
             <ConfirmDialog />
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger
                     render={
                         <Button
@@ -132,15 +109,11 @@ export const Actions = ({ transaction }: ActionsProps) => {
 
                 <DropdownMenuContent align="end">
                     {/* Quick Actions */}
-                    {!isSplitParent && canAdvance && nextStatus && (
-                        <DropdownMenuItem
+                    {!isSplitParent && !transition.automatic && (
+                        <StatusAdvanceMenuItem
+                            transition={transition}
                             disabled={isPending}
-                            onClick={handleAdvanceStatus}
-                        >
-                            <ArrowRight className="mr-2 size-4" />
-                            Advance to{' '}
-                            {TRANSACTION_STATUS_INFO[nextStatus].label}
-                        </DropdownMenuItem>
+                        />
                     )}
 
                     {!isSplitParent && !isCompleted && (

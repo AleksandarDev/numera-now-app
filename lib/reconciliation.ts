@@ -16,11 +16,24 @@ import {
     settings,
     transactions,
 } from '@/db/schema';
+import { getDocumentRequirement } from '@/lib/document-requirements';
 
 export type ReconciliationCondition =
     | 'hasReceipt'
     | 'isReviewed'
     | 'isApproved';
+
+/**
+ * Conditions the app can check. Settings may still list isReviewed and
+ * isApproved, but transactions have no review or approval field yet, so
+ * they're skipped rather than blocking reconciliation forever.
+ */
+const CHECKED_CONDITIONS: readonly ReconciliationCondition[] = ['hasReceipt'];
+
+const parseConditions = (value: string | null | undefined) =>
+    (JSON.parse(value || '[]') as ReconciliationCondition[]).filter(
+        (condition) => CHECKED_CONDITIONS.includes(condition),
+    );
 
 const hasTransactionAccess = async (
     transactionId: string,
@@ -164,47 +177,8 @@ export async function isTransactionReconciled(
     transactionId: string,
     userId: string,
 ): Promise<boolean> {
-    // Get user settings
-    const [userSettings] = await db
-        .select()
-        .from(settings)
-        .where(eq(settings.userId, userId));
-
-    if (!userSettings) return false;
-
-    const conditions: ReconciliationCondition[] = JSON.parse(
-        userSettings.reconciliationConditions || '[]',
-    );
-
-    // If no conditions are defined, transaction is considered reconcilable
-    if (conditions.length === 0) return true;
-
-    const canAccess = await hasTransactionAccess(transactionId, userId);
-    if (!canAccess) return false;
-
-    // Check each condition
-    for (const condition of conditions) {
-        switch (condition) {
-            case 'hasReceipt': {
-                if (!(await hasReceipt(transactionId, userId))) return false;
-                break;
-            }
-
-            case 'isReviewed': {
-                // This would require a field on transactions table for review status
-                // For now, we'll skip this check
-                break;
-            }
-
-            case 'isApproved': {
-                // This would require a field on transactions table for approval status
-                // For now, we'll skip this check
-                break;
-            }
-        }
-    }
-
-    return true;
+    const status = await getReconciliationStatus(transactionId, userId);
+    return status.isReconciled;
 }
 
 /**
@@ -263,24 +237,18 @@ export async function getReconciliationStatus(
         };
     }
 
+    // No settings row means nothing is required yet.
     const [userSettings] = await db
         .select()
         .from(settings)
         .where(eq(settings.userId, userId));
 
-    if (!userSettings) {
-        return {
-            isReconciled: false,
-            conditions: [],
-        };
-    }
-
-    const conditionsList: ReconciliationCondition[] = JSON.parse(
-        userSettings.reconciliationConditions || '[]',
+    const conditionsList = parseConditions(
+        userSettings?.reconciliationConditions,
     );
 
     const requiredTypes = new Set<string>(
-        JSON.parse(userSettings.requiredDocumentTypeIds || '[]'),
+        JSON.parse(userSettings?.requiredDocumentTypeIds || '[]'),
     );
     let requiredDocuments: Awaited<
         ReturnType<typeof getReconciliationStatus>
@@ -320,46 +288,27 @@ export async function getReconciliationStatus(
                     ),
                 ),
             );
-        const needed =
-            userSettings.minRequiredDocuments > 0
-                ? Math.min(
-                      requiredTypes.size,
-                      userSettings.minRequiredDocuments,
-                  )
-                : requiredTypes.size;
-        requiredDocuments = {
-            attachedTypes: attached.length,
-            neededTypes: needed,
+        const requirement = getDocumentRequirement({
             requiredTypes: requiredTypes.size,
-            met: attached.length >= needed,
+            minRequired: userSettings?.minRequiredDocuments,
+            attachedTypes: attached.length,
+        });
+        requiredDocuments = {
+            attachedTypes: requirement.attached,
+            neededTypes: requirement.needed,
+            requiredTypes: requirement.total,
+            met: requirement.met,
         };
     }
 
     const conditionStatus = await Promise.all(
-        conditionsList.map(async (condition) => {
-            let met = false;
-
-            switch (condition) {
-                case 'hasReceipt': {
-                    met = await hasReceipt(transactionId, userId);
-                    break;
-                }
-
-                case 'isReviewed': {
-                    // Would need a reviewed field on transactions
-                    met = false;
-                    break;
-                }
-
-                case 'isApproved': {
-                    // Would need an approved field on transactions
-                    met = false;
-                    break;
-                }
-            }
-
-            return { name: condition, met };
-        }),
+        conditionsList.map(async (condition) => ({
+            name: condition,
+            met:
+                condition === 'hasReceipt'
+                    ? await hasReceipt(transactionId, userId)
+                    : true,
+        })),
     );
 
     const isReconciled =

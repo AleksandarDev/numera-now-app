@@ -1,10 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/hono';
 
-export const useCanReconcile = (transactionId?: string) => {
+type Options = {
+    enabled?: boolean;
+    /**
+     * Changes when the transaction's documents change, so the check runs
+     * again after an upload or delete. Use the document count.
+     */
+    revision?: number;
+};
+
+export const useCanReconcile = (
+    transactionId?: string,
+    { enabled = true, revision }: Options = {},
+) => {
     const query = useQuery({
-        enabled: !!transactionId,
-        queryKey: ['can-reconcile', { transactionId }],
+        enabled: !!transactionId && enabled,
+        queryKey: ['can-reconcile', { transactionId, revision }],
         queryFn: async () => {
             if (!transactionId) throw new Error('Transaction ID is required');
             const response = await client.api.transactions[':id'][

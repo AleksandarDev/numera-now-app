@@ -1,4 +1,9 @@
 import {
+    describeDocumentAction,
+    describeDocumentProgress,
+    getDocumentRequirement,
+} from '@/lib/document-requirements';
+import {
     type DoubleEntryValidationIssue,
     validateAccountOperation,
 } from '@/lib/double-entry-validation';
@@ -17,25 +22,6 @@ export type ValidationIssue = {
     explanation?: string;
     doubleEntryIssue?: DoubleEntryValidationIssue;
 };
-
-/**
- * Gets the document requirement message based on settings
- */
-function getDocumentRequirementMessage(
-    attachedRequiredTypes: number,
-    requiredDocumentTypes: number,
-    minRequiredDocuments: number,
-): string {
-    if (minRequiredDocuments === 0) {
-        // All required types needed
-        const missing = requiredDocumentTypes - attachedRequiredTypes;
-        return `Missing ${missing} required document type${missing > 1 ? 's' : ''}. Attach all required documents before reconciling this transaction.`;
-    } else {
-        // At least N required
-        const needed = Math.min(minRequiredDocuments, requiredDocumentTypes);
-        return `Need at least ${needed} of ${requiredDocumentTypes} required document type${requiredDocumentTypes > 1 ? 's' : ''} attached (currently ${attachedRequiredTypes}). Attach required documents before reconciling this transaction.`;
-    }
-}
 
 /**
  * Validates a transaction and returns any validation issues found.
@@ -116,20 +102,15 @@ export function validateTransaction(
 
     // Document validation: Check if required documents are attached
     // Only warn if transaction is not in draft status and has required document types defined
-    if (
-        transaction.status !== 'draft' &&
-        transaction.requiredDocumentTypes !== undefined &&
-        transaction.requiredDocumentTypes > 0 &&
-        !transaction.hasAllRequiredDocuments
-    ) {
-        const minRequired = transaction.minRequiredDocuments ?? 0;
+    const documentRequirement = getDocumentRequirement({
+        requiredTypes: transaction.requiredDocumentTypes ?? 0,
+        minRequired: transaction.minRequiredDocuments,
+        attachedTypes: transaction.attachedRequiredTypes ?? 0,
+    });
+    if (transaction.status !== 'draft' && !documentRequirement.met) {
         issues.push({
             type: 'documents',
-            message: getDocumentRequirementMessage(
-                transaction.attachedRequiredTypes ?? 0,
-                transaction.requiredDocumentTypes,
-                minRequired,
-            ),
+            message: `${describeDocumentProgress(documentRequirement)}. ${describeDocumentAction(documentRequirement)} before reconciling.`,
             severity: 'warning',
         });
     }
@@ -205,95 +186,6 @@ export function getValidationMessage(transaction: ResponseType): string {
     if (issues.length === 0) return '';
 
     return issues.map((issue) => issue.message).join('\n');
-}
-
-/**
- * Checks if a transaction has missing required documents.
- */
-export function hasMissingRequiredDocuments(
-    transaction: ResponseType,
-): boolean {
-    return (
-        transaction.status !== 'draft' &&
-        transaction.requiredDocumentTypes !== undefined &&
-        transaction.requiredDocumentTypes > 0 &&
-        !transaction.hasAllRequiredDocuments
-    );
-}
-
-/**
- * Checks if status progression should be blocked due to missing documents.
- * This is used to prevent advancing to "reconciled" status without required documents.
- */
-export function canProgressToStatus(
-    transaction: ResponseType,
-    targetStatus: 'draft' | 'pending' | 'completed' | 'reconciled',
-): { canProgress: boolean; blockedReason?: string } {
-    // Only block when trying to progress to "reconciled" status
-    if (targetStatus !== 'reconciled') {
-        return { canProgress: true };
-    }
-
-    // Check if transaction has required document types defined
-    if (
-        !transaction.requiredDocumentTypes ||
-        transaction.requiredDocumentTypes === 0
-    ) {
-        return { canProgress: true };
-    }
-
-    // Check if document requirements are met
-    if (transaction.hasAllRequiredDocuments) {
-        return { canProgress: true };
-    }
-
-    // Documents are missing - block reconciliation
-    const minRequired = transaction.minRequiredDocuments ?? 0;
-    const attachedCount = transaction.attachedRequiredTypes ?? 0;
-    const totalRequired = transaction.requiredDocumentTypes;
-
-    let message: string;
-    if (minRequired === 0) {
-        const missing = totalRequired - attachedCount;
-        message = `Cannot reconcile. Missing ${missing} required document type${missing > 1 ? 's' : ''}. Please attach all required documents.`;
-    } else {
-        const needed = Math.min(minRequired, totalRequired);
-        message = `Cannot reconcile. Need at least ${needed} of ${totalRequired} required document type${totalRequired > 1 ? 's' : ''} attached (currently ${attachedCount}).`;
-    }
-
-    return { canProgress: false, blockedReason: message };
-}
-
-/**
- * Gets document requirement status info for UI display.
- */
-export function getDocumentRequirementStatus(transaction: ResponseType): {
-    isBlocked: boolean;
-    attachedCount: number;
-    requiredCount: number;
-    minRequired: number;
-    message: string;
-} {
-    const attachedCount = transaction.attachedRequiredTypes ?? 0;
-    const requiredCount = transaction.requiredDocumentTypes ?? 0;
-    const minRequired = transaction.minRequiredDocuments ?? 0;
-    const isBlocked = requiredCount > 0 && !transaction.hasAllRequiredDocuments;
-
-    let message = '';
-    if (requiredCount > 0) {
-        if (minRequired === 0) {
-            message = isBlocked
-                ? `${attachedCount}/${requiredCount} required document types attached`
-                : `All ${requiredCount} required document type${requiredCount > 1 ? 's' : ''} attached`;
-        } else {
-            const needed = Math.min(minRequired, requiredCount);
-            message = isBlocked
-                ? `${attachedCount}/${needed} required (of ${requiredCount} types)`
-                : `Document requirement met (${attachedCount} of ${needed} minimum)`;
-        }
-    }
-
-    return { isBlocked, attachedCount, requiredCount, minRequired, message };
 }
 
 /**
