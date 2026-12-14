@@ -25,6 +25,7 @@ import { useDeleteTransaction } from '@/features/transactions/api/use-delete-tra
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { useConfirm } from '@/hooks/use-confirm';
+import { toDuplicateDefaults } from '@/lib/transaction-form';
 import {
     TRANSACTION_STATUS_INFO,
     toTransactionStatus,
@@ -64,38 +65,8 @@ export const Actions = ({ transaction }: ActionsProps) => {
     );
 
     const handleDuplicate = () => {
-        // Amount is already converted from milliunits by useGetTransactions
-        const amount = transaction.amount
-            ? Math.abs(transaction.amount).toString()
-            : '0';
-
-        // Prepare default values for the new transaction form
-        const defaultValues = {
-            date: new Date(),
-            payeeCustomerId: transaction.payeeCustomerId ?? '',
-            notes: transaction.notes ?? '',
-            tagIds: transaction.tags?.map((t) => t.id) ?? [],
-            creditEntries: transaction.creditAccountId
-                ? [
-                      {
-                          accountId: transaction.creditAccountId,
-                          amount,
-                          notes: '',
-                      },
-                  ]
-                : [{ accountId: '', amount: '', notes: '' }],
-            debitEntries: transaction.debitAccountId
-                ? [
-                      {
-                          accountId: transaction.debitAccountId,
-                          amount,
-                          notes: '',
-                      },
-                  ]
-                : [{ accountId: '', amount: '', notes: '' }],
-        };
-
-        onOpenNew(defaultValues);
+        // The amount is already converted from miliunits by useGetTransactions.
+        onOpenNew(toDuplicateDefaults(transaction));
     };
 
     const handleDelete = async () => {

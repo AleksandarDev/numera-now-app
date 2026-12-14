@@ -20,7 +20,7 @@ const SheetTrigger = SheetPrimitive.DialogTrigger;
 const SheetClose = SheetPrimitive.DialogClose;
 
 const sheetVariants = cva(
-    'fixed gap-4 bg-background p-6 shadow-lg outline-none transition-transform duration-500 ease-in-out data-[ending-style]:duration-300 motion-reduce:transition-none',
+    'fixed flex flex-col gap-4 bg-background p-0 shadow-lg outline-none transition-transform duration-500 ease-in-out data-[ending-style]:duration-300 motion-reduce:transition-none',
     {
         variants: {
             side: {
@@ -40,6 +40,10 @@ const sheetVariants = cva(
  * The sliding panel, with the dimmed backdrop behind it and an X close button.
  * Renders in the browser's top layer, so popups opened inside it (selects,
  * comboboxes, popovers) stack above it without a portal or z-index.
+ *
+ * A column with no padding of its own: put a `SheetHeader` on top and the rest
+ * in a `SheetBody`, which scrolls. A `SheetFooter` at the end of the body (or
+ * of a form inside it) sticks to the bottom while the body scrolls.
  */
 function SheetContent({
     side = 'right',
@@ -72,7 +76,21 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
     return (
         <div
             data-slot="sheet-header"
-            className={cn('flex flex-col text-center sm:text-left', className)}
+            className={cn(
+                'flex flex-col px-6 pt-6 text-center sm:text-left',
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
+/** The scrolling part of the sheet, below the header. */
+function SheetBody({ className, ...props }: React.ComponentProps<'div'>) {
+    return (
+        <div
+            data-slot="sheet-body"
+            className={cn('flex-1 overflow-y-auto px-6', className)}
             {...props}
         />
     );
@@ -121,6 +139,7 @@ function SheetDescription({
 
 export {
     Sheet,
+    SheetBody,
     SheetClose,
     SheetContent,
     SheetDescription,

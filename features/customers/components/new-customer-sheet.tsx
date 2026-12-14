@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -41,16 +42,14 @@ export const NewCustomerSheet = () => {
 
     return (
         <Sheet open={isOpen} onOpenChange={onClose}>
-            <SheetContent className="flex flex-col h-full p-0">
-                <div className="px-6 pt-6">
-                    <SheetHeader>
-                        <SheetTitle>New Customer</SheetTitle>
-                        <SheetDescription>
-                            Create a new customer to assign to transactions.
-                        </SheetDescription>
-                    </SheetHeader>
-                </div>
-                <div className="flex-1 overflow-y-auto px-6">
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>New Customer</SheetTitle>
+                    <SheetDescription>
+                        Create a new customer to assign to transactions.
+                    </SheetDescription>
+                </SheetHeader>
+                <SheetBody>
                     <CustomerForm
                         onSubmit={onSubmit}
                         disabled={createMutation.isPending}
@@ -65,7 +64,7 @@ export const NewCustomerSheet = () => {
                             country: defaultCountry,
                         }}
                     />
-                </div>
+                </SheetBody>
             </SheetContent>
         </Sheet>
     );

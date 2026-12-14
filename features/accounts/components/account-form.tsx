@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Info, Trash } from 'lucide-react';
-import CurrencyInput from 'react-currency-input-field';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
+import { AmountInput } from '@/components/amount-input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -241,21 +241,20 @@ export const AccountForm = ({
                                 <FormItem>
                                     <FormLabel>Opening Balance</FormLabel>
                                     <FormControl>
-                                        <CurrencyInput
-                                            prefix="€"
-                                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                        <AmountInput
+                                            hideSign
                                             placeholder="0.00"
                                             disabled={disabled}
                                             value={
                                                 field.value
-                                                    ? convertAmountFromMiliunits(
-                                                          field.value,
+                                                    ? String(
+                                                          convertAmountFromMiliunits(
+                                                              field.value,
+                                                          ),
                                                       )
                                                     : ''
                                             }
-                                            decimalScale={2}
-                                            decimalsLimit={2}
-                                            onValueChange={(value) => {
+                                            onChange={(value) => {
                                                 const numValue = value
                                                     ? parseFloat(value)
                                                     : 0;

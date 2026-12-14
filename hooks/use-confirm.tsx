@@ -9,9 +9,17 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 
+type ConfirmOptions = {
+    /** Defaults to "Confirm". */
+    confirmLabel?: string;
+    /** Defaults to "Cancel". */
+    cancelLabel?: string;
+};
+
 export const useConfirm = (
     title: string,
     message: string,
+    { confirmLabel = 'Confirm', cancelLabel = 'Cancel' }: ConfirmOptions = {},
 ): [() => ReactNode, () => Promise<unknown>] => {
     const [promise, setPromise] = useState<{
         resolve: (value: boolean) => void;
@@ -51,9 +59,9 @@ export const useConfirm = (
                 </DialogHeader>
                 <DialogFooter className="pt-2">
                     <Button onClick={handleCancel} variant="outline">
-                        Cancel
+                        {cancelLabel}
                     </Button>
-                    <Button onClick={handleConfirm}>Confirm</Button>
+                    <Button onClick={handleConfirm}>{confirmLabel}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

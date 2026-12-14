@@ -3,6 +3,7 @@ import type { InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
 import { client } from '@/lib/hono';
+import { shouldAutoPromoteDraftToPending } from '@/lib/transaction-form';
 import { convertAmountToMiliunits } from '@/lib/utils';
 
 type TransactionResponseType = InferResponseType<
@@ -57,9 +58,11 @@ export const useCreateUnifiedTransaction = (
             const isSingleEntry =
                 creditEntries.length === 1 && debitEntries.length === 1;
 
-            const shouldAutoPromoteDraftToPending =
-                autoDraftToPending && !!baseTransaction.payeeCustomerId;
-            const status = shouldAutoPromoteDraftToPending
+            const status = shouldAutoPromoteDraftToPending({
+                autoDraftToPending,
+                status: 'draft',
+                payeeCustomerId: baseTransaction.payeeCustomerId,
+            })
                 ? 'pending'
                 : 'draft';
 

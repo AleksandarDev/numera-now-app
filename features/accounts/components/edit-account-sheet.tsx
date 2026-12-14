@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import type { z } from 'zod';
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -87,21 +88,19 @@ export const EditAccountSheet = () => {
         <>
             <ConfirmationDialog />
             <Sheet open={isOpen} onOpenChange={onClose}>
-                <SheetContent className="flex flex-col h-full p-0">
-                    <div className="px-6 pt-6">
-                        <SheetHeader>
-                            <SheetTitle>Edit Account</SheetTitle>
-                            <SheetDescription>
-                                Edit the account details.
-                            </SheetDescription>
-                        </SheetHeader>
-                    </div>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>Edit Account</SheetTitle>
+                        <SheetDescription>
+                            Edit the account details.
+                        </SheetDescription>
+                    </SheetHeader>
                     {isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <Loader2 className="size-4 text-muted-foreground animate-spin" />
                         </div>
                     ) : (
-                        <div className="flex-1 overflow-y-auto px-6">
+                        <SheetBody>
                             <AccountForm
                                 key={id}
                                 id={id}
@@ -110,7 +109,7 @@ export const EditAccountSheet = () => {
                                 defaultValues={defaultValues}
                                 onDelete={onDelete}
                             />
-                        </div>
+                        </SheetBody>
                     )}
                 </SheetContent>
             </Sheet>

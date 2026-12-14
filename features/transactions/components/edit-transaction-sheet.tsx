@@ -1,7 +1,6 @@
 import { useQueries } from '@tanstack/react-query';
-import { Copy, ExternalLink, Loader2 } from 'lucide-react';
-import React, { Fragment, useMemo, useState } from 'react';
-import type { z } from 'zod';
+import { ExternalLink, Loader2 } from 'lucide-react';
+import React, { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { DocumentsTab } from '@/components/documents-tab';
 import { InvoiceImport } from '@/components/invoice-import';
 import { StatusBadge } from '@/components/status-badge';
@@ -10,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -17,7 +17,6 @@ import {
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UserAvatar } from '@/components/user-avatar';
-import { insertTransactionSchema } from '@/db/schema';
 import { useCreateAccount } from '@/features/accounts/api/use-create-account';
 import { AuditHistoryPanel } from '@/features/audit/components/audit-history-panel';
 import { useCreateCustomer } from '@/features/customers/api/use-create-customer';
@@ -37,25 +36,27 @@ import { useUncompleteTransaction } from '@/features/transactions/api/use-uncomp
 import { useUnreconcileTransaction } from '@/features/transactions/api/use-unreconcile-transaction';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import type {
+    TransactionFormInput,
+    TransactionFormValues,
+} from '@/features/transactions/schemas/transaction-form';
 import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
+import {
+    fromNewTransactionDefaults,
+    type SplitTransactionData,
+    toCreateTransactionInput,
+    toDuplicateDefaults,
+    toEditTransactionInput,
+} from '@/lib/transaction-form';
 import {
     lowestTransactionStatus,
     toTransactionStatus,
 } from '@/lib/transaction-status';
-import { convertAmountToMiliunits, formatCurrency } from '@/lib/utils';
+import { cn, convertAmountToMiliunits, formatCurrency } from '@/lib/utils';
 
 import { SplitTransactionSummary } from './split-transaction-summary';
-import {
-    type SplitTransactionData,
-    toCreateTransactionInput,
-    UnifiedEditTransactionForm,
-    type UnifiedEditTransactionFormValues,
-} from './unified-edit-transaction-form';
-
-const formSchema = insertTransactionSchema.omit({ id: true });
-
-type FormValues = z.infer<typeof formSchema>;
+import { UnifiedEditTransactionForm } from './unified-edit-transaction-form';
 
 type StatusHistoryEntry = {
     id: string;
@@ -93,6 +94,21 @@ export const TransactionSheet = () => {
         'Are you sure?',
         'You are about to delete this transaction.',
     );
+    const [DiscardDialog, confirmDiscard] = useConfirm(
+        'Discard changes?',
+        'Your unsaved changes to this transaction will be lost.',
+        { confirmLabel: 'Discard', cancelLabel: 'Keep editing' },
+    );
+
+    // Set by the form; a ref, since only the close handlers read it.
+    const isFormDirtyRef = useRef(false);
+    const onFormDirtyChange = useCallback((isDirty: boolean) => {
+        isFormDirtyRef.current = isDirty;
+    }, []);
+
+    /** True when there are no unsaved edits, or the user lets them go. */
+    const confirmLeave = async () =>
+        !isFormDirtyRef.current || (await confirmDiscard()) === true;
 
     const transactionQuery = useGetTransaction(id);
     const statusHistoryQuery = useGetStatusHistory(id);
@@ -165,42 +181,21 @@ export const TransactionSheet = () => {
         ? tagQuery.isLoading
         : transactionQuery.isLoading || tagQuery.isLoading;
 
-    const onSubmit = (values: UnifiedEditTransactionFormValues) => {
+    // Returns the save, so the form keeps its edits when it fails.
+    const onSubmit = (values: TransactionFormValues) => {
         if (isCreate) {
-            // Create mode: convert to create API format
-            createMutation.mutate(toCreateTransactionInput(values));
-            return;
+            return createMutation.mutateAsync(toCreateTransactionInput(values));
         }
 
-        const autoDraftToPending =
-            settingsQuery.data?.autoDraftToPending ?? false;
-        const doubleEntryMode = settingsQuery.data?.doubleEntryMode ?? false;
-
-        const existingPayee = transactionQuery.data?.payee ?? null;
-        const nextPayeeCustomerId = values.payeeCustomerId || null;
-        const nextPayee = nextPayeeCustomerId ? null : existingPayee;
-
-        const shouldAutoPromoteDraftToPending =
-            autoDraftToPending &&
-            currentStatus === 'draft' &&
-            !!(nextPayee || nextPayeeCustomerId) &&
-            (!doubleEntryMode ||
-                (!!values.creditAccountId && !!values.debitAccountId));
-
-        // Convert to FormValues format expected by the API
-        const formValues: FormValues & { tagIds?: string[] } = {
-            date: values.date,
-            creditAccountId: values.creditAccountId,
-            debitAccountId: values.debitAccountId,
-            payeeCustomerId: values.payeeCustomerId || null,
-            payee: nextPayee,
-            amount: convertAmountToMiliunits(parseFloat(values.amount)),
-            notes: values.notes || null,
-            status: shouldAutoPromoteDraftToPending ? 'pending' : currentStatus,
-            tagIds: values.tagIds,
-        };
-
-        editMutation.mutate(formValues);
+        return editMutation.mutateAsync(
+            toEditTransactionInput(values, {
+                currentStatus,
+                existingPayee: transactionQuery.data?.payee,
+                autoDraftToPending:
+                    settingsQuery.data?.autoDraftToPending ?? false,
+                doubleEntryMode: settingsQuery.data?.doubleEntryMode ?? false,
+            }),
+        );
     };
 
     const onAdvanceStatus = async (
@@ -241,7 +236,7 @@ export const TransactionSheet = () => {
         });
     };
 
-    const defaultValuesForForm: Partial<UnifiedEditTransactionFormValues> =
+    const defaultValuesForForm: Partial<TransactionFormInput> =
         transactionQuery.data
             ? {
                   creditAccountId: transactionQuery.data.creditAccountId ?? '',
@@ -254,20 +249,10 @@ export const TransactionSheet = () => {
                   date: transactionQuery.data.date
                       ? new Date(transactionQuery.data.date)
                       : new Date(),
-                  payeeCustomerId:
-                      transactionQuery.data.payeeCustomerId ?? undefined,
-                  notes: transactionQuery.data.notes ?? undefined,
-                  status: toTransactionStatus(transactionQuery.data.status),
+                  payeeCustomerId: transactionQuery.data.payeeCustomerId ?? '',
+                  notes: transactionQuery.data.notes ?? '',
               }
-            : {
-                  creditAccountId: '',
-                  debitAccountId: '',
-                  tagIds: [],
-                  amount: '0',
-                  date: new Date(),
-                  payeeCustomerId: undefined,
-                  notes: undefined,
-              };
+            : {};
 
     const currentStatus = toTransactionStatus(transactionQuery.data?.status);
 
@@ -455,45 +440,32 @@ export const TransactionSheet = () => {
         }
     };
 
-    const handleDuplicate = () => {
-        if (!transactionQuery.data) return;
+    const handleDuplicate = async () => {
+        const transaction = transactionQuery.data;
+        if (!transaction || !(await confirmLeave())) return;
 
-        // Amount is already converted from milliunits by useGetTransaction
-        const amount = transactionQuery.data.amount
-            ? Math.abs(transactionQuery.data.amount).toString()
-            : '0';
-
-        // Prepare default values for the new transaction form
-        const defaultValues = {
-            date: new Date(),
-            payeeCustomerId: transactionQuery.data.payeeCustomerId ?? '',
-            notes: transactionQuery.data.notes ?? '',
-            tagIds:
-                transactionQuery.data.tags?.map((t: { id: string }) => t.id) ??
-                [],
-            creditEntries: transactionQuery.data.creditAccountId
-                ? [
-                      {
-                          accountId: transactionQuery.data.creditAccountId,
-                          amount,
-                          notes: '',
-                      },
-                  ]
-                : [{ accountId: '', amount: '', notes: '' }],
-            debitEntries: transactionQuery.data.debitAccountId
-                ? [
-                      {
-                          accountId: transactionQuery.data.debitAccountId,
-                          amount,
-                          notes: '',
-                      },
-                  ]
-                : [{ accountId: '', amount: '', notes: '' }],
-        };
-
-        // Close the edit sheet before opening new transaction sheet
+        // The amount is already converted from miliunits by useGetTransaction.
+        // Close the edit sheet before opening the new transaction sheet.
         onCloseEdit();
-        onOpenNew(defaultValues);
+        onOpenNew(toDuplicateDefaults(transaction));
+    };
+
+    const onSheetOpenChange = (
+        open: boolean,
+        details: { cancel: () => void },
+    ) => {
+        if (open) return;
+        // While saving, the sheet stays open until the save ends anyway.
+        if (isPending || !isFormDirtyRef.current) {
+            onClose();
+            return;
+        }
+
+        // X, Escape or a press outside: ask before dropping the edits.
+        details.cancel();
+        void confirmDiscard().then((ok) => {
+            if (ok) onClose();
+        });
     };
 
     type TabValue = 'details' | 'documents' | 'history' | 'import';
@@ -524,69 +496,55 @@ export const TransactionSheet = () => {
         }
     };
 
-    // Convert create default values to form format
-    const createDefaultValuesForForm: Partial<UnifiedEditTransactionFormValues> =
-        newDefaultValues
-            ? {
-                  date: newDefaultValues.date,
-                  payeeCustomerId: newDefaultValues.payeeCustomerId,
-                  notes: newDefaultValues.notes,
-                  tagIds: newDefaultValues.tagIds,
-                  creditAccountId:
-                      newDefaultValues.creditEntries?.[0]?.accountId || '',
-                  debitAccountId:
-                      newDefaultValues.debitEntries?.[0]?.accountId || '',
-                  amount: newDefaultValues.creditEntries?.[0]?.amount || '0',
-              }
-            : {};
+    const createDefaultValuesForForm: Partial<TransactionFormInput> =
+        fromNewTransactionDefaults(newDefaultValues);
 
     return (
         <>
             <ConfirmDialog />
-            <Sheet open={isOpen || isPending} onOpenChange={onClose}>
-                <SheetContent className="flex flex-col h-full p-0 max-w-xl lg:max-w-xl overflow-hidden">
-                    <div className="px-6 pt-6">
-                        <SheetHeader>
-                            <SheetTitle className="flex items-center gap-2">
-                                {isCreate
-                                    ? 'New Transaction'
-                                    : displayStatus === 'reconciled'
-                                      ? 'Transaction Details'
-                                      : 'Edit Transaction'}
-                                {isEdit &&
-                                    transactionQuery.data?.stripePaymentId && (
-                                        <Badge
-                                            variant="outline"
-                                            className="text-xs font-normal"
-                                        >
-                                            Stripe
-                                        </Badge>
-                                    )}
-                            </SheetTitle>
-                            <SheetDescription>
-                                {isCreate
-                                    ? 'Add a new transaction.'
-                                    : displayStatus === 'reconciled'
-                                      ? 'View reconciled transaction details.'
-                                      : 'Edit an existing transaction.'}
-                                {isEdit &&
-                                    transactionQuery.data?.stripePaymentUrl && (
-                                        <a
-                                            href={
-                                                transactionQuery.data
-                                                    .stripePaymentUrl
-                                            }
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"
-                                        >
-                                            View in Stripe
-                                            <ExternalLink className="h-3 w-3" />
-                                        </a>
-                                    )}
-                            </SheetDescription>
-                        </SheetHeader>
-                    </div>
+            <DiscardDialog />
+            <Sheet open={isOpen || isPending} onOpenChange={onSheetOpenChange}>
+                <SheetContent className="max-w-xl overflow-hidden lg:max-w-xl">
+                    <SheetHeader>
+                        <SheetTitle className="flex items-center gap-2">
+                            {isCreate
+                                ? 'New Transaction'
+                                : displayStatus === 'reconciled'
+                                  ? 'Transaction Details'
+                                  : 'Edit Transaction'}
+                            {isEdit &&
+                                transactionQuery.data?.stripePaymentId && (
+                                    <Badge
+                                        variant="outline"
+                                        className="text-xs font-normal"
+                                    >
+                                        Stripe
+                                    </Badge>
+                                )}
+                        </SheetTitle>
+                        <SheetDescription>
+                            {isCreate
+                                ? 'Add a new transaction.'
+                                : displayStatus === 'reconciled'
+                                  ? 'View reconciled transaction details.'
+                                  : 'Edit an existing transaction.'}
+                            {isEdit &&
+                                transactionQuery.data?.stripePaymentUrl && (
+                                    <a
+                                        href={
+                                            transactionQuery.data
+                                                .stripePaymentUrl
+                                        }
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"
+                                    >
+                                        View in Stripe
+                                        <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                )}
+                        </SheetDescription>
+                    </SheetHeader>
 
                     {/* Status Progression - edit mode only */}
                     {isEdit && (
@@ -666,10 +624,14 @@ export const TransactionSheet = () => {
                                 </TabsList>
                             </div>
 
-                            <div className="flex-1 overflow-y-auto px-6 pb-6">
+                            {/* The details form's own sticky footer pads its bottom. */}
+                            <SheetBody>
                                 <TabsContent
                                     value="details"
-                                    className="space-y-6 mt-0"
+                                    className={cn(
+                                        'mt-0 space-y-6',
+                                        isSplitParent && 'pb-6',
+                                    )}
                                 >
                                     {isCreate ? (
                                         <UnifiedEditTransactionForm
@@ -678,6 +640,7 @@ export const TransactionSheet = () => {
                                                 createDefaultValuesForForm
                                             }
                                             onSubmit={onSubmit}
+                                            onDirtyChange={onFormDirtyChange}
                                             tagOptions={tagOptions}
                                             onCreateTag={onCreateTag}
                                             onCreateCustomer={onCreateCustomer}
@@ -694,36 +657,36 @@ export const TransactionSheet = () => {
                                             }
                                         />
                                     ) : (
-                                        <>
-                                            <UnifiedEditTransactionForm
-                                                // Remount per transaction: the form copies
-                                                // defaultValues into state only on mount, so
-                                                // switching transactions (e.g. opening a split
-                                                // part) would otherwise keep the previous values.
-                                                key={id}
-                                                id={id}
-                                                defaultValues={
-                                                    defaultValuesForForm
-                                                }
-                                                onSubmit={onSubmit}
-                                                onSplit={onSplit}
-                                                disabled={isPending}
-                                                tagOptions={tagOptions}
-                                                onCreateTag={onCreateTag}
-                                                onCreateCustomer={
-                                                    onCreateCustomer
-                                                }
-                                                onDelete={onDelete}
-                                                payeeText={
-                                                    transactionQuery.data?.payee
-                                                }
-                                                currentStatus={currentStatus}
-                                                isSplit={
-                                                    !!transactionQuery.data
-                                                        ?.splitGroupId
-                                                }
-                                            />
-
+                                        <UnifiedEditTransactionForm
+                                            // Remount per transaction: the form reads
+                                            // defaultValues only on mount, so switching
+                                            // transactions (e.g. opening a split part)
+                                            // would otherwise keep the previous values.
+                                            key={id}
+                                            id={id}
+                                            defaultValues={defaultValuesForForm}
+                                            onSubmit={onSubmit}
+                                            onSplit={onSplit}
+                                            onDirtyChange={onFormDirtyChange}
+                                            disabled={isPending}
+                                            tagOptions={tagOptions}
+                                            onCreateTag={onCreateTag}
+                                            onCreateCustomer={onCreateCustomer}
+                                            onDuplicate={
+                                                transactionQuery.data
+                                                    ? handleDuplicate
+                                                    : undefined
+                                            }
+                                            onDelete={onDelete}
+                                            payeeText={
+                                                transactionQuery.data?.payee
+                                            }
+                                            currentStatus={currentStatus}
+                                            isSplit={
+                                                !!transactionQuery.data
+                                                    ?.splitGroupId
+                                            }
+                                        >
                                             {transactionQuery.data
                                                 ?.splitGroupId &&
                                                 splitGroupTransactions.length >
@@ -747,24 +710,7 @@ export const TransactionSheet = () => {
                                                         }
                                                     />
                                                 )}
-
-                                            {/* Duplicate button */}
-                                            <div className="pb-4">
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    onClick={handleDuplicate}
-                                                    disabled={
-                                                        isPending ||
-                                                        !transactionQuery.data
-                                                    }
-                                                    className="w-full"
-                                                >
-                                                    <Copy className="mr-2 size-4" />
-                                                    Duplicate Transaction
-                                                </Button>
-                                            </div>
-                                        </>
+                                        </UnifiedEditTransactionForm>
                                     )}
                                 </TabsContent>
 
@@ -772,7 +718,7 @@ export const TransactionSheet = () => {
                                 {isCreate && (
                                     <TabsContent
                                         value="import"
-                                        className="mt-6"
+                                        className="mt-6 pb-6"
                                     >
                                         <InvoiceImport
                                             onComplete={onClose}
@@ -783,7 +729,10 @@ export const TransactionSheet = () => {
                                     </TabsContent>
                                 )}
 
-                                <TabsContent value="documents" className="mt-0">
+                                <TabsContent
+                                    value="documents"
+                                    className="mt-0 pb-6"
+                                >
                                     {isCreate ? (
                                         <div className="rounded-md border border-dashed p-8 text-center">
                                             <div className="text-sm font-medium text-muted-foreground">
@@ -885,7 +834,7 @@ export const TransactionSheet = () => {
                                 {isEdit && (
                                     <TabsContent
                                         value="history"
-                                        className="mt-0"
+                                        className="mt-0 pb-6"
                                     >
                                         {isSplitParent ? (
                                             <div className="space-y-4">
@@ -1006,7 +955,7 @@ export const TransactionSheet = () => {
                                         )}
                                     </TabsContent>
                                 )}
-                            </div>
+                            </SheetBody>
                         </Tabs>
                     )}
                 </SheetContent>

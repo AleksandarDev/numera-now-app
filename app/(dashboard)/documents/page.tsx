@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/select';
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -331,21 +332,19 @@ function DocumentHistorySheet({
 }) {
     return (
         <Sheet open={Boolean(documentId)} onOpenChange={onOpenChange}>
-            <SheetContent className="flex h-full flex-col p-0">
-                <div className="px-6 pt-6">
-                    <SheetHeader>
-                        <SheetTitle>Document History</SheetTitle>
-                        <SheetDescription>
-                            Audit events for this document.
-                        </SheetDescription>
-                    </SheetHeader>
-                </div>
-                <div className="flex-1 overflow-y-auto px-6 py-4">
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>Document History</SheetTitle>
+                    <SheetDescription>
+                        Audit events for this document.
+                    </SheetDescription>
+                </SheetHeader>
+                <SheetBody className="py-4">
                     <AuditHistoryPanel
                         resourceType="document"
                         resourceId={documentId}
                     />
-                </div>
+                </SheetBody>
             </SheetContent>
         </Sheet>
     );
@@ -402,7 +401,7 @@ function UploadDocumentSheet({
                     </SheetDescription>
                 </SheetHeader>
 
-                <div className="mt-6 space-y-6">
+                <SheetBody className="mt-2 space-y-6 pb-6">
                     <div className="space-y-2">
                         <Label>Document Type</Label>
                         <Select
@@ -433,7 +432,7 @@ function UploadDocumentSheet({
                             Please select a document type before uploading.
                         </p>
                     )}
-                </div>
+                </SheetBody>
             </SheetContent>
         </Sheet>
     );

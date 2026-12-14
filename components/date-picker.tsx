@@ -14,6 +14,11 @@ type DatePickerProps = {
     onChange?: (date: Date | undefined) => void;
     disabled?: boolean;
     placeholder?: string;
+    // Passed to the trigger button, so a label and react-hook-form's
+    // `FormControl` reach it.
+    id?: string;
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean | 'true' | 'false';
 };
 
 export const DatePicker = ({
@@ -21,6 +26,7 @@ export const DatePicker = ({
     onChange,
     disabled,
     placeholder,
+    ...triggerProps
 }: DatePickerProps) => {
     const placeholderText = placeholder ?? 'Pick a date';
 
@@ -29,6 +35,7 @@ export const DatePicker = ({
             <PopoverTrigger
                 render={
                     <Button
+                        {...triggerProps}
                         disabled={disabled}
                         variant="outline"
                         className={cn(

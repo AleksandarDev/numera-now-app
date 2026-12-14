@@ -1,4 +1,5 @@
 import { Info, MinusCircle, PlusCircle } from 'lucide-react';
+import type * as React from 'react';
 import CurrencyInput from 'react-currency-input-field';
 
 import {
@@ -14,7 +15,46 @@ type AmountInputProps = {
     placeholder?: string;
     disabled?: boolean;
     hideSign?: boolean;
+    /** ISO 4217 code; its symbol goes before the amount. */
+    currency?: string;
+    // Passed to the input, so a label and react-hook-form's `FormControl`
+    // (which also focuses the first invalid field through `ref`) reach it.
+    id?: string;
+    name?: string;
+    ref?: React.Ref<HTMLInputElement>;
+    onBlur?: React.FocusEventHandler<HTMLInputElement>;
+    'aria-label'?: string;
+    'aria-labelledby'?: string;
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean | 'true' | 'false';
 };
+
+const inputClassName =
+    'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive';
+
+const symbolCache = new Map<string, string>();
+
+/** "EUR" → "€", "USD" → "$"; the code itself when the browser has no symbol. */
+function currencySymbol(currency: string) {
+    let symbol = symbolCache.get(currency);
+    if (symbol === undefined) {
+        try {
+            symbol =
+                new Intl.NumberFormat('en-US', {
+                    style: 'currency',
+                    currency,
+                    currencyDisplay: 'narrowSymbol',
+                })
+                    .formatToParts(0)
+                    .find((part) => part.type === 'currency')?.value ??
+                currency;
+        } catch {
+            symbol = currency;
+        }
+        symbolCache.set(currency, symbol);
+    }
+    return symbol;
+}
 
 export const AmountInput = ({
     value,
@@ -22,10 +62,13 @@ export const AmountInput = ({
     placeholder,
     disabled,
     hideSign = false,
+    currency = 'EUR',
+    ...inputProps
 }: AmountInputProps) => {
     const parsedValue = parseFloat(value);
     const isIncome = parsedValue > 0;
     const isExpense = parsedValue < 0;
+    const prefix = currencySymbol(currency);
 
     const onReverseValue = () => {
         if (!value) return;
@@ -38,8 +81,9 @@ export const AmountInput = ({
     if (hideSign) {
         return (
             <CurrencyInput
-                prefix="€"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                {...inputProps}
+                prefix={prefix}
+                className={inputClassName}
                 placeholder={placeholder}
                 value={value}
                 decimalScale={2}
@@ -83,8 +127,9 @@ export const AmountInput = ({
             </Tooltip>
 
             <CurrencyInput
-                prefix="€"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pl-10 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                {...inputProps}
+                prefix={prefix}
+                className={cn(inputClassName, 'pl-10')}
                 placeholder={placeholder}
                 value={value}
                 decimalScale={2}
