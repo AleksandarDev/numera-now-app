@@ -2,23 +2,9 @@
 
 import { parseAsString, useQueryState } from 'nuqs';
 import { create } from 'zustand';
+import type { NewTransactionDefaults } from '@/lib/transaction-form';
 
-type TransactionDefaultValues = {
-    date?: Date;
-    payeeCustomerId?: string;
-    notes?: string;
-    tagIds?: string[];
-    creditEntries?: {
-        accountId: string;
-        amount: string;
-        notes: string;
-    }[];
-    debitEntries?: {
-        accountId: string;
-        amount: string;
-        notes: string;
-    }[];
-};
+type TransactionDefaultValues = NewTransactionDefaults;
 
 type NewTransactionTab = 'details' | 'import' | 'documents';
 

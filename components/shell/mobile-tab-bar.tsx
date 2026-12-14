@@ -189,9 +189,9 @@ export function MobileTabBar() {
             >
                 <SheetContent
                     side="bottom"
-                    className="rounded-t-xl px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
+                    className="block rounded-t-xl px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
                 >
-                    <SheetHeader className="text-left">
+                    <SheetHeader className="px-0 pt-0 text-left">
                         <SheetTitle>More</SheetTitle>
                         <SheetDescription className="sr-only">
                             Other sections and your account

@@ -3,6 +3,7 @@ import type { z } from 'zod';
 
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -76,23 +77,21 @@ export const EditTagSheet = () => {
         <>
             <ConfirmDialog />
             <Sheet open={isOpen || isPending} onOpenChange={onClose}>
-                <SheetContent className="flex flex-col h-full p-0">
-                    <div className="px-6 pt-6">
-                        <SheetHeader>
-                            <SheetTitle>Edit Tag</SheetTitle>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>Edit Tag</SheetTitle>
 
-                            <SheetDescription>
-                                Edit an existing tag.
-                            </SheetDescription>
-                        </SheetHeader>
-                    </div>
+                        <SheetDescription>
+                            Edit an existing tag.
+                        </SheetDescription>
+                    </SheetHeader>
 
                     {isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <Loader2 className="size-4 animate-spin text-muted-foreground" />
                         </div>
                     ) : (
-                        <div className="flex-1 overflow-y-auto px-6">
+                        <SheetBody>
                             <TagForm
                                 id={id}
                                 defaultValues={defaultValues}
@@ -100,7 +99,7 @@ export const EditTagSheet = () => {
                                 disabled={isPending}
                                 onDelete={onDelete}
                             />
-                        </div>
+                        </SheetBody>
                     )}
                 </SheetContent>
             </Sheet>

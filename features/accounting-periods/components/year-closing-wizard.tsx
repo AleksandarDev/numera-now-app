@@ -5,6 +5,7 @@ import { DatePicker } from '@/components/date-picker';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -133,18 +134,16 @@ export const YearClosingWizard = () => {
 
     return (
         <Sheet open={isOpen} onOpenChange={handleClose}>
-            <SheetContent className="flex flex-col h-full p-0 overflow-y-auto sm:max-w-2xl">
-                <div className="px-6 pt-6">
-                    <SheetHeader>
-                        <SheetTitle>Year Closing Wizard</SheetTitle>
-                        <SheetDescription>
-                            Close your fiscal year by creating closing entries
-                            and locking the period.
-                        </SheetDescription>
-                    </SheetHeader>
-                </div>
+            <SheetContent className="sm:max-w-2xl">
+                <SheetHeader>
+                    <SheetTitle>Year Closing Wizard</SheetTitle>
+                    <SheetDescription>
+                        Close your fiscal year by creating closing entries and
+                        locking the period.
+                    </SheetDescription>
+                </SheetHeader>
 
-                <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+                <SheetBody className="space-y-6 py-6">
                     {/* Step 1: Select Period */}
                     {step === 1 && (
                         <div className="space-y-4">
@@ -364,7 +363,7 @@ export const YearClosingWizard = () => {
                             </div>
                         </div>
                     )}
-                </div>
+                </SheetBody>
             </SheetContent>
         </Sheet>
     );

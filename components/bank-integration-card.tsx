@@ -563,7 +563,7 @@ export function BankIntegrationCard() {
                                             <Plus className="h-4 w-4 mr-1" />
                                             Add Bank
                                         </DialogTrigger>
-                                        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                                        <DialogContent className="max-w-2xl">
                                             <DialogHeader>
                                                 <DialogTitle>
                                                     Connect a Bank

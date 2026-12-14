@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import {
     Sheet,
+    SheetBody,
     SheetContent,
     SheetDescription,
     SheetHeader,
@@ -34,18 +35,16 @@ export const NewTagSheet = () => {
 
     return (
         <Sheet open={isOpen || mutation.isPending} onOpenChange={onClose}>
-            <SheetContent className="flex flex-col h-full p-0">
-                <div className="px-6 pt-6">
-                    <SheetHeader>
-                        <SheetTitle>New Tag</SheetTitle>
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>New Tag</SheetTitle>
 
-                        <SheetDescription>
-                            Create a new tag to organize your transactions.
-                        </SheetDescription>
-                    </SheetHeader>
-                </div>
+                    <SheetDescription>
+                        Create a new tag to organize your transactions.
+                    </SheetDescription>
+                </SheetHeader>
 
-                <div className="flex-1 overflow-y-auto px-6">
+                <SheetBody>
                     <TagForm
                         defaultValues={{
                             name: '',
@@ -55,7 +54,7 @@ export const NewTagSheet = () => {
                         onSubmit={onSubmit}
                         disabled={mutation.isPending}
                     />
-                </div>
+                </SheetBody>
             </SheetContent>
         </Sheet>
     );
