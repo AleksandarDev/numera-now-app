@@ -8,7 +8,7 @@ export function AccountName({
     // Divs, not paragraphs: this renders inside the account picker's trigger
     // button.
     return (
-        <div className="flex flex-col">
+        <div className="flex min-w-0 flex-col">
             <div
                 className="line-clamp-1 text-sm text-secondary-foreground"
                 title={account}

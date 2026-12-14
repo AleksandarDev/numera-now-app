@@ -3,9 +3,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import type { InferResponseType } from 'hono';
-import { ArrowUpDown } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Amount } from '@/components/amount';
 import type { client } from '@/lib/hono';
 import { AccountColumn } from './account-column';
 import { Actions } from './actions';
@@ -58,32 +56,6 @@ export type ResponseType = InferResponseType<
 >['data'][0] & {
     splitSummary?: SplitSummary;
     splitMeta?: SplitMeta;
-};
-
-// Separate select column for conditional rendering
-export const selectColumn: ColumnDef<ResponseType> = {
-    id: 'select',
-    header: ({ table }) => (
-        <Checkbox
-            checked={
-                table.getIsAllPageRowsSelected() ||
-                (table.getIsSomePageRowsSelected() && 'indeterminate')
-            }
-            onCheckedChange={(value) =>
-                table.toggleAllPageRowsSelected(!!value)
-            }
-            aria-label="Select all"
-        />
-    ),
-    cell: ({ row }) => (
-        <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
-        />
-    ),
-    enableSorting: false,
-    enableHiding: false,
 };
 
 const SplitFlowIndicator = ({ meta }: { meta?: SplitMeta }) => {
@@ -143,23 +115,13 @@ export const columns: ColumnDef<ResponseType>[] = [
         id: 'flow',
         header: () => <span className="inline-block w-3" aria-hidden="true" />,
         enableSorting: false,
+        enableHiding: false,
+        meta: { headerClassName: 'w-3 px-0', cellClassName: 'w-3 px-0' },
         cell: ({ row }) => <SplitFlowIndicator meta={row.original.splitMeta} />,
     },
     {
         accessorKey: 'status',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Status
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Status',
         cell: ({ row }) => {
             const isParent = row.original.splitType === 'parent';
             const splitSummary = row.original.splitSummary;
@@ -208,19 +170,7 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'date',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Date
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Date',
         cell: ({ row }) => {
             const date = row.getValue('date') as Date;
             return <span>{format(date, 'dd.MM.yyyy')}</span>;
@@ -228,19 +178,7 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'payeeCustomerName',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Customer
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Customer',
         cell: ({ row }) => {
             const isParent = row.original.splitType === 'parent';
             const customers = row.original.splitSummary?.customers ?? [];
@@ -269,16 +207,10 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'account',
-        header: () => {
-            return (
-                <span className="text-sm text-muted-foreground">
-                    Transaction
-                </span>
-            );
-        },
+        header: 'Accounts',
         enableSorting: false,
+        meta: { cellClassName: 'min-w-64' },
         cell: ({ row }) => {
-            const amount = row.original.amount;
             const isParent = row.original.splitType === 'parent';
             const splitSummary = row.original.splitSummary;
 
@@ -288,7 +220,6 @@ export const columns: ColumnDef<ResponseType>[] = [
                         creditAccounts={splitSummary?.creditAccounts ?? []}
                         debitAccounts={splitSummary?.debitAccounts ?? []}
                         singleAccounts={splitSummary?.singleAccounts ?? []}
-                        amount={splitSummary?.totalAmount ?? amount}
                     />
                 );
             }
@@ -307,7 +238,6 @@ export const columns: ColumnDef<ResponseType>[] = [
                     creditAccountCode={row.original.creditAccountCode}
                     creditAccountIsOpen={row.original.creditAccountIsOpen}
                     creditAccountType={row.original.creditAccountType}
-                    amount={amount}
                     debitAccount={row.original.debitAccount}
                     debitAccountCode={row.original.debitAccountCode}
                     debitAccountIsOpen={row.original.debitAccountIsOpen}
@@ -318,10 +248,21 @@ export const columns: ColumnDef<ResponseType>[] = [
         },
     },
     {
-        id: 'documents',
-        header: () => (
-            <span className="text-sm text-muted-foreground">Docs</span>
+        id: 'amount',
+        accessorFn: (row) => row.splitSummary?.totalAmount ?? row.amount,
+        header: 'Amount',
+        meta: { align: 'right' },
+        cell: ({ getValue }) => (
+            <Amount
+                value={getValue<number>()}
+                tone="negative"
+                className="font-medium"
+            />
         ),
+    },
+    {
+        id: 'documents',
+        header: 'Documents',
         enableSorting: false,
         cell: ({ row }) => {
             const isParent = row.original.splitType === 'parent';
@@ -364,19 +305,7 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'tags',
-        header: ({ column }) => {
-            return (
-                <Button
-                    variant="ghost"
-                    onClick={() =>
-                        column.toggleSorting(column.getIsSorted() === 'asc')
-                    }
-                >
-                    Tags
-                    <ArrowUpDown className="ml-2 h-4 w-4" />
-                </Button>
-            );
-        },
+        header: 'Tags',
         cell: ({ row }) => {
             const isParent = row.original.splitType === 'parent';
             const splitSummary = row.original.splitSummary;
@@ -391,6 +320,9 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        enableHiding: false,
+        meta: { cellClassName: 'w-12' },
         cell: ({ row }) => <Actions transaction={row.original} />,
     },
 ];

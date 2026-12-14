@@ -31,6 +31,7 @@ export function DocumentActions({
                     onDownload(documentId);
                 }}
                 title="Download"
+                aria-label="Download"
             >
                 <Download className="h-4 w-4" />
             </Button>
@@ -42,6 +43,7 @@ export function DocumentActions({
                     onHistory(documentId);
                 }}
                 title="History"
+                aria-label="History"
             >
                 <History className="h-4 w-4" />
             </Button>
@@ -54,6 +56,7 @@ export function DocumentActions({
                 }}
                 disabled={isDeleting}
                 title="Delete"
+                aria-label="Delete"
             >
                 <Trash2 className="h-4 w-4 text-destructive" />
             </Button>

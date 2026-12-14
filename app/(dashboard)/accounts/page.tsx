@@ -522,7 +522,6 @@ export default function AccountsPage() {
     const [importResults, setImportResults] = useState<CSVResult>(
         INITIAL_IMPORT_RESULTS,
     );
-    const [bulkDeleteMode, setBulkDeleteMode] = useState(false);
     const [search, setSearch] = useState('');
     const [showClosed, setShowClosed] = useState(false);
     const newAccount = useNewAccount();
@@ -731,16 +730,6 @@ export default function AccountsPage() {
                                 >
                                     <CalendarClock className="mr-2 size-4" />
                                     Close Year
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    onClick={() =>
-                                        setBulkDeleteMode(!bulkDeleteMode)
-                                    }
-                                >
-                                    {bulkDeleteMode
-                                        ? 'Cancel bulk delete'
-                                        : 'Bulk delete'}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>

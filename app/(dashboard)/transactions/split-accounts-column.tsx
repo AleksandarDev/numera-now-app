@@ -1,5 +1,4 @@
 import { ChevronRight } from 'lucide-react';
-import { Amount } from '@/components/amount';
 
 type SplitAccount = {
     id: string;
@@ -11,14 +10,12 @@ type SplitAccountsColumnProps = {
     creditAccounts: SplitAccount[];
     debitAccounts: SplitAccount[];
     singleAccounts: SplitAccount[];
-    amount?: number | null;
 };
 
 export const SplitAccountsColumn = ({
     creditAccounts,
     debitAccounts,
     singleAccounts,
-    amount,
 }: SplitAccountsColumnProps) => {
     const hasAccounts =
         creditAccounts.length > 0 ||
@@ -57,13 +54,10 @@ export const SplitAccountsColumn = ({
             ) : (
                 <span className="text-xs text-muted-foreground">—</span>
             )}
-            <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
-            {typeof amount === 'number' ? (
-                <Amount value={amount} tone="negative" pill />
-            ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-            )}
-            <ChevronRight className="size-4 min-w-4 text-muted-foreground" />
+            <ChevronRight
+                aria-label="to"
+                className="size-4 min-w-4 text-muted-foreground"
+            />
             {rightLabels.length > 0 ? (
                 <span
                     className="text-xs font-mono text-foreground/60 truncate"
