@@ -62,6 +62,16 @@ const getResponseData = (responseJson: unknown) => {
 export const shouldAuditHttpMutation = (method: string, status: number) =>
     mutationMethods.has(method.toUpperCase()) && status >= 200 && status < 400;
 
+/**
+ * POST routes that only read: they take a body too large for a query string
+ * (the import duplicate check sends every row) and change nothing.
+ */
+const readOnlyPostPaths = new Set(['import/check']);
+
+export const isReadOnlyPost = (method: string, path: string) =>
+    method.toUpperCase() === 'POST' &&
+    readOnlyPostPaths.has(getPathSegments(path).join('/'));
+
 export const inferAuditAction = (method: string, path: string): AuditAction => {
     const segments = getPathSegments(path);
     const methodName = method.toUpperCase();
@@ -152,7 +162,10 @@ export const buildMutationAuditEvents = ({
     responseJson,
     source = 'hono_route',
 }: MutationAuditContext): AuditEventInput[] => {
-    if (!shouldAuditHttpMutation(method, status)) {
+    if (
+        !shouldAuditHttpMutation(method, status) ||
+        isReadOnlyPost(method, path)
+    ) {
         return [];
     }
 

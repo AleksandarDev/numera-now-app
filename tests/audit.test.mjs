@@ -197,3 +197,23 @@ test('audit route inference resolves resource type and path ids', () => {
         'cus_1',
     );
 });
+
+test('buildMutationAuditEvents skips read-only POST routes', () => {
+    const base = {
+        method: 'POST',
+        status: 200,
+        userId: 'user_1',
+        requestId: 'req_1',
+        responseJson: { data: [] },
+    };
+    assert.deepEqual(
+        buildMutationAuditEvents({ ...base, path: '/api/import/check' }),
+        [],
+    );
+    assert.ok(
+        buildMutationAuditEvents({
+            ...base,
+            path: '/api/transactions/bulk-create',
+        }).length > 0,
+    );
+});

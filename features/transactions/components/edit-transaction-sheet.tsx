@@ -2,7 +2,6 @@ import { useQueries } from '@tanstack/react-query';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import React, { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { DocumentsTab } from '@/components/documents-tab';
-import { InvoiceImport } from '@/components/invoice-import';
 import { StatusBadge } from '@/components/status-badge';
 import { StatusProgression } from '@/components/status-progression';
 import { Badge } from '@/components/ui/badge';
@@ -426,7 +425,7 @@ export const TransactionSheet = () => {
         });
     };
 
-    type TabValue = 'details' | 'documents' | 'history' | 'import';
+    type TabValue = 'details' | 'documents' | 'history';
     const defaultTab = isCreate
         ? newDefaultTab || 'details'
         : tab || initialTab || 'details';
@@ -546,11 +545,6 @@ export const TransactionSheet = () => {
                                     <TabsTrigger value="details">
                                         Details
                                     </TabsTrigger>
-                                    {isCreate && (
-                                        <TabsTrigger value="import">
-                                            Import
-                                        </TabsTrigger>
-                                    )}
                                     <TabsTrigger value="documents">
                                         Documents
                                     </TabsTrigger>
@@ -651,21 +645,6 @@ export const TransactionSheet = () => {
                                         </UnifiedEditTransactionForm>
                                     )}
                                 </TabsContent>
-
-                                {/* Import tab - create mode only */}
-                                {isCreate && (
-                                    <TabsContent
-                                        value="import"
-                                        className="mt-6 pb-6"
-                                    >
-                                        <InvoiceImport
-                                            onComplete={onClose}
-                                            onOpenTransaction={
-                                                onOpenTransaction
-                                            }
-                                        />
-                                    </TabsContent>
-                                )}
 
                                 <TabsContent
                                     value="documents"

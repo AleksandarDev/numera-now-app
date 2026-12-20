@@ -152,7 +152,9 @@ export function parseInvoiceXml(xmlContent: string): InvoiceParseResult {
         const issueDateStr =
             getText(invoiceElement, 'IssueDate') ||
             getText(invoiceElement, 'cbc\\:IssueDate');
-        const issueDate = issueDateStr ? new Date(issueDateStr) : new Date();
+        // A missing date stays invalid so the import shows it as an error
+        // instead of booking the invoice today.
+        const issueDate = new Date(issueDateStr ?? Number.NaN);
 
         const dueDateStr =
             getText(invoiceElement, 'DueDate') ||
@@ -367,24 +369,7 @@ export async function parseInvoiceZip(
         if (lowerPath.endsWith('.xml')) {
             // Parse XML invoice files
             const promise = file.async('string').then((content: string) => {
-                const parseResult = parseInvoiceXml(content);
-
-                // Check for embedded attachments in the XML
-                const attachments: ZipAttachment[] = [];
-
-                if (parseResult.success && parseResult.invoice) {
-                    // Try to extract embedded base64 PDF from XML
-                    const embeddedAttachments =
-                        extractEmbeddedAttachments(content);
-                    attachments.push(...embeddedAttachments);
-                }
-
-                entries.push({
-                    fileName: relativePath,
-                    invoice: parseResult.invoice || null,
-                    parseError: parseResult.error,
-                    attachments,
-                });
+                entries.push(invoiceEntryFromXml(relativePath, content));
             });
             filePromises.push(promise);
         } else if (
@@ -459,6 +444,33 @@ export async function parseInvoiceZip(
     return entries.filter(
         (e) => e.invoice !== null || e.attachments.length > 0,
     );
+}
+
+/**
+ * One invoice XML → an entry with its embedded attachments (the PDF that
+ * e-Račun XML usually carries as base64).
+ */
+export function invoiceEntryFromXml(
+    fileName: string,
+    content: string,
+): ZipInvoiceEntry {
+    const parseResult = parseInvoiceXml(content);
+    return {
+        fileName,
+        invoice: parseResult.invoice || null,
+        parseError: parseResult.error,
+        attachments:
+            parseResult.success && parseResult.invoice
+                ? extractEmbeddedAttachments(content)
+                : [],
+    };
+}
+
+/** A single uploaded invoice XML file, read like one ZIP entry. */
+export async function parseInvoiceXmlFile(
+    file: File,
+): Promise<ZipInvoiceEntry[]> {
+    return [invoiceEntryFromXml(file.name, await file.text())];
 }
 
 /**

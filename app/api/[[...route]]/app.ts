@@ -15,6 +15,7 @@ import dashboardRoutes from './dashboardRoutes';
 import documentsRoutes from './documentsRoutes';
 import documentTypesRoutes from './documentTypesRoutes';
 import { createExternalIngestRoutes } from './externalIngestRoutes';
+import importRoutes from './importRoutes';
 import openFinancesRoutes from './openFinancesRoutes';
 import reportsRoutes from './reportsRoutes';
 import settingsRoutes from './settingsRoutes';
@@ -111,6 +112,7 @@ const routes = app
     .route('/dashboard', dashboardRoutes)
     .route('/summary', summaryRoutes)
     .route('/transactions', transactionsRoutes)
+    .route('/import', importRoutes)
     .route('/settings', settingsRoutes)
     .route('/documents', documentsRoutes)
     .route('/document-types', documentTypesRoutes)
