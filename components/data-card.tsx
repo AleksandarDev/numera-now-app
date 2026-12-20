@@ -1,10 +1,8 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import type { IconType } from 'react-icons';
+import type { LucideIcon } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatCurrency, formatPercentage } from '@/lib/utils';
-
-import { CountUp } from './count-up';
 
 const boxVariant = cva('shrink-0 rounded-md p-3', {
     variants: {
@@ -23,10 +21,10 @@ const boxVariant = cva('shrink-0 rounded-md p-3', {
 const iconVariant = cva('size-6', {
     variants: {
         variant: {
-            default: 'fill-info',
-            success: 'fill-positive',
-            danger: 'fill-negative',
-            warning: 'fill-warning',
+            default: 'text-info',
+            success: 'text-positive',
+            danger: 'text-negative',
+            warning: 'text-warning',
         },
     },
     defaultVariants: {
@@ -39,7 +37,7 @@ type IconVariants = VariantProps<typeof iconVariant>;
 
 type DataCardProps = BoxVariants &
     IconVariants & {
-        icon: IconType;
+        icon: LucideIcon;
         title: string;
         value?: number;
         dateRange: string;
@@ -76,20 +74,16 @@ export const DataCard = ({
                 </div>
 
                 <div className={cn(boxVariant({ variant }))}>
-                    <Icon className={cn(iconVariant({ variant }))} />
+                    <Icon
+                        aria-hidden="true"
+                        className={cn(iconVariant({ variant }))}
+                    />
                 </div>
             </CardHeader>
 
             <CardContent>
                 <p className="mb-2 line-clamp-1 break-all text-2xl font-bold tabular-nums">
-                    <CountUp
-                        preserveValue
-                        start={0}
-                        end={value}
-                        decimals={2}
-                        decimalPlaces={2}
-                        formattingFn={formatCurrency}
-                    />
+                    {formatCurrency(value)}
                 </p>
 
                 <p
