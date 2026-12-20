@@ -14,25 +14,13 @@ import {
     rectSortingStrategy,
     SortableContext,
     sortableKeyboardCoordinates,
-    verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { useDashboardStore } from '@/lib/widgets/store';
 import type { WidgetConfig } from '@/lib/widgets/types';
 import { DraggableWidget } from './draggable-widget';
-import { LegacyWidgetsAccordion } from './legacy-widgets-accordion';
-import { MigrationIndicator } from './migration-indicator';
 
 export function DashboardGrid() {
     const { widgets, reorderWidgets, isEditMode } = useDashboardStore();
-
-    // Separate legacy and new widgets
-    const legacyWidgets = widgets.filter(
-        (w) => w.type === 'data-grid' || w.type === 'data-charts',
-    );
-    const newWidgets = widgets.filter(
-        (w) => w.type !== 'data-grid' && w.type !== 'data-charts',
-    );
-    const hasLegacyWidgets = legacyWidgets.length > 0;
 
     const sensors = useSensors(
         useSensor(PointerSensor, {
@@ -71,16 +59,12 @@ export function DashboardGrid() {
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
         >
-            {/* Migration indicator - shown if legacy widgets present */}
-            {hasLegacyWidgets && <MigrationIndicator />}
-
-            {/* New widgets in grid layout */}
             <SortableContext
-                items={newWidgets.map((w) => w.id)}
+                items={widgets.map((w) => w.id)}
                 strategy={rectSortingStrategy}
             >
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 grid-flow-row-dense gap-6 mb-8">
-                    {newWidgets.map((widget) => {
+                    {widgets.map((widget) => {
                         const colSpan = getColSpan(widget);
                         const gridColSpanClasses =
                             {
@@ -101,16 +85,6 @@ export function DashboardGrid() {
                     })}
                 </div>
             </SortableContext>
-
-            {/* Legacy widgets in accordion */}
-            {hasLegacyWidgets && (
-                <SortableContext
-                    items={legacyWidgets.map((w) => w.id)}
-                    strategy={verticalListSortingStrategy}
-                >
-                    <LegacyWidgetsAccordion widgets={legacyWidgets} />
-                </SortableContext>
-            )}
         </DndContext>
     );
 }

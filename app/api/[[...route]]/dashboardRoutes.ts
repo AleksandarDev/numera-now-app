@@ -6,34 +6,15 @@ import { z } from 'zod';
 
 import { db } from '@/db/drizzle';
 import { dashboardLayouts } from '@/db/schema';
+import { migrateLegacyWidgets } from '@/lib/widgets/migrate-legacy';
+import type { WidgetConfig } from '@/lib/widgets/types';
 
 // Widget configuration schemas
 const baseWidgetConfigSchema = z.object({
     id: z.string(),
-    type: z.enum([
-        'data-grid',
-        'data-charts',
-        'financial-summary',
-        'graph',
-        'chart',
-    ]),
+    type: z.enum(['financial-summary', 'graph', 'chart']),
     title: z.string().optional(),
     colSpan: z.number().min(1).max(4).optional(),
-});
-
-const dataGridWidgetConfigSchema = baseWidgetConfigSchema.extend({
-    type: z.literal('data-grid'),
-    refreshRate: z.number().optional(),
-    showBalance: z.boolean().optional(),
-    showIncome: z.boolean().optional(),
-    showExpenses: z.boolean().optional(),
-});
-
-const dataChartsWidgetConfigSchema = baseWidgetConfigSchema.extend({
-    type: z.literal('data-charts'),
-    refreshRate: z.number().optional(),
-    defaultChartType: z.enum(['area', 'bar', 'line']).optional(),
-    defaultPieType: z.enum(['pie', 'radar', 'radial']).optional(),
 });
 
 const financialSummaryWidgetConfigSchema = baseWidgetConfigSchema.extend({
@@ -59,8 +40,6 @@ const chartWidgetConfigSchema = baseWidgetConfigSchema.extend({
 });
 
 const widgetConfigSchema = z.discriminatedUnion('type', [
-    dataGridWidgetConfigSchema,
-    dataChartsWidgetConfigSchema,
     financialSummaryWidgetConfigSchema,
     graphWidgetConfigSchema,
     chartWidgetConfigSchema,
@@ -89,12 +68,33 @@ const app = new Hono()
             });
         }
 
-        const parsed = {
-            userId: data.userId,
-            widgets: JSON.parse(data.widgetsConfig || '[]'),
-        };
+        let saved: unknown;
+        try {
+            saved = JSON.parse(data.widgetsConfig || '[]');
+        } catch {
+            saved = 'unreadable';
+        }
 
-        return ctx.json({ data: parsed });
+        // Layouts saved before the widget redesign can still hold the
+        // legacy widgets; rewrite them once, here, and save the result.
+        const { widgets, changed } = migrateLegacyWidgets(saved);
+        if (changed) {
+            await db
+                .update(dashboardLayouts)
+                .set({
+                    widgetsConfig: JSON.stringify(widgets),
+                    updatedAt: new Date(),
+                })
+                .where(eq(dashboardLayouts.userId, auth.userId));
+        }
+
+        return ctx.json({
+            data: {
+                userId: data.userId,
+                // Saved by PATCH, which validates each widget.
+                widgets: widgets as unknown as WidgetConfig[],
+            },
+        });
     })
     .patch(
         '/',

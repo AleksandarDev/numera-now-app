@@ -3,12 +3,7 @@ import type { ComponentType } from 'react';
 /**
  * Widget types supported in the dashboard
  */
-export type WidgetType =
-    | 'financial-summary'
-    | 'graph'
-    | 'chart'
-    | 'data-grid'
-    | 'data-charts';
+export type WidgetType = 'financial-summary' | 'graph' | 'chart';
 
 /**
  * Base configuration that all widgets share
@@ -20,27 +15,6 @@ export interface BaseWidgetConfig {
     // Grid layout options (1-4 columns on desktop)
     colSpan?: number; // 1-4, defaults to 1
     isCollapsed?: boolean; // For accordion/collapse
-}
-
-/**
- * Configuration for DataGrid widget
- */
-export interface DataGridWidgetConfig extends BaseWidgetConfig {
-    type: 'data-grid';
-    refreshRate?: number; // in seconds
-    showBalance?: boolean;
-    showIncome?: boolean;
-    showExpenses?: boolean;
-}
-
-/**
- * Configuration for DataCharts widget
- */
-export interface DataChartsWidgetConfig extends BaseWidgetConfig {
-    type: 'data-charts';
-    refreshRate?: number; // in seconds
-    defaultChartType?: 'area' | 'bar' | 'line';
-    defaultPieType?: 'pie' | 'radar' | 'radial';
 }
 
 /**
@@ -78,8 +52,6 @@ export interface ChartWidgetConfig extends BaseWidgetConfig {
  * Union type of all widget configurations
  */
 export type WidgetConfig =
-    | DataGridWidgetConfig
-    | DataChartsWidgetConfig
     | FinancialSummaryWidgetConfig
     | GraphWidgetConfig
     | ChartWidgetConfig;

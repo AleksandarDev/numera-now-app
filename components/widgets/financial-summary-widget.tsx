@@ -1,11 +1,6 @@
 'use client';
 
-import {
-    FaBalanceScale,
-    FaBalanceScaleLeft,
-    FaBalanceScaleRight,
-} from 'react-icons/fa';
-import { FaArrowTrendDown, FaArrowTrendUp } from 'react-icons/fa6';
+import { Scale, TrendingDown, TrendingUp } from 'lucide-react';
 import { DataCard, DataCardLoading } from '@/components/data-card';
 import { useGetAccount } from '@/features/accounts/api/use-get-account';
 import { useGetSummary } from '@/features/summary/api/use-get-summary';
@@ -44,13 +39,7 @@ export function FinancialSummaryWidget({
                 title="Balance"
                 value={data?.remainingAmount}
                 percentageChange={data?.remainingChange}
-                icon={
-                    balanced
-                        ? FaBalanceScale
-                        : balancePositive
-                          ? FaBalanceScaleRight
-                          : FaBalanceScaleLeft
-                }
+                icon={Scale}
                 variant={
                     balanced
                         ? 'default'
@@ -69,7 +58,7 @@ export function FinancialSummaryWidget({
                 title="Income"
                 value={data?.incomeAmount}
                 percentageChange={data?.incomeChange}
-                icon={FaArrowTrendUp}
+                icon={TrendingUp}
                 variant="success"
                 dateRange={sourceLabel}
             />
@@ -83,7 +72,7 @@ export function FinancialSummaryWidget({
                 value={Math.abs(data?.expensesAmount ?? 0)}
                 percentageChange={data?.expensesChange}
                 increaseIsGood={false}
-                icon={FaArrowTrendDown}
+                icon={TrendingDown}
                 variant="danger"
                 dateRange={sourceLabel}
             />

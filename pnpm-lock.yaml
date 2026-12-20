@@ -98,9 +98,6 @@ importers:
       react:
         specifier: 19.2.5
         version: 19.2.5
-      react-countup:
-        specifier: 6.5.3
-        version: 6.5.3(react@19.2.5)
       react-currency-input-field:
         specifier: 4.0.5
         version: 4.0.5(react@19.2.5)
@@ -116,9 +113,6 @@ importers:
       react-hook-form:
         specifier: 7.72.1
         version: 7.72.1(react@19.2.5)
-      react-icons:
-        specifier: 5.6.0
-        version: 5.6.0(react@19.2.5)
       react-papaparse:
         specifier: 4.4.0
         version: 4.4.0
@@ -1436,9 +1430,6 @@ packages:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
 
-  countup.js@2.8.0:
-    resolution: {integrity: sha512-f7xEhX0awl4NOElHulrl4XRfKoNH3rB+qfNSZZyjSZhaAoUk6elvhH+MNxMmlmuUJ2/QNTWPSA7U4mNtIAKljQ==}
-
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
     engines: {node: '>= 8'}
@@ -2311,11 +2302,6 @@ packages:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
     engines: {node: '>= 0.10'}
 
-  react-countup@6.5.3:
-    resolution: {integrity: sha512-udnqVQitxC7QWADSPDOxVWULkLvKUWrDapn5i53HE4DPRVgs+Y5rr4bo25qEl8jSh+0l2cToJgGMx+clxPM3+w==}
-    peerDependencies:
-      react: '>= 16.3.0'
-
   react-currency-input-field@4.0.5:
     resolution: {integrity: sha512-OnWbs0iw/vpjajDEWzFKNAOXBSuynRjTE6nBfa3mSxZP4QABqCxFiCjLn7FNDR6b4BCTp82MWN08Y+HuS9lRqg==}
     peerDependencies:
@@ -2343,11 +2329,6 @@ packages:
     engines: {node: '>=18.0.0'}
     peerDependencies:
       react: ^16.8.0 || ^17 || ^18 || ^19
-
-  react-icons@5.6.0:
-    resolution: {integrity: sha512-RH93p5ki6LfOiIt0UtDyNg/cee+HLVR6cHHtW3wALfo+eOHTp8RnU2kRkI6E+H19zMIs03DyxUG/GfZMOGvmiA==}
-    peerDependencies:
-      react: '*'
 
   react-is@16.13.1:
     resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
@@ -3799,8 +3780,6 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  countup.js@2.8.0: {}
-
   cross-spawn@7.0.6:
     dependencies:
       path-key: 3.1.1
@@ -4595,11 +4574,6 @@ snapshots:
       iconv-lite: 0.7.2
       unpipe: 1.0.0
 
-  react-countup@6.5.3(react@19.2.5):
-    dependencies:
-      countup.js: 2.8.0
-      react: 19.2.5
-
   react-currency-input-field@4.0.5(react@19.2.5):
     dependencies:
       react: 19.2.5
@@ -4625,10 +4599,6 @@ snapshots:
       react: 19.2.5
 
   react-hook-form@7.72.1(react@19.2.5):
-    dependencies:
-      react: 19.2.5
-
-  react-icons@5.6.0(react@19.2.5):
     dependencies:
       react: 19.2.5
 
