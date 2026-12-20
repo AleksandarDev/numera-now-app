@@ -23,6 +23,7 @@ import { useRestoreDocument } from '@/features/audit/api/use-restore-document';
 import { useRestoreTransaction } from '@/features/audit/api/use-restore-transaction';
 import { useRevertCustomerAuditEvent } from '@/features/audit/api/use-revert-customer-audit-event';
 import { AuditEventList } from '@/features/audit/components/audit-event-list';
+import { useConfirm } from '@/hooks/use-confirm';
 import { formatCurrency } from '@/lib/utils';
 
 const resourceTypes = [
@@ -76,12 +77,17 @@ export function AuditSettingsSection() {
     const restoreTransaction = useRestoreTransaction();
     const restoreDocument = useRestoreDocument();
     const revertCustomerAuditEvent = useRevertCustomerAuditEvent();
+    const [ConfirmRevertDialog, confirmRevert] = useConfirm(
+        'Revert this change?',
+        'The customer goes back to how it was before this change. The revert is recorded in the audit log.',
+        { confirmLabel: 'Revert' },
+    );
 
     const handleRevertCustomerEvent = async (
         event: AuditEvent,
         customerId: string,
     ) => {
-        if (!window.confirm('Revert this customer change?')) {
+        if (!(await confirmRevert())) {
             return;
         }
 
@@ -99,6 +105,7 @@ export function AuditSettingsSection() {
 
     return (
         <Card>
+            <ConfirmRevertDialog />
             <CardHeader>
                 <CardTitle>Audit</CardTitle>
             </CardHeader>

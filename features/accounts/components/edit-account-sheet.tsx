@@ -32,8 +32,9 @@ export const EditAccountSheet = () => {
     const { isOpen, onClose, id } = useOpenAccount();
 
     const [ConfirmationDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this account.',
+        'Delete account?',
+        'This can’t be undone.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     const accountQuery = useGetAccount(id);

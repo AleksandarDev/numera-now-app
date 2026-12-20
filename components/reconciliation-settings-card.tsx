@@ -2,6 +2,7 @@
 
 import { Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { SavedIndicator } from '@/components/saved-indicator';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -57,7 +58,10 @@ export function ReconciliationSettingsCard() {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Reconciliation Conditions</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                    Reconciliation Conditions
+                    <SavedIndicator mutation={updateSettings} />
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Configure what conditions must be met for a transaction to
                     be considered reconciled.

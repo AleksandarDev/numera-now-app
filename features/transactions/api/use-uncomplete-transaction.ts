@@ -39,7 +39,7 @@ export const useUncompleteTransaction = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction uncompleted.');
+            toast.success('Transaction uncompleted');
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id }],
             });
@@ -50,7 +50,7 @@ export const useUncompleteTransaction = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to uncomplete transaction.');
+            toast.error(error.message || 'Failed to uncomplete transaction');
         },
     });
 

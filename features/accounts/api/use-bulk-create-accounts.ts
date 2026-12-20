@@ -20,17 +20,17 @@ export const useBulkCreateAccounts = () => {
                 json,
             });
             if (!response.ok) {
-                throw new Error('Failed to create accounts(s).');
+                throw new Error('Failed to create accounts.');
             }
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Accounts(s) created.');
+            toast.success('Accounts created');
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: () => {
-            toast.error('Failed to create accounts(s).');
+            toast.error('Failed to create accounts');
         },
     });
 

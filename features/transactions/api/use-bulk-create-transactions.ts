@@ -32,12 +32,12 @@ export const useBulkCreateTransactions = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction(s) created.');
+            toast.success('Transaction(s) created');
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to create transaction(s).');
+            toast.error(error.message || 'Failed to create transaction(s)');
         },
     });
 

@@ -25,12 +25,11 @@ export const useUpdateBankingSettings = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('Bank integration settings updated.');
             queryClient.invalidateQueries({ queryKey: ['banking-settings'] });
         },
         onError: (error) => {
             toast.error(
-                error.message || 'Failed to update bank integration settings.',
+                error.message || 'Failed to update bank integration settings',
             );
         },
     });

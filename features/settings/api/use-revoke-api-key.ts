@@ -24,11 +24,11 @@ export const useRevokeApiKey = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('API key revoked.');
+            toast.success('API key revoked');
             queryClient.invalidateQueries({ queryKey: ['api-keys'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to revoke API key.');
+            toast.error(error.message || 'Failed to revoke API key');
         },
     });
 

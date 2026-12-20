@@ -12,6 +12,7 @@ import { DataTableSearch } from '@/components/data-table-search';
 import { DocumentTypesSettingsCard } from '@/components/document-types-settings-card';
 import { OpenFinancesSettingsCard } from '@/components/open-finances-settings-card';
 import { ReconciliationSettingsCard } from '@/components/reconciliation-settings-card';
+import { SavedIndicator } from '@/components/saved-indicator';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { StripeIntegrationCard } from '@/components/stripe-integration-card';
@@ -74,7 +75,10 @@ function DoubleEntrySettings() {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Accounting Mode</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                    Accounting Mode
+                    <SavedIndicator mutation={updateSettings} />
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Configure how transactions are recorded in your system
                 </p>
@@ -116,7 +120,10 @@ function TransactionStatusAutomationSettings() {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Transaction Status</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                    Transaction Status
+                    <SavedIndicator mutation={updateSettings} />
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Configure automatic status changes
                 </p>
@@ -160,7 +167,10 @@ function DefaultCustomerCountrySettings() {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Default Customer Country</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                    Default Customer Country
+                    <SavedIndicator mutation={updateSettings} />
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Set the default country for new customers
                 </p>
@@ -226,7 +236,8 @@ function TagsSection() {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
         'Delete the selected tags?',
-        'They are removed from every transaction. This can’t be undone.',
+        'They’re removed from every transaction. This can’t be undone.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     return (

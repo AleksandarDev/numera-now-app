@@ -24,12 +24,12 @@ export const useBulkDeleteAccounts = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Account(s) deleted.');
+            toast.success('Account(s) deleted');
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to delete account(s).');
+            toast.error(error.message || 'Failed to delete account(s)');
         },
     });
 

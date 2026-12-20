@@ -21,11 +21,11 @@ export const useDeleteBankConnection = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('Bank connection removed.');
+            toast.success('Bank connection removed');
             queryClient.invalidateQueries({ queryKey: ['bank-connections'] });
         },
         onError: () => {
-            toast.error('Failed to delete bank connection.');
+            toast.error('Failed to delete bank connection');
         },
     });
 

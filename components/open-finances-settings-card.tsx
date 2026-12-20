@@ -3,6 +3,7 @@
 import { useAuth } from '@clerk/nextjs';
 import { Check, Copy, ExternalLink, Info, Loader2, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { SavedIndicator } from '@/components/saved-indicator';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -88,6 +89,7 @@ export function OpenFinancesSettingsCard() {
     const [ConfirmPublishDialog, confirmPublish] = useConfirm(
         'Make your finances public?',
         'Anyone with the link will be able to see the metrics you choose to share.',
+        { confirmLabel: 'Make public' },
     );
 
     // Parse exposed metrics
@@ -157,7 +159,10 @@ export function OpenFinancesSettingsCard() {
         <Card>
             <ConfirmPublishDialog />
             <CardHeader>
-                <CardTitle>Open Finances</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                    Open Finances
+                    <SavedIndicator mutation={updateSettings} />
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                     Share selected financial data publicly with transparency.
                     Control what information is visible and how it's displayed.

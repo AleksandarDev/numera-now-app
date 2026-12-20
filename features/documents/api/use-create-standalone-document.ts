@@ -63,7 +63,7 @@ export const useCreateStandaloneDocument = () => {
             return await metadataResponse.json();
         },
         onSuccess: () => {
-            toast.success('Document uploaded successfully');
+            toast.success('Document uploaded');
             queryClient.invalidateQueries({ queryKey: ['all-documents'] });
         },
         onError: (error) => {

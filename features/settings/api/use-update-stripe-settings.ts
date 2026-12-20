@@ -23,11 +23,10 @@ export const useUpdateStripeSettings = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Stripe settings updated.');
             queryClient.invalidateQueries({ queryKey: ['stripe-settings'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to update Stripe settings.');
+            toast.error(error.message || 'Failed to update Stripe settings');
         },
     });
 

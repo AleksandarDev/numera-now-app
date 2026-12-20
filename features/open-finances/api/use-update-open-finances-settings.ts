@@ -23,13 +23,12 @@ export const useUpdateOpenFinancesSettings = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Open finances settings updated.');
             queryClient.invalidateQueries({
                 queryKey: ['open-finances-settings'],
             });
         },
         onError: () => {
-            toast.error('Failed to update open finances settings.');
+            toast.error('Failed to update open finances settings');
         },
     });
 

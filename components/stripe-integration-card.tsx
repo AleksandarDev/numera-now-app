@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { DatePicker } from '@/components/date-picker';
+import { SavedIndicator } from '@/components/saved-indicator';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -47,8 +48,9 @@ export function StripeIntegrationCard() {
     const syncStripe = useSyncStripe();
 
     const [ConfirmDialog, confirm] = useConfirm(
-        'Disconnect Stripe',
-        'Are you sure you want to disconnect Stripe? This will stop automatic transaction creation from Stripe payments.',
+        'Disconnect Stripe?',
+        'Stripe payments will stop creating transactions.',
+        { confirmLabel: 'Disconnect', destructive: true },
     );
 
     // Local state for secret key input (we don't show the actual key)
@@ -155,6 +157,7 @@ export function StripeIntegrationCard() {
                     <CardTitle className="flex items-center gap-2">
                         <CreditCard className="h-5 w-5" />
                         Stripe Integration
+                        <SavedIndicator mutation={updateSettings} />
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
                         Connect your Stripe account to automatically create

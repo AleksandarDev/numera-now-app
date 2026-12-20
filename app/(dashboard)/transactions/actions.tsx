@@ -15,7 +15,6 @@ import { StatusAdvanceMenuItem } from '@/features/transactions/components/status
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { useStatusTransition } from '@/features/transactions/hooks/use-status-transition';
-import { useConfirm } from '@/hooks/use-confirm';
 import { toDuplicateDefaults } from '@/lib/transaction-form';
 
 type ActionsProps = {
@@ -62,22 +61,14 @@ export const Actions = ({ transaction }: ActionsProps) => {
     const { onOpen } = useOpenTransaction();
     const { onOpen: onOpenNew } = useNewTransaction();
 
-    const [ConfirmDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this transaction.',
-    );
-
     const handleDuplicate = () => {
         // The amount is already converted from miliunits by useGetTransactions.
         onOpenNew(toDuplicateDefaults(transaction));
     };
 
-    const handleDelete = async () => {
-        const ok = await confirm();
-
-        if (ok) {
-            deleteMutation.mutate();
-        }
+    // Deletes at once; the toast offers Undo.
+    const handleDelete = () => {
+        deleteMutation.mutate();
     };
 
     const canAdvance = transition.next !== null;
@@ -92,70 +83,64 @@ export const Actions = ({ transaction }: ActionsProps) => {
     const isPending = deleteMutation.isPending || transition.pending;
 
     return (
-        <>
-            <ConfirmDialog />
-            <DropdownMenu onOpenChange={setMenuOpen}>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            variant="ghost"
-                            className="size-8 p-0"
-                            aria-label="Transaction actions"
-                        />
-                    }
+        <DropdownMenu onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger
+                render={
+                    <Button
+                        variant="ghost"
+                        className="size-8 p-0"
+                        aria-label="Transaction actions"
+                    />
+                }
+            >
+                <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent align="end">
+                {/* Quick Actions */}
+                {!isSplitParent && !transition.automatic && (
+                    <StatusAdvanceMenuItem
+                        transition={transition}
+                        disabled={isPending}
+                    />
+                )}
+
+                {!isSplitParent && !isCompleted && (
+                    <DropdownMenuItem
+                        disabled={isPending}
+                        onClick={handleAttachDocuments}
+                    >
+                        <Paperclip className="mr-2 size-4" />
+                        Attach Documents
+                    </DropdownMenuItem>
+                )}
+
+                {!isSplitParent && (canAdvance || !isCompleted) && (
+                    <DropdownMenuSeparator />
+                )}
+
+                {/* Standard Actions */}
+                <DropdownMenuItem
+                    disabled={isPending}
+                    onClick={() => onOpen(transaction.id)}
                 >
-                    <MoreHorizontal className="size-4" />
-                </DropdownMenuTrigger>
+                    <Edit className="mr-2 size-4" />
+                    Edit
+                </DropdownMenuItem>
 
-                <DropdownMenuContent align="end">
-                    {/* Quick Actions */}
-                    {!isSplitParent && !transition.automatic && (
-                        <StatusAdvanceMenuItem
-                            transition={transition}
-                            disabled={isPending}
-                        />
-                    )}
+                <DropdownMenuItem
+                    disabled={isPending}
+                    onClick={handleDuplicate}
+                >
+                    <Copy className="mr-2 size-4" />
+                    Duplicate
+                </DropdownMenuItem>
 
-                    {!isSplitParent && !isCompleted && (
-                        <DropdownMenuItem
-                            disabled={isPending}
-                            onClick={handleAttachDocuments}
-                        >
-                            <Paperclip className="mr-2 size-4" />
-                            Attach Documents
-                        </DropdownMenuItem>
-                    )}
-
-                    {!isSplitParent && (canAdvance || !isCompleted) && (
-                        <DropdownMenuSeparator />
-                    )}
-
-                    {/* Standard Actions */}
-                    <DropdownMenuItem
-                        disabled={isPending}
-                        onClick={() => onOpen(transaction.id)}
-                    >
-                        <Edit className="mr-2 size-4" />
-                        Edit
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem
-                        disabled={isPending}
-                        onClick={handleDuplicate}
-                    >
-                        <Copy className="mr-2 size-4" />
-                        Duplicate
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem
-                        disabled={isPending}
-                        onClick={handleDelete}
-                    >
-                        <Trash className="mr-2 size-4" />
-                        Delete
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </>
+                <DropdownMenuItem disabled={isPending} onClick={handleDelete}>
+                    <Trash className="mr-2 size-4" />
+                    Delete
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };

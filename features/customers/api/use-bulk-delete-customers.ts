@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InferRequestType, InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
+import { countLabel, showUndoableDelete } from '@/hooks/use-undoable-delete';
 import { client } from '@/lib/hono';
+import { restoreCustomers } from './use-delete-customer';
 
 type ResponseType = InferResponseType<
     (typeof client.api.customers)['bulk-delete']['$post']
@@ -25,20 +27,28 @@ export const useBulkDeleteCustomers = () => {
                 const errorMessage =
                     'error' in errorData
                         ? errorData.error
-                        : 'Failed to delete customer(s).';
+                        : 'Couldn’t delete the customers';
                 throw new Error(errorMessage);
             }
 
             return await response.json();
         },
-        onSuccess: (data) => {
-            const count = 'data' in data ? data.data.length : 0;
-            toast.success(`${count} customer(s) deleted.`);
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            queryClient.invalidateQueries({ queryKey: ['summary'] });
+        onSuccess: (data, request) => {
+            const refresh = () => {
+                queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({ queryKey: ['summary'] });
+            };
+            refresh();
+            const ids =
+                'data' in data ? data.data.map((row) => row.id) : request.ids;
+            showUndoableDelete({
+                message: `${countLabel(ids.length, 'customer')} deleted`,
+                restoredMessage: `${countLabel(ids.length, 'customer')} restored`,
+                restore: () => restoreCustomers(ids).then(refresh),
+            });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to delete customer(s).');
+            toast.error(error.message || 'Couldn’t delete the customers');
         },
     });
 

@@ -42,7 +42,7 @@ export const useTestStripeConnection = () => {
             queryClient.invalidateQueries({ queryKey: ['stripe-settings'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to test Stripe connection.');
+            toast.error(error.message || 'Failed to test Stripe connection');
         },
     });
 

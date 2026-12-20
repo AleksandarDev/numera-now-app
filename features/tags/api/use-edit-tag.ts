@@ -24,12 +24,12 @@ export const useEditTag = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Tag updated.');
+            toast.success('Tag updated');
             queryClient.invalidateQueries({ queryKey: ['tags'] });
             queryClient.invalidateQueries({ queryKey: ['tag', { id }] });
         },
         onError: () => {
-            toast.error('Failed to update tag.');
+            toast.error('Failed to update tag');
         },
     });
 

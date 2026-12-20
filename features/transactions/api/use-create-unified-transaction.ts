@@ -173,7 +173,7 @@ export const useCreateUnifiedTransaction = (
             }
         },
         onSuccess: (data) => {
-            toast.success('Transaction created.');
+            toast.success('Transaction created');
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
 
@@ -202,7 +202,7 @@ export const useCreateUnifiedTransaction = (
             }
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to create transaction.');
+            toast.error(error.message || 'Failed to create transaction');
         },
     });
 

@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InferRequestType, InferResponseType } from 'hono';
 import { toast } from 'sonner';
 
+import { countLabel, showUndoableDelete } from '@/hooks/use-undoable-delete';
 import { client } from '@/lib/hono';
+import { restoreTransactions } from './use-delete-transaction';
 
 type ResponseType = InferResponseType<
     (typeof client.api.transactions)['bulk-delete']['$post']
@@ -26,18 +28,29 @@ export const useBulkDeleteTransactions = () => {
                 const errorMessage =
                     'error' in errorData
                         ? errorData.error
-                        : 'Failed to delete transaction(s).';
+                        : 'Couldn’t delete the transactions';
                 throw new Error(errorMessage);
             }
             return await response.json();
         },
-        onSuccess: () => {
-            toast.success('Transaction(s) deleted.');
-            queryClient.invalidateQueries({ queryKey: ['transactions'] });
-            queryClient.invalidateQueries({ queryKey: ['summary'] });
+        onSuccess: (response, request) => {
+            const refresh = () => {
+                queryClient.invalidateQueries({ queryKey: ['transactions'] });
+                queryClient.invalidateQueries({ queryKey: ['summary'] });
+            };
+            refresh();
+            const ids =
+                'data' in response
+                    ? response.data.map((row) => row.id)
+                    : request.ids;
+            showUndoableDelete({
+                message: `${countLabel(ids.length, 'transaction')} deleted`,
+                restoredMessage: `${countLabel(ids.length, 'transaction')} restored`,
+                restore: () => restoreTransactions(ids).then(refresh),
+            });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to delete transaction(s).');
+            toast.error(error.message || 'Couldn’t delete the transactions');
         },
     });
 

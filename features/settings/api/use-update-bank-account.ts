@@ -37,11 +37,11 @@ export const useUpdateBankAccount = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('Bank account updated.');
+            toast.success('Bank account updated');
             queryClient.invalidateQueries({ queryKey: ['bank-connections'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to update bank account.');
+            toast.error(error.message || 'Failed to update bank account');
         },
     });
 

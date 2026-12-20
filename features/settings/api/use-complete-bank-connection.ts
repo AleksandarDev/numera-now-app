@@ -36,20 +36,18 @@ export const useCompleteBankConnection = () => {
         onSuccess: (data) => {
             if ('data' in data) {
                 if (data.data.status === 'linked') {
-                    toast.success(
-                        data.data.message || 'Bank connected successfully.',
-                    );
+                    toast.success(data.data.message || 'Bank connected');
                 } else {
                     toast.info(
                         data.data.message ||
-                            'Bank connection is pending authorization.',
+                            'Bank connection is pending authorization',
                     );
                 }
             }
             queryClient.invalidateQueries({ queryKey: ['bank-connections'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to complete bank connection.');
+            toast.error(error.message || 'Failed to complete bank connection');
         },
     });
 

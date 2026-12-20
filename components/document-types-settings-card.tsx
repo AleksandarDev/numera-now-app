@@ -89,7 +89,8 @@ export function DocumentTypesSettingsCard() {
 
     const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
         'Delete document type?',
-        'This cannot be undone. A type that documents still use cannot be deleted.',
+        'This can’t be undone. A type that documents still use can’t be deleted.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     const handleDelete = async (id: string) => {
@@ -99,8 +100,12 @@ export function DocumentTypesSettingsCard() {
             await deleteDocumentType.mutateAsync(id);
             toast.success('Document type deleted');
             refetch();
-        } catch (_error) {
-            toast.error('Failed to delete document type');
+        } catch (error) {
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : 'Couldn’t delete the document type',
+            );
         }
     };
 

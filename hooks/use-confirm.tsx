@@ -14,12 +14,18 @@ type ConfirmOptions = {
     confirmLabel?: string;
     /** Defaults to "Cancel". */
     cancelLabel?: string;
+    /** Styles the confirm button as destructive, for deletes and the like. */
+    destructive?: boolean;
 };
 
 export const useConfirm = (
     title: string,
     message: string,
-    { confirmLabel = 'Confirm', cancelLabel = 'Cancel' }: ConfirmOptions = {},
+    {
+        confirmLabel = 'Confirm',
+        cancelLabel = 'Cancel',
+        destructive = false,
+    }: ConfirmOptions = {},
 ): [() => ReactNode, () => Promise<unknown>] => {
     const [promise, setPromise] = useState<{
         resolve: (value: boolean) => void;
@@ -61,7 +67,12 @@ export const useConfirm = (
                     <Button onClick={handleCancel} variant="outline">
                         {cancelLabel}
                     </Button>
-                    <Button onClick={handleConfirm}>{confirmLabel}</Button>
+                    <Button
+                        onClick={handleConfirm}
+                        variant={destructive ? 'destructive' : 'default'}
+                    >
+                        {confirmLabel}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

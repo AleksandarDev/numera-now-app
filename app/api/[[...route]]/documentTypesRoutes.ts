@@ -1,9 +1,13 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
-import { documentTypes, insertDocumentTypeSchema } from '@/db/schema';
+import {
+    documents,
+    documentTypes,
+    insertDocumentTypeSchema,
+} from '@/db/schema';
 import { writeAuditEvent } from '@/lib/audit';
 import {
     clerkMiddleware,
@@ -183,8 +187,6 @@ const app = new Hono()
         }
 
         try {
-            // Check if document type is in use
-            // This would require a check in the documents table
             const [before] = await db
                 .select()
                 .from(documentTypes)
@@ -197,6 +199,20 @@ const app = new Hono()
 
             if (!before) {
                 return ctx.json({ error: 'Document type not found.' }, 404);
+            }
+
+            // Documents keep their type, including those in the trash.
+            const [usage] = await db
+                .select({ count: count() })
+                .from(documents)
+                .where(eq(documents.documentTypeId, id));
+            if (usage && usage.count > 0) {
+                return ctx.json(
+                    {
+                        error: `${usage.count} document${usage.count === 1 ? ' uses' : 's use'} this type, including any in the trash. Change their type first.`,
+                    },
+                    409,
+                );
             }
 
             const [data] = await db

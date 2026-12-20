@@ -19,11 +19,10 @@ export const useUpdateSettings = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Settings updated.');
             queryClient.invalidateQueries({ queryKey: ['settings'] });
         },
         onError: () => {
-            toast.error('Failed to update settings.');
+            toast.error('Failed to update settings');
         },
     });
 

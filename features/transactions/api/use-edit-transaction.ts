@@ -34,7 +34,7 @@ export const useEditTransaction = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction updated.');
+            toast.success('Transaction updated');
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id }],
             });
@@ -42,7 +42,7 @@ export const useEditTransaction = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to edit transaction.');
+            toast.error(error.message || 'Failed to edit transaction');
         },
     });
 

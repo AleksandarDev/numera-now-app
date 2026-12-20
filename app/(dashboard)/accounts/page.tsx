@@ -600,7 +600,7 @@ export default function AccountsPage() {
     const onImport = useCallback((results: CSVResult) => {
         if (!results?.data || results.data.length === 0) {
             toast.error(
-                'No data found in the CSV file. Please check the file format.',
+                'No data found in the CSV file. Please check the file format',
             );
             return;
         }

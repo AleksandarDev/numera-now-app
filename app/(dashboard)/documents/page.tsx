@@ -38,7 +38,6 @@ import {
     useGetDocumentTypes,
 } from '@/features/transactions/api/use-documents';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
-import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
 import { DocumentActions } from './actions';
 import { formatFileSize, getColumns, type ResponseType } from './columns';
@@ -69,10 +68,6 @@ export default function DocumentsPage() {
     });
 
     const deleteDocument = useDeleteDocument();
-    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
-        'Delete document?',
-        'The document will be moved to trash.',
-    );
     const documents = documentsQuery.data || [];
     const isInitialLoading = documentsQuery.isLoading;
     const isDeleting = deleteDocument.isPending;
@@ -97,19 +92,13 @@ export default function DocumentsPage() {
         }
     }, []);
 
+    // Deletes at once; the toast offers Undo.
+    const { mutate: deleteDocumentById } = deleteDocument;
     const handleDelete = useCallback(
-        async (documentId: string) => {
-            if (!(await confirmDelete())) return;
-
-            try {
-                await deleteDocument.mutateAsync(documentId);
-                toast.success('Document deleted successfully');
-            } catch (error) {
-                console.error('Delete error:', error);
-                toast.error('Failed to delete document');
-            }
+        (documentId: string) => {
+            deleteDocumentById(documentId);
         },
-        [deleteDocument, confirmDelete],
+        [deleteDocumentById],
     );
 
     const handleHistory = useCallback((documentId: string) => {
@@ -200,7 +189,6 @@ export default function DocumentsPage() {
 
     return (
         <PageShell>
-            <ConfirmDeleteDialog />
             <PageHeader
                 title="Documents"
                 actions={

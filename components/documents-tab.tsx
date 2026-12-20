@@ -31,7 +31,6 @@ import {
     useUpdateDocument,
     useUploadDocument,
 } from '@/features/transactions/api/use-documents';
-import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
 import { cn } from '@/lib/utils';
 
@@ -66,7 +65,7 @@ export function DocumentUpload({
 
             if (!typeIdToUse) {
                 toast.error(
-                    'No document types available. Please create a document type first.',
+                    'No document types available. Please create a document type first',
                 );
                 return;
             }
@@ -94,12 +93,14 @@ export function DocumentUpload({
                         error instanceof TypeError &&
                         error.message === 'Failed to fetch'
                     ) {
+                        // Logged above with the details; users get a
+                        // plain reason they can act on.
                         errorMessage +=
-                            'Network error. This may be due to CORS configuration on Azure Storage.';
-                    } else if (error instanceof Error) {
+                            'couldn’t reach the file storage. Check your connection and try again';
+                    } else if (error instanceof Error && error.message) {
                         errorMessage += error.message;
                     } else {
-                        errorMessage += 'Unknown error';
+                        errorMessage += 'the upload failed';
                     }
                     errors.push(errorMessage);
                 }
@@ -119,7 +120,7 @@ export function DocumentUpload({
 
             if (successCount > 0 && errorCount === 0) {
                 toast.success(
-                    `${successCount} document${successCount > 1 ? 's' : ''} uploaded successfully`,
+                    `${successCount} document${successCount > 1 ? 's' : ''} uploaded`,
                 );
             } else if (successCount > 0 && errorCount > 0) {
                 toast.warning(`${successCount} uploaded, ${errorCount} failed`);
@@ -207,10 +208,6 @@ export function DocumentList({
     const deleteDocument = useDeleteDocument();
     const updateDocument = useUpdateDocument();
     const queryClient = useQueryClient();
-    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
-        'Delete document?',
-        'The document will be moved to trash.',
-    );
 
     const handleDownload = async (documentId: string, _fileName: string) => {
         try {
@@ -232,17 +229,10 @@ export function DocumentList({
         }
     };
 
-    const handleDelete = async (documentId: string) => {
-        if (!(await confirmDelete())) return;
-
-        try {
-            // useDeleteDocument refreshes document and transaction queries
-            await deleteDocument.mutateAsync(documentId);
-            toast.success('Document deleted successfully');
-        } catch (error) {
-            console.error('Delete error:', error);
-            toast.error('Failed to delete document');
-        }
+    // Deletes at once; the toast offers Undo. useDeleteDocument refreshes
+    // the document and transaction queries.
+    const handleDelete = (documentId: string) => {
+        deleteDocument.mutate(documentId);
     };
 
     const handleTypeChange = async (documentId: string, newTypeId: string) => {
@@ -286,7 +276,6 @@ export function DocumentList({
 
     return (
         <div className="space-y-2">
-            <ConfirmDeleteDialog />
             <h4 className="text-sm font-medium text-muted-foreground">
                 Attached Documents ({documents.length})
             </h4>

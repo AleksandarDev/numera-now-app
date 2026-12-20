@@ -90,10 +90,6 @@ export const TransactionSheet = () => {
     const isOpen = isCreate || isEdit;
     const onClose = isEdit ? onCloseEdit : onCloseNew;
 
-    const [ConfirmDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this transaction.',
-    );
     const [DiscardDialog, confirmDiscard] = useConfirm(
         'Discard changes?',
         'Your unsaved changes to this transaction will be lost.',
@@ -393,16 +389,13 @@ export const TransactionSheet = () => {
         checkServer: isEdit && !isSplitParent,
     });
 
-    const onDelete = async () => {
-        const ok = await confirm();
-
-        if (ok) {
-            deleteMutation.mutate(undefined, {
-                onSuccess: () => {
-                    onClose();
-                },
-            });
-        }
+    // Deletes at once; the toast offers Undo.
+    const onDelete = () => {
+        deleteMutation.mutate(undefined, {
+            onSuccess: () => {
+                onClose();
+            },
+        });
     };
 
     const handleDuplicate = async () => {
@@ -466,7 +459,6 @@ export const TransactionSheet = () => {
 
     return (
         <>
-            <ConfirmDialog />
             <DiscardDialog />
             <Sheet open={isOpen || isPending} onOpenChange={onSheetOpenChange}>
                 <SheetContent className="max-w-xl overflow-hidden lg:max-w-xl">
