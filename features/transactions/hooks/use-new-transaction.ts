@@ -6,7 +6,7 @@ import type { NewTransactionDefaults } from '@/lib/transaction-form';
 
 type TransactionDefaultValues = NewTransactionDefaults;
 
-type NewTransactionTab = 'details' | 'import' | 'documents';
+type NewTransactionTab = 'details' | 'documents';
 
 type NewTransactionState = {
     defaultValues?: TransactionDefaultValues;
