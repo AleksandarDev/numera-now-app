@@ -23,7 +23,8 @@ export const CustomerIbansManager = ({ customerId, disabled }: Props) => {
 
     const [ConfirmDialog, confirm] = useConfirm(
         'Delete IBAN?',
-        'Are you sure you want to delete this IBAN?',
+        'It’s removed from this customer.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     const handleAdd = () => {

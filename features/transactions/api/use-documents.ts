@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono';
+import { toast } from 'sonner';
+import { showUndoableDelete } from '@/hooks/use-undoable-delete';
+import { throwIfNotOk } from '@/lib/api-response';
 import { client } from '@/lib/hono';
 
 type DocumentsResponseType = InferResponseType<
@@ -259,23 +262,41 @@ export const useDeleteDocument = () => {
                 param: { id: documentId },
             });
 
-            if (!response.ok) {
-                throw new Error('Failed to delete document');
-            }
+            await throwIfNotOk(response, 'Couldn’t delete the document');
 
-            const { data } = await response.json();
-            return data;
+            return await response.json();
         },
-        onSuccess: () => {
+        onSuccess: (_data, documentId) => {
             // Refresh every view that lists documents or shows attachment
             // counts/validation, not just the one that triggered the delete.
-            queryClient.invalidateQueries({ queryKey: ['all-documents'] });
-            queryClient.invalidateQueries({ queryKey: ['documents'] });
-            queryClient.invalidateQueries({
-                queryKey: ['unattached-documents'],
+            const refresh = () => {
+                queryClient.invalidateQueries({ queryKey: ['all-documents'] });
+                queryClient.invalidateQueries({ queryKey: ['documents'] });
+                queryClient.invalidateQueries({
+                    queryKey: ['unattached-documents'],
+                });
+                queryClient.invalidateQueries({ queryKey: ['transactions'] });
+                queryClient.invalidateQueries({ queryKey: ['transaction'] });
+                queryClient.invalidateQueries({ queryKey: ['can-reconcile'] });
+            };
+            refresh();
+            showUndoableDelete({
+                message: 'Document deleted',
+                restoredMessage: 'Document restored',
+                restore: async () => {
+                    const response = await client.api.documents[
+                        ':id'
+                    ].restore.$post({ param: { id: documentId } });
+                    await throwIfNotOk(
+                        response,
+                        'Couldn’t restore the document',
+                    );
+                    refresh();
+                },
             });
-            queryClient.invalidateQueries({ queryKey: ['transactions'] });
-            queryClient.invalidateQueries({ queryKey: ['transaction'] });
+        },
+        onError: (error) => {
+            toast.error(error.message || 'Couldn’t delete the document');
         },
     });
 
@@ -357,12 +378,9 @@ export const useDeleteDocumentType = () => {
                 param: { id },
             });
 
-            if (!response.ok) {
-                throw new Error('Failed to delete document type');
-            }
+            await throwIfNotOk(response, 'Couldn’t delete the document type');
 
-            const { data } = await response.json();
-            return data;
+            return await response.json();
         },
     });
 

@@ -39,7 +39,7 @@ export const useUnreconcileTransaction = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction unreconciled.');
+            toast.success('Transaction unreconciled');
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id }],
             });
@@ -50,7 +50,7 @@ export const useUnreconcileTransaction = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['summary'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to unreconcile transaction.');
+            toast.error(error.message || 'Failed to unreconcile transaction');
         },
     });
 

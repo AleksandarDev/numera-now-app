@@ -33,7 +33,7 @@ export const useCreateBankConnection = () => {
             queryClient.invalidateQueries({ queryKey: ['bank-connections'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to create bank connection.');
+            toast.error(error.message || 'Failed to create bank connection');
         },
     });
 

@@ -27,7 +27,7 @@ export const useCreateCustomerIban = (customerId?: string) => {
             return data;
         },
         onSuccess: () => {
-            toast.success('IBAN added successfully');
+            toast.success('IBAN added');
             queryClient.invalidateQueries({
                 queryKey: ['customer-ibans', { customerId }],
             });

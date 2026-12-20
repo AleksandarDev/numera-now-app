@@ -72,7 +72,7 @@ function TransactionsImportView({
 
         if (!accountSelection) {
             return toast.error(
-                'Please select at least one account to continue.',
+                'Please select at least one account to continue',
             );
         }
 
@@ -280,7 +280,7 @@ function TransactionsImportView({
             onError: (error) => {
                 setIsImporting(false);
                 console.error('Error creating transactions:', error);
-                toast.error(error.message || 'Failed to create transactions.');
+                toast.error(error.message || 'Failed to create transactions');
             },
         });
     };
@@ -394,7 +394,7 @@ export default function TransactionsPage() {
     const onUpload = (results: typeof INITIAL_IMPORT_RESULTS) => {
         if (!results?.data || results.data.length === 0) {
             toast.error(
-                'No data found in the CSV file. Please check the file format.',
+                'No data found in the CSV file. Please check the file format',
             );
             return;
         }

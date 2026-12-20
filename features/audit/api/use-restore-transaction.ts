@@ -25,7 +25,7 @@ export const useRestoreTransaction = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction restored.');
+            toast.success('Transaction restored');
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
             queryClient.invalidateQueries({ queryKey: ['audit-events'] });

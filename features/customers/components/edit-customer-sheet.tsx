@@ -46,9 +46,10 @@ export const EditCustomerSheet = () => {
         null,
     );
 
-    const [ConfirmDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to move this customer to trash.',
+    const [ConfirmRevertDialog, confirmRevert] = useConfirm(
+        'Revert this change?',
+        'The customer goes back to how it was before this change. The revert is recorded in its history.',
+        { confirmLabel: 'Revert' },
     );
 
     const customerQuery = useGetCustomer(id);
@@ -72,23 +73,20 @@ export const EditCustomerSheet = () => {
         });
     };
 
-    const onDelete = async () => {
-        const ok = await confirm();
-
-        if (ok) {
-            deleteMutation.mutate(undefined, {
-                onSuccess: () => {
-                    onClose();
-                },
-            });
-        }
+    // Deletes at once; the toast offers Undo.
+    const onDelete = () => {
+        deleteMutation.mutate(undefined, {
+            onSuccess: () => {
+                onClose();
+            },
+        });
     };
 
     const onRevertCustomerEvent = async (
         event: CustomerHistoryEvent,
         customerId: string,
     ) => {
-        if (!window.confirm('Revert this customer change?')) {
+        if (!(await confirmRevert())) {
             return;
         }
 
@@ -130,7 +128,7 @@ export const EditCustomerSheet = () => {
 
     return (
         <>
-            <ConfirmDialog />
+            <ConfirmRevertDialog />
             <Sheet open={isOpen} onOpenChange={onClose}>
                 <SheetContent>
                     <SheetHeader>

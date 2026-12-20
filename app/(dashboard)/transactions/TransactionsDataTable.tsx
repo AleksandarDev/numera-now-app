@@ -12,7 +12,6 @@ import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-
 import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
 import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
-import { useConfirm } from '@/hooks/use-confirm';
 import { columns, type ResponseType } from './columns';
 import { TransactionCard } from './transaction-card';
 import { hasValidationIssues } from './validation';
@@ -33,10 +32,6 @@ export function TransactionsDataTable({
     const transactionsQuery = useGetTransactions();
     const bulkDeleteMutation = useBulkDeleteTransactions();
     const { onOpen } = useOpenTransaction();
-    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
-        'Delete the selected transactions?',
-        'They move to the trash. You can restore them from Settings, under Audit.',
-    );
     // The hook types a split group's status as a plain string; the rows
     // carry the same data the columns expect.
     const transactions = (transactionsQuery.data ?? []) as ResponseType[];
@@ -69,68 +64,59 @@ export function TransactionsDataTable({
     };
 
     return (
-        <>
-            <ConfirmDeleteDialog />
-            <DataTable
-                autoPageSize
-                rowHeight={49}
-                paginationKey="transactions"
-                pageResetKey={pageResetKey}
-                columns={columns}
-                data={transactions}
-                getRowId={(transaction) => transaction.id}
-                isLoading={transactionsQuery.isLoading}
-                busy={bulkDeleteMutation.isPending}
-                onRowClick={(row) => onOpen(row.original.id)}
-                getRowClassName={getRowClassName}
-                renderCard={(row) => (
-                    <TransactionCard transaction={row.original} />
-                )}
-                toolbar={toolbar}
-                chips={chips}
-                columnFilters={columnFilters}
-                onColumnFiltersChange={onColumnFiltersChange}
-                bulkActions={(selected, clearSelection) => (
-                    <>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                                downloadTransactionsExport(selected, 'csv');
-                                toast.success(
-                                    `Exported ${selected.length} transactions`,
-                                );
-                            }}
-                        >
-                            <Download aria-hidden="true" className="size-4" />
-                            Export
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            // Not returned: the button would show a spinner
-                            // while the confirm dialog is open.
-                            onClick={() => {
-                                void confirmDelete().then((ok) => {
-                                    if (!ok) return;
-                                    bulkDeleteMutation.mutate(
-                                        {
-                                            ids: selected.map(
-                                                (transaction) => transaction.id,
-                                            ),
-                                        },
-                                        { onSuccess: clearSelection },
-                                    );
-                                });
-                            }}
-                        >
-                            <Trash2 aria-hidden="true" className="size-4" />
-                            Delete
-                        </Button>
-                    </>
-                )}
-            />
-        </>
+        <DataTable
+            autoPageSize
+            rowHeight={49}
+            paginationKey="transactions"
+            pageResetKey={pageResetKey}
+            columns={columns}
+            data={transactions}
+            getRowId={(transaction) => transaction.id}
+            isLoading={transactionsQuery.isLoading}
+            busy={bulkDeleteMutation.isPending}
+            onRowClick={(row) => onOpen(row.original.id)}
+            getRowClassName={getRowClassName}
+            renderCard={(row) => <TransactionCard transaction={row.original} />}
+            toolbar={toolbar}
+            chips={chips}
+            columnFilters={columnFilters}
+            onColumnFiltersChange={onColumnFiltersChange}
+            bulkActions={(selected, clearSelection) => (
+                <>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            downloadTransactionsExport(selected, 'csv');
+                            toast.success(
+                                `Exported ${selected.length} transactions`,
+                            );
+                        }}
+                    >
+                        <Download aria-hidden="true" className="size-4" />
+                        Export
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        // Deletes at once; the toast offers Undo.
+                        onClick={() => {
+                            bulkDeleteMutation.mutate(
+                                {
+                                    ids: selected.map(
+                                        (transaction) => transaction.id,
+                                    ),
+                                },
+                                { onSuccess: clearSelection },
+                            );
+                        }}
+                    >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                        Delete
+                    </Button>
+                </>
+            )}
+        />
     );
 }

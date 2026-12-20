@@ -15,11 +15,11 @@ export const useDisconnectStripe = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Stripe disconnected.');
+            toast.success('Stripe disconnected');
             queryClient.invalidateQueries({ queryKey: ['stripe-settings'] });
         },
         onError: () => {
-            toast.error('Failed to disconnect Stripe.');
+            toast.error('Failed to disconnect Stripe');
         },
     });
 

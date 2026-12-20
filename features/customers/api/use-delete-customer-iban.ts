@@ -23,7 +23,7 @@ export const useDeleteCustomerIban = (customerId?: string) => {
             return data;
         },
         onSuccess: () => {
-            toast.success('IBAN deleted successfully');
+            toast.success('IBAN deleted');
             queryClient.invalidateQueries({
                 queryKey: ['customer-ibans', { customerId }],
             });

@@ -36,7 +36,7 @@ export const useSplitTransaction = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Transaction split successfully.');
+            toast.success('Transaction split');
             queryClient.invalidateQueries({
                 queryKey: ['transaction', { id }],
             });
@@ -46,7 +46,7 @@ export const useSplitTransaction = (id?: string) => {
             });
         },
         onError: () => {
-            toast.error('Failed to split transaction.');
+            toast.error('Failed to split transaction');
         },
     });
 

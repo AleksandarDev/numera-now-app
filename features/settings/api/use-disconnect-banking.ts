@@ -17,12 +17,12 @@ export const useDisconnectBanking = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('Enable Banking disconnected.');
+            toast.success('Enable Banking disconnected');
             queryClient.invalidateQueries({ queryKey: ['banking-settings'] });
             queryClient.invalidateQueries({ queryKey: ['bank-connections'] });
         },
         onError: () => {
-            toast.error('Failed to disconnect Enable Banking.');
+            toast.error('Failed to disconnect Enable Banking');
         },
     });
 

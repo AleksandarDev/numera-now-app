@@ -23,8 +23,9 @@ export type ResponseType = InferResponseType<
 
 const Actions = ({ id }: { id: string }) => {
     const [ConfirmDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this tag.',
+        'Delete tag?',
+        'It’s removed from every transaction. This can’t be undone.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     const deleteMutation = useDeleteTag(id);

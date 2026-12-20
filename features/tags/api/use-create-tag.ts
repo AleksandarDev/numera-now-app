@@ -17,11 +17,11 @@ export const useCreateTag = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Tag created.');
+            toast.success('Tag created');
             queryClient.invalidateQueries({ queryKey: ['tags'] });
         },
         onError: () => {
-            toast.error('Failed to create tag.');
+            toast.error('Failed to create tag');
         },
     });
 

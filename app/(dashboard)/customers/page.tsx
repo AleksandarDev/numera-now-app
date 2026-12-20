@@ -13,7 +13,6 @@ import { useBulkDeleteCustomers } from '@/features/customers/api/use-bulk-delete
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
 import { useNewCustomer } from '@/features/customers/hooks/use-new-customer';
 import { useOpenCustomer } from '@/features/customers/hooks/use-open-customer';
-import { useConfirm } from '@/hooks/use-confirm';
 import {
     ActionsCell,
     CustomerAvatar,
@@ -58,10 +57,6 @@ function CustomerCard({ customer }: { customer: ResponseType }) {
 
 const CustomersPage = () => {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-    const [ConfirmDeleteDialog, confirmDelete] = useConfirm(
-        'Delete the selected customers?',
-        'They are removed from your customer list.',
-    );
     const newCustomer = useNewCustomer();
     const { onOpen } = useOpenCustomer();
     const customersQuery = useGetCustomers();
@@ -69,7 +64,6 @@ const CustomersPage = () => {
 
     return (
         <PageShell>
-            <ConfirmDeleteDialog />
             <PageHeader
                 title="Customers"
                 actions={
@@ -111,20 +105,16 @@ const CustomersPage = () => {
                                 variant="ghost"
                                 size="sm"
                                 className="text-destructive hover:text-destructive"
-                                // Not returned: the button would show a
-                                // spinner while the confirm dialog is open.
+                                // Deletes at once; the toast offers Undo.
                                 onClick={() => {
-                                    void confirmDelete().then((ok) => {
-                                        if (!ok) return;
-                                        bulkDeleteMutation.mutate(
-                                            {
-                                                ids: selected.map(
-                                                    (customer) => customer.id,
-                                                ),
-                                            },
-                                            { onSuccess: clearSelection },
-                                        );
-                                    });
+                                    bulkDeleteMutation.mutate(
+                                        {
+                                            ids: selected.map(
+                                                (customer) => customer.id,
+                                            ),
+                                        },
+                                        { onSuccess: clearSelection },
+                                    );
                                 }}
                             >
                                 <Trash2 aria-hidden="true" className="size-4" />

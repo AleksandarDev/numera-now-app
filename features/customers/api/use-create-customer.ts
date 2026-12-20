@@ -19,7 +19,7 @@ export const useCreateCustomer = () => {
             return await response.json();
         },
         onSuccess: (response) => {
-            toast.success('Customer created.');
+            toast.success('Customer created');
             if ('data' in response) {
                 const createdCustomer = response.data;
                 queryClient.setQueriesData(
@@ -59,7 +59,7 @@ export const useCreateCustomer = () => {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
         },
         onError: () => {
-            toast.error('Failed to create customer.');
+            toast.error('Failed to create customer');
         },
     });
 

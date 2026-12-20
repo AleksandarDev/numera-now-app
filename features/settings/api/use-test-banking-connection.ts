@@ -27,16 +27,13 @@ export const useTestBankingConnection = () => {
         },
         onSuccess: (data) => {
             if ('data' in data && data.data.connected) {
-                toast.success(
-                    data.data.message ||
-                        'Enable Banking connected successfully.',
-                );
+                toast.success(data.data.message || 'Enable Banking connected');
             }
             queryClient.invalidateQueries({ queryKey: ['banking-settings'] });
         },
         onError: (error) => {
             toast.error(
-                error.message || 'Failed to test Enable Banking connection.',
+                error.message || 'Failed to test Enable Banking connection',
             );
         },
     });

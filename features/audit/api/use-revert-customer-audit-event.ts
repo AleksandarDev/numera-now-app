@@ -44,7 +44,7 @@ export const useRevertCustomerAuditEvent = () => {
             return await response.json();
         },
         onSuccess: (_, variables) => {
-            toast.success('Customer change reverted.');
+            toast.success('Customer change reverted');
             queryClient.invalidateQueries({ queryKey: ['audit-events'] });
             queryClient.invalidateQueries({
                 queryKey: ['customer', { id: variables.customerId }],

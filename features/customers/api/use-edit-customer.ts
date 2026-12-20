@@ -26,13 +26,13 @@ export const useEditCustomer = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Customer updated.');
+            toast.success('Customer updated');
             queryClient.invalidateQueries({ queryKey: ['customer', { id }] });
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
         onError: () => {
-            toast.error('Failed to edit customer.');
+            toast.error('Failed to edit customer');
         },
     });
 

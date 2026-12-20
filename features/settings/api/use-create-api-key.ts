@@ -23,11 +23,11 @@ export const useCreateApiKey = () => {
             return response.json();
         },
         onSuccess: () => {
-            toast.success('API key created.');
+            toast.success('API key created');
             queryClient.invalidateQueries({ queryKey: ['api-keys'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to create API key.');
+            toast.error(error.message || 'Failed to create API key');
         },
     });
 

@@ -21,8 +21,9 @@ type Props = {
 export const Actions = ({ id, disabled }: Props) => {
     const router = useRouter();
     const [ConfirmationDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this account.',
+        'Delete account?',
+        'This can’t be undone.',
+        { confirmLabel: 'Delete', destructive: true },
     );
     const deleteMutation = useDeleteAccount(id);
     const { onOpen } = useOpenAccount();

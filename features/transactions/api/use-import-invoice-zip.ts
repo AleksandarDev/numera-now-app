@@ -23,6 +23,14 @@ interface ImportInvoiceZipInput {
     zipFile: File;
     creditAccountId?: string;
     debitAccountId?: string;
+    /**
+     * Asks whether to update a transaction that already matches an
+     * invoice's date and amount. Without it, matches are skipped.
+     */
+    confirmUpdate?: (details: {
+        date: string;
+        amount: string;
+    }) => Promise<boolean>;
 }
 
 export const useImportInvoiceZip = (
@@ -36,7 +44,12 @@ export const useImportInvoiceZip = (
         Error,
         ImportInvoiceZipInput
     >({
-        mutationFn: async ({ zipFile, creditAccountId, debitAccountId }) => {
+        mutationFn: async ({
+            zipFile,
+            creditAccountId,
+            debitAccountId,
+            confirmUpdate,
+        }) => {
             // Step 1: Parse the ZIP file
             const entries = await parseInvoiceZip(zipFile);
 
@@ -66,6 +79,7 @@ export const useImportInvoiceZip = (
                         entry,
                         creditAccountId,
                         debitAccountId,
+                        confirmUpdate,
                     );
                     results.push(result);
                 } catch (error) {
@@ -101,16 +115,16 @@ export const useImportInvoiceZip = (
 
             if (importedCount > 0 && errorCount === 0) {
                 toast.success(
-                    `Imported ${importedCount} invoice${importedCount > 1 ? 's' : ''}${skippedCount > 0 ? `, skipped ${skippedCount}` : ''}.`,
+                    `Imported ${importedCount} invoice${importedCount > 1 ? 's' : ''}${skippedCount > 0 ? `, skipped ${skippedCount}` : ''}`,
                 );
             } else if (importedCount > 0 && errorCount > 0) {
                 toast.warning(
-                    `Imported ${importedCount} invoice${importedCount > 1 ? 's' : ''}, ${errorCount} failed.`,
+                    `Imported ${importedCount} invoice${importedCount > 1 ? 's' : ''}, ${errorCount} failed`,
                 );
             } else if (skippedCount > 0 && errorCount === 0) {
-                toast.info(`Skipped ${skippedCount} matching invoice import.`);
+                toast.info(`Skipped ${skippedCount} matching invoice import`);
             } else {
-                toast.error('Failed to import any invoices.');
+                toast.error('Failed to import any invoices');
             }
 
             // Open the first successfully created transaction
@@ -126,7 +140,7 @@ export const useImportInvoiceZip = (
             }
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to import invoices from ZIP.');
+            toast.error(error.message || 'Failed to import invoices from ZIP');
         },
     });
 
@@ -140,6 +154,7 @@ async function processInvoiceEntry(
     entry: ZipInvoiceEntry,
     creditAccountId: string | undefined,
     debitAccountId: string | undefined,
+    confirmUpdate: ImportInvoiceZipInput['confirmUpdate'],
 ): Promise<ImportedInvoiceResult> {
     if (!entry.invoice) {
         return {
@@ -163,15 +178,11 @@ async function processInvoiceEntry(
     );
 
     if (matchingTransaction) {
-        const shouldUpdate = window.confirm(
-            [
-                `A transaction already exists for ${formatDateForQuery(invoice.issueDate)} with amount ${invoice.totalAmount.toFixed(2)}.`,
-                '',
-                'Update the existing transaction with invoice details and attach new documents?',
-                '',
-                'Choose Cancel to skip this invoice import.',
-            ].join('\n'),
-        );
+        const shouldUpdate =
+            (await confirmUpdate?.({
+                date: formatDateForQuery(invoice.issueDate),
+                amount: invoice.totalAmount.toFixed(2),
+            })) ?? false;
 
         if (!shouldUpdate) {
             return {

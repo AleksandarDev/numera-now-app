@@ -23,7 +23,7 @@ export const useRestoreDocument = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Document restored.');
+            toast.success('Document restored');
             queryClient.invalidateQueries({ queryKey: ['all-documents'] });
             queryClient.invalidateQueries({ queryKey: ['documents'] });
             queryClient.invalidateQueries({ queryKey: ['audit-events'] });

@@ -29,8 +29,9 @@ export const AccountingPeriodsSettingsCard = () => {
     const deleteMutation = useDeleteAccountingPeriod();
     const { onOpen } = useYearClosingWizard();
     const [ConfirmDialog, confirm] = useConfirm(
-        'Delete Accounting Period?',
-        'This will permanently delete this accounting period. This action cannot be undone.',
+        'Delete accounting period?',
+        'This can’t be undone.',
+        { confirmLabel: 'Delete', destructive: true },
     );
 
     const handleDelete = async (id: string) => {

@@ -16,6 +16,7 @@ import Image from 'next/image';
 import { useCallback, useEffect, useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { DatePicker } from '@/components/date-picker';
+import { SavedIndicator } from '@/components/saved-indicator';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -142,13 +143,15 @@ export function BankIntegrationCard() {
     } = useGetInstitutions(selectedCountry);
 
     const [ConfirmDialog, confirm] = useConfirm(
-        'Disconnect Bank Integration',
-        'Are you sure you want to disconnect? This will remove all bank connections and stop automatic transaction imports.',
+        'Disconnect bank integration?',
+        'All bank connections are removed and transactions stop importing.',
+        { confirmLabel: 'Disconnect', destructive: true },
     );
 
     const [DeleteConnectionDialog, confirmDeleteConnection] = useConfirm(
-        'Remove Bank Connection',
-        'Are you sure you want to remove this bank connection? You can reconnect later.',
+        'Remove bank connection?',
+        'You can connect it again later.',
+        { confirmLabel: 'Remove', destructive: true },
     );
 
     // Check for pending connection callback
@@ -365,6 +368,7 @@ export function BankIntegrationCard() {
                     <CardTitle className="flex items-center gap-2">
                         <Building2 className="h-5 w-5" />
                         Bank Integration
+                        <SavedIndicator mutation={updateSettings} />
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
                         Connect your bank accounts via{' '}

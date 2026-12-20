@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useDeleteCustomer } from '@/features/customers/api/use-delete-customer';
 import { useOpenCustomer } from '@/features/customers/hooks/use-open-customer';
-import { useConfirm } from '@/hooks/use-confirm';
 import { getCountryByCode } from '@/lib/countries';
 import type { client } from '@/lib/hono';
 
@@ -29,53 +28,42 @@ export type ResponseType = InferResponseType<
 >['data'][0];
 
 export const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
-    const [ConfirmDialog, confirm] = useConfirm(
-        'Are you sure?',
-        'You are about to delete this customer.',
-    );
-
     const deleteMutation = useDeleteCustomer(row.original.id);
     const { onOpen } = useOpenCustomer();
 
-    const handleDelete = async () => {
-        const ok = await confirm();
-
-        if (ok) {
-            deleteMutation.mutate();
-        }
+    // Deletes at once; the toast offers Undo.
+    const handleDelete = () => {
+        deleteMutation.mutate();
     };
 
     return (
-        <>
-            <ConfirmDialog />
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0"
-                            aria-label="Customer actions"
-                        />
-                    }
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={
+                    <Button
+                        variant="ghost"
+                        className="h-8 w-8 p-0"
+                        aria-label="Customer actions"
+                    />
+                }
+            >
+                <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                    disabled={deleteMutation.isPending}
+                    onClick={() => onOpen(row.original.id)}
                 >
-                    <MoreHorizontal className="h-4 w-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                        disabled={deleteMutation.isPending}
-                        onClick={() => onOpen(row.original.id)}
-                    >
-                        Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        disabled={deleteMutation.isPending}
-                        onClick={handleDelete}
-                    >
-                        Delete
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </>
+                    Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    disabled={deleteMutation.isPending}
+                    onClick={handleDelete}
+                >
+                    Delete
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };
 

@@ -23,12 +23,12 @@ export const useDeleteTag = (id?: string) => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Tag deleted.');
+            toast.success('Tag deleted');
             queryClient.invalidateQueries({ queryKey: ['tags'] });
             queryClient.invalidateQueries({ queryKey: ['tag', { id }] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to delete tag.');
+            toast.error(error.message || 'Failed to delete tag');
         },
     });
 

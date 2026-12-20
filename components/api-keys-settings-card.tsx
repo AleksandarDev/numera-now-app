@@ -81,8 +81,9 @@ export function ApiKeysSettingsCard() {
         apiKey: string;
     } | null>(null);
     const [ConfirmDialog, confirm] = useConfirm(
-        'Revoke API Key',
-        'Are you sure you want to revoke this API key? Existing external integrations using it will stop working.',
+        'Revoke API key?',
+        'Integrations that use this key will stop working.',
+        { confirmLabel: 'Revoke', destructive: true },
     );
 
     const apiKeys = apiKeysQuery.data ?? [];
@@ -128,7 +129,7 @@ export function ApiKeysSettingsCard() {
         }
 
         await navigator.clipboard.writeText(createdKey.apiKey);
-        toast.success('API key copied.');
+        toast.success('API key copied');
     };
 
     return (

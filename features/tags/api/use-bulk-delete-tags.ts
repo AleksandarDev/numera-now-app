@@ -26,11 +26,11 @@ export const useBulkDeleteTags = () => {
             return await response.json();
         },
         onSuccess: () => {
-            toast.success('Tags deleted.');
+            toast.success('Tags deleted');
             queryClient.invalidateQueries({ queryKey: ['tags'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to delete tags.');
+            toast.error(error.message || 'Failed to delete tags');
         },
     });
 

@@ -8,6 +8,7 @@ import {
     type ImportedInvoiceResult,
     useImportInvoiceZip,
 } from '@/features/transactions/api/use-import-invoice-zip';
+import { useConfirm } from '@/hooks/use-confirm';
 import { cn } from '@/lib/utils';
 
 interface InvoiceImportProps {
@@ -31,12 +32,18 @@ export function InvoiceImport({
     // first transaction and close the sheet, hiding the per-invoice results.
     // The results screen below offers "View" per invoice and "Done" instead.
     const importMutation = useImportInvoiceZip();
+    const [ConfirmUpdateDialog, confirmUpdate] = useConfirm(
+        'Update the existing transaction?',
+        'A transaction with the same date and amount already exists. Update it with the invoice details and attach the new documents, or skip this invoice.',
+        { confirmLabel: 'Update existing', cancelLabel: 'Skip' },
+    );
 
     const handleZipAccepted = async (file: File) => {
         setStep('importing');
         try {
             const result = await importMutation.mutateAsync({
                 zipFile: file,
+                confirmUpdate: async () => (await confirmUpdate()) === true,
             });
             setResults(result);
             setStep('complete');
@@ -65,15 +72,20 @@ export function InvoiceImport({
 
     if (step === 'importing') {
         return (
-            <div className="flex flex-col items-center justify-center py-12 space-y-4">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-                <div className="text-center">
-                    <p className="text-sm font-medium">Importing invoices...</p>
-                    <p className="text-xs text-muted-foreground">
-                        This may take a moment
-                    </p>
+            <>
+                <ConfirmUpdateDialog />
+                <div className="flex flex-col items-center justify-center py-12 space-y-4">
+                    <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                    <div className="text-center">
+                        <p className="text-sm font-medium">
+                            Importing invoices…
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            This may take a moment
+                        </p>
+                    </div>
                 </div>
-            </div>
+            </>
         );
     }
 

@@ -50,7 +50,7 @@ export const useSyncBanking = () => {
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
         onError: (error) => {
-            toast.error(error.message || 'Failed to sync with banks.');
+            toast.error(error.message || 'Failed to sync with banks');
         },
     });
 
