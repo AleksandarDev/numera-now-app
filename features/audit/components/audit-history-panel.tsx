@@ -12,6 +12,7 @@ type AuditHistoryPanelProps = {
     revertingEventId?: string | null;
 };
 
+/** One record's audit history, inside its sheet or page. */
 export const AuditHistoryPanel = ({
     resourceType,
     resourceId,
@@ -35,12 +36,17 @@ export const AuditHistoryPanel = ({
 
     return (
         <AuditEventList
-            events={auditEventsQuery.data}
+            events={auditEventsQuery.data?.events}
+            references={auditEventsQuery.data?.references}
             isLoading={auditEventsQuery.isLoading}
             isError={auditEventsQuery.isError}
             emptyMessage="No audit history recorded for this record."
             onRevertCustomerEvent={onRevertCustomerEvent}
             revertingEventId={revertingEventId}
+            showRecordLinks={false}
+            hasMore={auditEventsQuery.hasNextPage}
+            isLoadingMore={auditEventsQuery.isFetchingNextPage}
+            onLoadMore={() => auditEventsQuery.fetchNextPage()}
         />
     );
 };

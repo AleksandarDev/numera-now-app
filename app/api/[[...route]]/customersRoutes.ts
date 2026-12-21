@@ -31,6 +31,7 @@ import {
     getAuth,
     getFinanceRouteSource,
 } from '@/lib/finance-route-auth';
+import { enrichAuditEvents } from '@/lib/services/audit-events';
 import { prepareCustomerWriteValues } from '@/lib/services/customer-profile';
 import {
     getCustomerSummary,
@@ -799,7 +800,11 @@ const app = new Hono()
                 )
                 .orderBy(asc(auditEvents.createdAt));
 
-            return ctx.json({ data });
+            const { events, references } = await enrichAuditEvents(data, {
+                userId: auth.userId,
+            });
+
+            return ctx.json({ data: events, references });
         },
     )
     // Income, expenses and counts for the period (`from`/`to`, inclusive
