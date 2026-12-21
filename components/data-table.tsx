@@ -96,6 +96,8 @@ interface DataTableProps<TData, TValue> {
     rowHeight?: number;
     /** Prefix for the page and page size in the URL. */
     paginationKey?: string;
+    /** Rows per page until the user picks another size; one of 10, 25, 50, 100. */
+    defaultPageSize?: number;
     /** Returns to page 1 whenever this changes, e.g. server-side filters. */
     pageResetKey?: string;
     columnFilters?: ColumnFiltersState;
@@ -103,6 +105,40 @@ interface DataTableProps<TData, TValue> {
     /** Columns hidden until the user shows them. */
     initialColumnVisibility?: VisibilityState;
     emptyState?: React.ReactNode;
+    /**
+     * Groups rows that sit next to each other, e.g. by month. Each group on
+     * the page starts with a header: a sticky row in the table, a heading in
+     * the card list. Keep the rows in group order for one header per group.
+     */
+    getGroupKey?: (row: TData) => string;
+    /** The group's header; the key itself when not set. */
+    renderGroupHeader?: (key: string) => React.ReactNode;
+}
+
+type RowGroup<TData> = {
+    /** Null when the table isn't grouped. */
+    key: string | null;
+    rows: Row<TData>[];
+};
+
+/** The page's rows, split wherever the group key changes. */
+function groupRows<TData>(
+    rows: Row<TData>[],
+    getGroupKey: ((row: TData) => string) | undefined,
+): RowGroup<TData>[] {
+    if (!getGroupKey) return [{ key: null, rows }];
+
+    const groups: RowGroup<TData>[] = [];
+    for (const row of rows) {
+        const key = getGroupKey(row.original);
+        const last = groups.at(-1);
+        if (last && last.key === key) {
+            last.rows.push(row);
+        } else {
+            groups.push({ key, rows: [row] });
+        }
+    }
+    return groups;
 }
 
 /** The "select all" checkbox: checked, unchecked or partly checked. */
@@ -217,11 +253,14 @@ export function DataTable<TData, TValue>({
     autoPageSize = false,
     rowHeight = 48,
     paginationKey,
+    defaultPageSize = PAGE_SIZES[0],
     pageResetKey,
     columnFilters: columnFiltersProp,
     onColumnFiltersChange,
     initialColumnVisibility,
     emptyState,
+    getGroupKey,
+    renderGroupHeader,
 }: DataTableProps<TData, TValue>) {
     const isDesktop = useMediaQuery('(min-width: 768px)', true);
     const cardMode = Boolean(renderCard) && !isDesktop;
@@ -250,7 +289,7 @@ export function DataTable<TData, TValue>({
     );
     const [pageSizeParam, setPageSizeParam] = useQueryState(
         paginationKey ? `${paginationKey}PageSize` : 'pageSize',
-        parseAsInteger.withDefault(PAGE_SIZES[0]),
+        parseAsInteger.withDefault(defaultPageSize),
     );
     const [fittedPageSize, setFittedPageSize] = React.useState(PAGE_SIZES[0]);
 
@@ -271,11 +310,11 @@ export function DataTable<TData, TValue>({
             void setPage(next.pageIndex > 0 ? next.pageIndex + 1 : null);
             if (!autoPageSize && next.pageSize !== pagination.pageSize) {
                 void setPageSizeParam(
-                    next.pageSize === PAGE_SIZES[0] ? null : next.pageSize,
+                    next.pageSize === defaultPageSize ? null : next.pageSize,
                 );
             }
         },
-        [autoPageSize, pagination, setPage, setPageSizeParam],
+        [autoPageSize, defaultPageSize, pagination, setPage, setPageSizeParam],
     );
 
     const tableColumns = React.useMemo(
@@ -387,6 +426,7 @@ export function DataTable<TData, TValue>({
     }, [autoPageSize, cardMode, fitPageSize]);
 
     const rows = table.getRowModel().rows;
+    const rowGroups = groupRows(rows, getGroupKey);
     const visibleColumns = table.getVisibleLeafColumns();
     const selectedRows = table.getFilteredSelectedRowModel().rows;
     const clearSelection = () => table.resetRowSelection();
@@ -475,41 +515,59 @@ export function DataTable<TData, TValue>({
                                 </li>
                             ))
                         ) : rows.length ? (
-                            rows.map((row) => (
-                                <li
-                                    key={row.id}
-                                    data-state={
-                                        row.getIsSelected()
-                                            ? 'selected'
-                                            : undefined
+                            rowGroups.map((group, groupIndex) => (
+                                <React.Fragment
+                                    key={
+                                        group.key === null
+                                            ? 'rows'
+                                            : `${groupIndex}-${group.key}`
                                     }
-                                    className={cn(
-                                        'flex items-start gap-3 p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=selected]:bg-muted',
-                                        isClickable(row) &&
-                                            'cursor-pointer active:bg-muted/50',
-                                        getRowClassName?.(row.original),
-                                    )}
-                                    {...rowInteraction(row)}
                                 >
-                                    {selectable && (
-                                        // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control; the label widens its touch target
-                                        <label className="-m-3 mr-0 flex self-stretch p-3 pr-0">
-                                            <Checkbox
-                                                className="mt-0.5"
-                                                checked={row.getIsSelected()}
-                                                onCheckedChange={(value) =>
-                                                    row.toggleSelected(
-                                                        Boolean(value),
-                                                    )
-                                                }
-                                                aria-label="Select row"
-                                            />
-                                        </label>
+                                    {group.key !== null && (
+                                        <li className="sticky top-0 z-[1] bg-muted px-3 py-2 text-sm first:rounded-t-md">
+                                            {renderGroupHeader?.(group.key) ??
+                                                group.key}
+                                        </li>
                                     )}
-                                    <div className="min-w-0 flex-1">
-                                        {renderCard(row)}
-                                    </div>
-                                </li>
+                                    {group.rows.map((row) => (
+                                        <li
+                                            key={row.id}
+                                            data-state={
+                                                row.getIsSelected()
+                                                    ? 'selected'
+                                                    : undefined
+                                            }
+                                            className={cn(
+                                                'flex items-start gap-3 p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=selected]:bg-muted',
+                                                isClickable(row) &&
+                                                    'cursor-pointer active:bg-muted/50',
+                                                getRowClassName?.(row.original),
+                                            )}
+                                            {...rowInteraction(row)}
+                                        >
+                                            {selectable && (
+                                                // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control; the label widens its touch target
+                                                <label className="-m-3 mr-0 flex self-stretch p-3 pr-0">
+                                                    <Checkbox
+                                                        className="mt-0.5"
+                                                        checked={row.getIsSelected()}
+                                                        onCheckedChange={(
+                                                            value,
+                                                        ) =>
+                                                            row.toggleSelected(
+                                                                Boolean(value),
+                                                            )
+                                                        }
+                                                        aria-label="Select row"
+                                                    />
+                                                </label>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                {renderCard(row)}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </React.Fragment>
                             ))
                         ) : (
                             <li>{empty}</li>
@@ -573,99 +631,134 @@ export function DataTable<TData, TValue>({
                                     </TableRow>
                                 ))}
                             </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    SKELETON_ROWS.map((key) => (
-                                        <TableRow
-                                            key={key}
-                                            className="hover:bg-transparent"
-                                        >
-                                            {visibleColumns.map((column) => (
-                                                <TableCell
-                                                    key={column.id}
-                                                    className="px-4 py-3"
+                            {!isLoading && rows.length > 0 ? (
+                                rowGroups.map((group, groupIndex) => (
+                                    // Each group is its own row group, headed by a sticky row.
+                                    <TableBody
+                                        key={
+                                            group.key === null
+                                                ? 'rows'
+                                                : `${groupIndex}-${group.key}`
+                                        }
+                                    >
+                                        {group.key !== null && (
+                                            <TableRow className="hover:bg-transparent">
+                                                <TableHead
+                                                    scope="rowgroup"
+                                                    colSpan={
+                                                        visibleColumns.length
+                                                    }
+                                                    className="sticky top-10 z-[5] h-auto bg-muted px-4 py-2 text-sm font-normal"
                                                 >
-                                                    {column.id ===
-                                                        SELECT_COLUMN_ID ||
-                                                    column.id ===
-                                                        'actions' ? null : (
-                                                        <Skeleton className="h-4 w-full max-w-32" />
-                                                    )}
-                                                </TableCell>
-                                            ))}
-                                        </TableRow>
-                                    ))
-                                ) : rows.length ? (
-                                    rows.map((row) => (
-                                        <TableRow
-                                            key={row.id}
-                                            data-state={
-                                                row.getIsSelected()
-                                                    ? 'selected'
-                                                    : undefined
-                                            }
-                                            className={cn(
-                                                'focus-visible:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                                                isClickable(row) &&
-                                                    'cursor-pointer',
-                                                getRowClassName?.(row.original),
-                                            )}
-                                            {...rowInteraction(row)}
-                                        >
-                                            {row
-                                                .getVisibleCells()
-                                                .map((cell) => {
-                                                    const meta =
-                                                        cell.column.columnDef
-                                                            .meta;
-                                                    const isSelect =
-                                                        cell.column.id ===
-                                                        SELECT_COLUMN_ID;
-                                                    return (
+                                                    {/* Stays in view when the table scrolls sideways. */}
+                                                    <div className="sticky left-4 w-fit">
+                                                        {renderGroupHeader?.(
+                                                            group.key,
+                                                        ) ?? group.key}
+                                                    </div>
+                                                </TableHead>
+                                            </TableRow>
+                                        )}
+                                        {group.rows.map((row) => (
+                                            <TableRow
+                                                key={row.id}
+                                                data-state={
+                                                    row.getIsSelected()
+                                                        ? 'selected'
+                                                        : undefined
+                                                }
+                                                className={cn(
+                                                    'focus-visible:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                                                    isClickable(row) &&
+                                                        'cursor-pointer',
+                                                    getRowClassName?.(
+                                                        row.original,
+                                                    ),
+                                                )}
+                                                {...rowInteraction(row)}
+                                            >
+                                                {row
+                                                    .getVisibleCells()
+                                                    .map((cell) => {
+                                                        const meta =
+                                                            cell.column
+                                                                .columnDef.meta;
+                                                        const isSelect =
+                                                            cell.column.id ===
+                                                            SELECT_COLUMN_ID;
+                                                        return (
+                                                            <TableCell
+                                                                key={cell.id}
+                                                                data-row-interactive={
+                                                                    isSelect ||
+                                                                    undefined
+                                                                }
+                                                                onClick={
+                                                                    isSelect
+                                                                        ? toggleFromCell(
+                                                                              row,
+                                                                          )
+                                                                        : undefined
+                                                                }
+                                                                className={cn(
+                                                                    'px-4 py-2',
+                                                                    isSelect &&
+                                                                        'cursor-default',
+                                                                    meta?.align ===
+                                                                        'right' &&
+                                                                        'text-right',
+                                                                    meta?.cellClassName,
+                                                                )}
+                                                            >
+                                                                {flexRender(
+                                                                    cell.column
+                                                                        .columnDef
+                                                                        .cell,
+                                                                    cell.getContext(),
+                                                                )}
+                                                            </TableCell>
+                                                        );
+                                                    })}
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                ))
+                            ) : (
+                                <TableBody>
+                                    {isLoading ? (
+                                        SKELETON_ROWS.map((key) => (
+                                            <TableRow
+                                                key={key}
+                                                className="hover:bg-transparent"
+                                            >
+                                                {visibleColumns.map(
+                                                    (column) => (
                                                         <TableCell
-                                                            key={cell.id}
-                                                            data-row-interactive={
-                                                                isSelect ||
-                                                                undefined
-                                                            }
-                                                            onClick={
-                                                                isSelect
-                                                                    ? toggleFromCell(
-                                                                          row,
-                                                                      )
-                                                                    : undefined
-                                                            }
-                                                            className={cn(
-                                                                'px-4 py-2',
-                                                                isSelect &&
-                                                                    'cursor-default',
-                                                                meta?.align ===
-                                                                    'right' &&
-                                                                    'text-right',
-                                                                meta?.cellClassName,
-                                                            )}
+                                                            key={column.id}
+                                                            className="px-4 py-3"
                                                         >
-                                                            {flexRender(
-                                                                cell.column
-                                                                    .columnDef
-                                                                    .cell,
-                                                                cell.getContext(),
+                                                            {column.id ===
+                                                                SELECT_COLUMN_ID ||
+                                                            column.id ===
+                                                                'actions' ? null : (
+                                                                <Skeleton className="h-4 w-full max-w-32" />
                                                             )}
                                                         </TableCell>
-                                                    );
-                                                })}
+                                                    ),
+                                                )}
+                                            </TableRow>
+                                        ))
+                                    ) : (
+                                        <TableRow className="hover:bg-transparent">
+                                            <TableCell
+                                                colSpan={visibleColumns.length}
+                                            >
+                                                {empty}
+                                            </TableCell>
                                         </TableRow>
-                                    ))
-                                ) : (
-                                    <TableRow className="hover:bg-transparent">
-                                        <TableCell
-                                            colSpan={visibleColumns.length}
-                                        >
-                                            {empty}
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
+                                    )}
+                                </TableBody>
+                            )}
                         </Table>
                     </div>
                 )}

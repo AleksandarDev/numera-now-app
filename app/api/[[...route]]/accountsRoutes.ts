@@ -1,14 +1,14 @@
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
 import {
+    aliasedTable,
     and,
-    desc,
+    asc,
     eq,
     gte,
-    ilike,
     inArray,
     isNull,
-    lte,
+    lt,
     or,
     sql,
 } from 'drizzle-orm';
@@ -27,6 +27,13 @@ import {
     updateAccountPayload,
 } from '@/lib/finance-record-schemas';
 import { clerkMiddleware, getAuth } from '@/lib/finance-route-auth';
+import {
+    buildLedger,
+    getCounterSide,
+    getNormalBalance,
+    getOpeningBalance,
+} from '@/lib/ledger';
+import { addDays, parseDay } from '@/lib/period';
 import { getAccount, listAccounts } from '@/lib/services/finance-entities';
 
 const app = new Hono()
@@ -129,6 +136,18 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
+            // Whole days in UTC, like the transactions list: `to` includes
+            // its own day.
+            const fromDate = from ? parseDay(from) : null;
+            const toDate = to ? parseDay(to) : null;
+            if ((from && !fromDate) || (to && !toDate)) {
+                return ctx.json(
+                    { error: 'Invalid from or to; use yyyy-MM-dd.' },
+                    400,
+                );
+            }
+            const beforeDate = to ? parseDay(addDays(to, 1)) : null;
+
             // First verify the account exists and belongs to the user
             const [account] = await db
                 .select({
@@ -148,8 +167,9 @@ const app = new Hono()
                 return ctx.json({ error: 'Account not found.' }, 404);
             }
 
-            // Build filter conditions for transactions
-            const conditions = [
+            // The account's postings: split children count, their parents
+            // don't, and deleted transactions are left out.
+            const postsToAccount = and(
                 or(
                     eq(transactions.accountId, id),
                     eq(transactions.creditAccountId, id),
@@ -160,53 +180,146 @@ const app = new Hono()
                     eq(transactions.splitType, 'child'),
                 ),
                 isNull(transactions.deletedAt),
-            ];
+            );
 
-            if (from) {
-                conditions.push(gte(transactions.date, new Date(from)));
-            }
-            if (to) {
-                conditions.push(lte(transactions.date, new Date(to)));
-            }
+            const creditAccounts = aliasedTable(accounts, 'ledgerCredit');
+            const debitAccounts = aliasedTable(accounts, 'ledgerDebit');
 
-            // Add search filter to database query
-            if (search) {
-                conditions.push(
-                    or(
-                        ilike(transactions.payee, `%${search}%`),
-                        ilike(customers.name, `%${search}%`),
-                        ilike(transactions.notes, `%${search}%`),
-                    ),
-                );
-            }
+            const [priorEntries, periodEntries] = await Promise.all([
+                // Everything before the period, for the balance carried in.
+                fromDate
+                    ? db
+                          .select({
+                              amount: transactions.amount,
+                              accountId: transactions.accountId,
+                              creditAccountId: transactions.creditAccountId,
+                              debitAccountId: transactions.debitAccountId,
+                          })
+                          .from(transactions)
+                          .where(
+                              and(
+                                  postsToAccount,
+                                  lt(transactions.date, fromDate),
+                              ),
+                          )
+                    : Promise.resolve([]),
+                db
+                    .select({
+                        id: transactions.id,
+                        date: transactions.date,
+                        amount: transactions.amount,
+                        payee: transactions.payee,
+                        notes: transactions.notes,
+                        accountId: transactions.accountId,
+                        creditAccountId: transactions.creditAccountId,
+                        debitAccountId: transactions.debitAccountId,
+                        status: transactions.status,
+                        payeeCustomerId: transactions.payeeCustomerId,
+                        customerName: customers.name,
+                        creditAccountName: creditAccounts.name,
+                        creditAccountCode: creditAccounts.code,
+                        debitAccountName: debitAccounts.name,
+                        debitAccountCode: debitAccounts.code,
+                    })
+                    .from(transactions)
+                    .leftJoin(
+                        customers,
+                        eq(transactions.payeeCustomerId, customers.id),
+                    )
+                    .leftJoin(
+                        creditAccounts,
+                        eq(transactions.creditAccountId, creditAccounts.id),
+                    )
+                    .leftJoin(
+                        debitAccounts,
+                        eq(transactions.debitAccountId, debitAccounts.id),
+                    )
+                    .where(
+                        and(
+                            postsToAccount,
+                            fromDate
+                                ? gte(transactions.date, fromDate)
+                                : undefined,
+                            beforeDate
+                                ? lt(transactions.date, beforeDate)
+                                : undefined,
+                        ),
+                    )
+                    .orderBy(asc(transactions.date), asc(transactions.id)),
+            ]);
 
-            // Get all transactions for this account
-            const ledgerEntries = await db
-                .select({
-                    id: transactions.id,
-                    date: transactions.date,
-                    amount: transactions.amount,
-                    payee: transactions.payee,
-                    notes: transactions.notes,
-                    accountId: transactions.accountId,
-                    creditAccountId: transactions.creditAccountId,
-                    debitAccountId: transactions.debitAccountId,
-                    status: transactions.status,
-                    payeeCustomerId: transactions.payeeCustomerId,
-                    customerName: customers.name,
-                })
-                .from(transactions)
-                .leftJoin(
-                    customers,
-                    eq(transactions.payeeCustomerId, customers.id),
+            const normalBalance = getNormalBalance(account.accountClass);
+            const ledger = buildLedger({
+                accountId: id,
+                normalBalance,
+                openingBalance: getOpeningBalance({
+                    accountId: id,
+                    normalBalance,
+                    accountOpeningBalance: account.openingBalance,
+                    priorEntries,
+                }),
+                entries: periodEntries,
+            });
+
+            // Search hides entries after the balances are worked out, so
+            // the balances stay those of the whole period.
+            const needle = search?.trim().toLowerCase();
+            const entries = ledger.entries
+                .filter(
+                    (entry) =>
+                        !needle ||
+                        [entry.payee, entry.customerName, entry.notes].some(
+                            (value) => value?.toLowerCase().includes(needle),
+                        ),
                 )
-                .where(and(...conditions))
-                .orderBy(desc(transactions.date), desc(transactions.id));
+                .map(
+                    ({
+                        creditAccountName,
+                        creditAccountCode,
+                        debitAccountName,
+                        debitAccountCode,
+                        ...entry
+                    }) => {
+                        const side = getCounterSide(entry, id);
+                        const counter =
+                            side === 'credit'
+                                ? {
+                                      id: entry.creditAccountId,
+                                      name: creditAccountName,
+                                      code: creditAccountCode,
+                                  }
+                                : side === 'debit'
+                                  ? {
+                                        id: entry.debitAccountId,
+                                        name: debitAccountName,
+                                        code: debitAccountCode,
+                                    }
+                                  : null;
+                        return {
+                            ...entry,
+                            counterAccount:
+                                counter?.id && counter.name
+                                    ? {
+                                          id: counter.id,
+                                          name: counter.name,
+                                          code: counter.code,
+                                      }
+                                    : null,
+                        };
+                    },
+                );
 
             return ctx.json({
                 data: {
                     account,
-                    entries: ledgerEntries,
+                    from: from ?? null,
+                    to: to ?? null,
+                    openingBalance: ledger.openingBalance,
+                    closingBalance: ledger.closingBalance,
+                    debit: ledger.debit,
+                    credit: ledger.credit,
+                    months: ledger.months,
+                    entries,
                 },
             });
         },
