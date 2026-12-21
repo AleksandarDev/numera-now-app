@@ -80,10 +80,17 @@ export function ApiKeysSettingsCard() {
         name: string;
         apiKey: string;
     } | null>(null);
+    // Set once the Copy button has put the key on the clipboard.
+    const [keyCopied, setKeyCopied] = useState(false);
     const [ConfirmDialog, confirm] = useConfirm(
         'Revoke API key?',
         'Integrations that use this key will stop working.',
         { confirmLabel: 'Revoke', destructive: true },
+    );
+    const [ConfirmDiscardKeyDialog, confirmDiscardKey] = useConfirm(
+        'Did you copy the key?',
+        'This is the only time it’s shown. Once you close this, you’ll need to create a new key if you lose it.',
+        { confirmLabel: 'Close without copying', cancelLabel: 'Go back' },
     );
 
     const apiKeys = apiKeysQuery.data ?? [];
@@ -104,6 +111,7 @@ export function ApiKeysSettingsCard() {
             {
                 onSuccess: (response) => {
                     if ('apiKey' in response) {
+                        setKeyCopied(false);
                         setCreatedKey({
                             name: response.data.name,
                             apiKey: response.apiKey,
@@ -129,7 +137,14 @@ export function ApiKeysSettingsCard() {
         }
 
         await navigator.clipboard.writeText(createdKey.apiKey);
+        setKeyCopied(true);
         toast.success('API key copied');
+    };
+
+    // The key can't be shown again, so closing before copying asks first.
+    const closeCreatedKey = async () => {
+        if (!keyCopied && (await confirmDiscardKey()) !== true) return;
+        setCreatedKey(null);
     };
 
     return (
@@ -137,13 +152,17 @@ export function ApiKeysSettingsCard() {
             <ConfirmDialog />
             <Dialog
                 open={createdKey !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setCreatedKey(null);
-                    }
+                onOpenChange={(open, details) => {
+                    if (open) return;
+                    // Escape, X or a press outside: stay open unless confirmed.
+                    details.cancel();
+                    void closeCreatedKey();
                 }}
             >
                 <DialogContent>
+                    {/* Inside, so it stacks on this dialog and Escape
+                        closes only the question. */}
+                    <ConfirmDiscardKeyDialog />
                     <DialogHeader>
                         <DialogTitle>API Key Created</DialogTitle>
                         <DialogDescription>
@@ -175,7 +194,11 @@ export function ApiKeysSettingsCard() {
                     <DialogFooter>
                         <Button
                             variant="secondary"
-                            onClick={() => setCreatedKey(null)}
+                            // Not returned: the button would show a spinner
+                            // while the confirm dialog is open.
+                            onClick={() => {
+                                void closeCreatedKey();
+                            }}
                         >
                             Done
                         </Button>
@@ -196,7 +219,7 @@ export function ApiKeysSettingsCard() {
                 </CardHeader>
                 <CardContent className="space-y-6">
                     <form
-                        className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px_auto]"
+                        className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_260px_auto]"
                         onSubmit={handleCreate}
                     >
                         <div className="space-y-2">
@@ -229,7 +252,7 @@ export function ApiKeysSettingsCard() {
                             <Button
                                 type="submit"
                                 variant="secondary"
-                                className="w-full lg:w-auto"
+                                className="w-full xl:w-auto"
                                 disabled={
                                     createApiKey.isPending || !name.trim()
                                 }

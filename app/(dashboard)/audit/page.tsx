@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function AuditPage() {
-    redirect('/settings?section=audit');
+    redirect('/settings/audit');
 }
