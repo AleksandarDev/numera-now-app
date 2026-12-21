@@ -22,11 +22,12 @@ export const useUpdateOpenFinancesSettings = () => {
             }
             return await response.json();
         },
-        onSuccess: () => {
+        // Returning the refetch keeps the mutation pending until the new
+        // settings arrive, so switches that show `variables` don't flicker.
+        onSuccess: () =>
             queryClient.invalidateQueries({
                 queryKey: ['open-finances-settings'],
-            });
-        },
+            }),
         onError: () => {
             toast.error('Failed to update open finances settings');
         },
