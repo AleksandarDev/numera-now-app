@@ -4,6 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import type { InferResponseType } from 'hono';
 import { Amount } from '@/components/amount';
+import { CustomerLink } from '@/features/customers/components/customer-link';
 import type { client } from '@/lib/hono';
 import { AccountColumn } from './account-column';
 import { Actions } from './actions';
@@ -197,9 +198,22 @@ export const columns: ColumnDef<ResponseType>[] = [
                 );
             }
 
+            const { payeeCustomerId, payeeCustomerName } = row.original;
+            if (payeeCustomerId && payeeCustomerName) {
+                return (
+                    <CustomerLink
+                        customerId={payeeCustomerId}
+                        title={payeeCustomerName}
+                        className="line-clamp-1 text-sm text-secondary-foreground"
+                    >
+                        {payeeCustomerName}
+                    </CustomerLink>
+                );
+            }
+
             return (
                 <CustomerColumn
-                    customerName={row.original.payeeCustomerName}
+                    customerName={payeeCustomerName}
                     payee={row.original.payee}
                 />
             );

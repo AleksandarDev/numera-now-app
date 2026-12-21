@@ -16,6 +16,11 @@ export const useGetCustomer = (id?: string, options?: GetCustomerOptions) => {
                 query: {},
             });
 
+            // Missing or deleted: null at once, not an error that retries.
+            if (response.status === 404) {
+                return null;
+            }
+
             if (!response.ok) {
                 throw new Error('Failed to fetch customer');
             }

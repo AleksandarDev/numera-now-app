@@ -2,13 +2,7 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 import type { InferResponseType } from 'hono';
-import {
-    Building2,
-    ExternalLink,
-    MoreHorizontal,
-    TriangleAlert,
-} from 'lucide-react';
-import Image from 'next/image';
+import { Building2, MoreHorizontal, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +12,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useDeleteCustomer } from '@/features/customers/api/use-delete-customer';
+import { CustomerAvatar } from '@/features/customers/components/customer-avatar';
+import { CustomerWebsiteLink } from '@/features/customers/components/customer-website-link';
 import { useOpenCustomer } from '@/features/customers/hooks/use-open-customer';
 import { getCountryByCode } from '@/lib/countries';
 import type { client } from '@/lib/hono';
@@ -67,39 +63,6 @@ export const ActionsCell = ({ row }: { row: { original: ResponseType } }) => {
     );
 };
 
-export const CustomerAvatar = ({ customer }: { customer: ResponseType }) => {
-    const displayName = customer.friendlyName || customer.name;
-    const initial = displayName.trim().charAt(0).toUpperCase() || '?';
-
-    if (customer.avatarImage) {
-        return (
-            <Image
-                src={customer.avatarImage}
-                alt={`${displayName} favicon`}
-                width={24}
-                height={24}
-                className="size-6 shrink-0 rounded-sm border bg-background object-contain"
-                unoptimized
-            />
-        );
-    }
-
-    return (
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-sm border bg-muted text-xs font-medium text-muted-foreground">
-            {initial}
-        </span>
-    );
-};
-
-const formatWebsiteLabel = (website: string) => {
-    try {
-        const url = new URL(website);
-        return `${url.hostname}${url.pathname === '/' ? '' : url.pathname}`;
-    } catch {
-        return website;
-    }
-};
-
 export const columns: ColumnDef<ResponseType>[] = [
     {
         accessorKey: 'name',
@@ -138,19 +101,7 @@ export const columns: ColumnDef<ResponseType>[] = [
                 return <div>-</div>;
             }
 
-            return (
-                <a
-                    href={website}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex max-w-48 items-center gap-1 truncate text-sm text-info hover:underline"
-                >
-                    <span className="truncate">
-                        {formatWebsiteLabel(website)}
-                    </span>
-                    <ExternalLink className="size-3 shrink-0" />
-                </a>
-            );
+            return <CustomerWebsiteLink website={website} />;
         },
     },
     {

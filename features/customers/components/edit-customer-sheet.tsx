@@ -1,5 +1,4 @@
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
 import type { z } from 'zod';
 import {
     Sheet,
@@ -10,19 +9,13 @@ import {
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { insertCustomerSchema } from '@/db/schema';
-import {
-    type CustomerHistoryEvent,
-    useGetCustomerHistory,
-} from '@/features/audit/api/use-get-customer-history';
-import { useRevertCustomerAuditEvent } from '@/features/audit/api/use-revert-customer-audit-event';
-import { AuditEventList } from '@/features/audit/components/audit-event-list';
 import { useDeleteCustomer } from '@/features/customers/api/use-delete-customer';
 import { useEditCustomer } from '@/features/customers/api/use-edit-customer';
 import { useGetCustomer } from '@/features/customers/api/use-get-customer';
 import { CustomerForm } from '@/features/customers/components/customer-form';
+import { CustomerHistory } from '@/features/customers/components/customer-history';
 import { CustomerIbansManager } from '@/features/customers/components/customer-ibans-manager';
 import { useOpenCustomer } from '@/features/customers/hooks/use-open-customer';
-import { useConfirm } from '@/hooks/use-confirm';
 
 const formSchema = insertCustomerSchema.omit({
     userId: true,
@@ -42,26 +35,12 @@ type FormValues = z.input<typeof formSchema>;
 
 export const EditCustomerSheet = () => {
     const { isOpen, onClose, id } = useOpenCustomer();
-    const [revertingEventId, setRevertingEventId] = useState<string | null>(
-        null,
-    );
-
-    const [ConfirmRevertDialog, confirmRevert] = useConfirm(
-        'Revert this change?',
-        'The customer goes back to how it was before this change. The revert is recorded in its history.',
-        { confirmLabel: 'Revert' },
-    );
 
     const customerQuery = useGetCustomer(id);
-    const customerHistoryQuery = useGetCustomerHistory(id);
     const editMutation = useEditCustomer(id);
     const deleteMutation = useDeleteCustomer(id);
-    const revertCustomerAuditEvent = useRevertCustomerAuditEvent();
 
-    const isPending =
-        editMutation.isPending ||
-        deleteMutation.isPending ||
-        revertCustomerAuditEvent.isPending;
+    const isPending = editMutation.isPending || deleteMutation.isPending;
 
     const isLoading = customerQuery.isLoading;
 
@@ -80,26 +59,6 @@ export const EditCustomerSheet = () => {
                 onClose();
             },
         });
-    };
-
-    const onRevertCustomerEvent = async (
-        event: CustomerHistoryEvent,
-        customerId: string,
-    ) => {
-        if (!(await confirmRevert())) {
-            return;
-        }
-
-        setRevertingEventId(event.id);
-        try {
-            await revertCustomerAuditEvent.mutateAsync({
-                customerId,
-                auditEventId: event.id,
-                reason: 'Reverted from customer history',
-            });
-        } finally {
-            setRevertingEventId(null);
-        }
     };
 
     const defaultValues = customerQuery.data
@@ -127,96 +86,78 @@ export const EditCustomerSheet = () => {
           };
 
     return (
-        <>
-            <ConfirmRevertDialog />
-            <Sheet open={isOpen} onOpenChange={onClose}>
-                <SheetContent>
-                    <SheetHeader>
-                        <SheetTitle>Edit Customer</SheetTitle>
-                        <SheetDescription>
-                            Edit an existing customer.
-                        </SheetDescription>
-                    </SheetHeader>
-                    {isLoading ? (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                            <Loader2 className="size-4 text-muted-foreground animate-spin" />
+        <Sheet open={isOpen} onOpenChange={onClose}>
+            <SheetContent>
+                <SheetHeader>
+                    <SheetTitle>Edit Customer</SheetTitle>
+                    <SheetDescription>
+                        Edit an existing customer.
+                    </SheetDescription>
+                </SheetHeader>
+                {isLoading ? (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                        <Loader2 className="size-4 text-muted-foreground animate-spin" />
+                    </div>
+                ) : (
+                    <Tabs
+                        defaultValue="details"
+                        className="flex-1 flex flex-col overflow-hidden"
+                    >
+                        <div className="px-6 mb-4">
+                            <TabsList className="w-full">
+                                <TabsTrigger value="details" className="flex-1">
+                                    Details
+                                </TabsTrigger>
+                                <TabsTrigger value="ibans" className="flex-1">
+                                    Bank Accounts
+                                </TabsTrigger>
+                                <TabsTrigger value="history" className="flex-1">
+                                    History
+                                </TabsTrigger>
+                            </TabsList>
                         </div>
-                    ) : (
-                        <Tabs
-                            defaultValue="details"
-                            className="flex-1 flex flex-col overflow-hidden"
+                        <TabsContent
+                            value="details"
+                            className="flex-1 overflow-y-auto px-6 mt-0"
                         >
-                            <div className="px-6 mb-4">
-                                <TabsList className="w-full">
-                                    <TabsTrigger
-                                        value="details"
-                                        className="flex-1"
-                                    >
-                                        Details
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="ibans"
-                                        className="flex-1"
-                                    >
-                                        Bank Accounts
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="history"
-                                        className="flex-1"
-                                    >
-                                        History
-                                    </TabsTrigger>
-                                </TabsList>
-                            </div>
-                            <TabsContent
-                                value="details"
-                                className="flex-1 overflow-y-auto px-6 mt-0"
-                            >
-                                <CustomerForm
-                                    id={id}
-                                    defaultValues={defaultValues}
-                                    onSubmit={onSubmit}
-                                    onDelete={onDelete}
+                            <CustomerForm
+                                id={id}
+                                defaultValues={defaultValues}
+                                onSubmit={onSubmit}
+                                onDelete={onDelete}
+                                disabled={isPending}
+                            />
+                        </TabsContent>
+                        <TabsContent
+                            value="ibans"
+                            className="flex-1 overflow-y-auto px-6 mt-0"
+                        >
+                            {id ? (
+                                <CustomerIbansManager
+                                    customerId={id}
                                     disabled={isPending}
                                 />
-                            </TabsContent>
-                            <TabsContent
-                                value="ibans"
-                                className="flex-1 overflow-y-auto px-6 mt-0"
-                            >
-                                {id ? (
-                                    <CustomerIbansManager
-                                        customerId={id}
-                                        disabled={isPending}
-                                    />
-                                ) : (
-                                    <div className="flex items-center justify-center py-12">
-                                        <p className="text-sm text-muted-foreground">
-                                            Save the customer first to manage
-                                            bank accounts.
-                                        </p>
-                                    </div>
-                                )}
-                            </TabsContent>
-                            <TabsContent
-                                value="history"
-                                className="flex-1 overflow-y-auto px-6 mt-0"
-                            >
-                                <AuditEventList
-                                    events={customerHistoryQuery.data}
-                                    isLoading={customerHistoryQuery.isLoading}
-                                    isError={customerHistoryQuery.isError}
-                                    emptyMessage="No customer history recorded."
-                                    onRevertCustomerEvent={
-                                        onRevertCustomerEvent
-                                    }
-                                    revertingEventId={revertingEventId}
-                                />
-                            </TabsContent>
-                        </Tabs>
-                    )}
-                </SheetContent>
-            </Sheet>
-        </>
+                            ) : (
+                                <div className="flex items-center justify-center py-12">
+                                    <p className="text-sm text-muted-foreground">
+                                        Save the customer first to manage bank
+                                        accounts.
+                                    </p>
+                                </div>
+                            )}
+                        </TabsContent>
+                        <TabsContent
+                            value="history"
+                            className="flex-1 overflow-y-auto px-6 mt-0"
+                        >
+                            <CustomerHistory
+                                customerId={id}
+                                disabled={isPending}
+                            />
+                        </TabsContent>
+                    </Tabs>
+                )}
+            </SheetContent>
+        </Sheet>
     );
 };

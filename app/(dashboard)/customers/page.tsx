@@ -2,6 +2,7 @@
 
 import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Building2, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
@@ -11,14 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useBulkDeleteCustomers } from '@/features/customers/api/use-bulk-delete-customers';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
+import { CustomerAvatar } from '@/features/customers/components/customer-avatar';
+import { useCustomerHref } from '@/features/customers/hooks/use-customer-href';
 import { useNewCustomer } from '@/features/customers/hooks/use-new-customer';
-import { useOpenCustomer } from '@/features/customers/hooks/use-open-customer';
-import {
-    ActionsCell,
-    CustomerAvatar,
-    columns,
-    type ResponseType,
-} from './columns';
+import { ActionsCell, columns, type ResponseType } from './columns';
 
 function CustomerCard({ customer }: { customer: ResponseType }) {
     const detail = customer.contactEmail || customer.vatNumber;
@@ -58,7 +55,8 @@ function CustomerCard({ customer }: { customer: ResponseType }) {
 const CustomersPage = () => {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const newCustomer = useNewCustomer();
-    const { onOpen } = useOpenCustomer();
+    const router = useRouter();
+    const customerHref = useCustomerHref();
     const customersQuery = useGetCustomers();
     const bulkDeleteMutation = useBulkDeleteCustomers();
 
@@ -86,7 +84,10 @@ const CustomersPage = () => {
                         getRowId={(customer) => customer.id}
                         isLoading={customersQuery.isLoading}
                         busy={bulkDeleteMutation.isPending}
-                        onRowClick={(row) => onOpen(row.original.id)}
+                        // Opens the customer's page; Edit is in the row's menu.
+                        onRowClick={(row) =>
+                            router.push(customerHref(row.original.id))
+                        }
                         renderCard={(row) => (
                             <CustomerCard customer={row.original} />
                         )}

@@ -5,16 +5,25 @@ import { usePeriod, withPeriodLoading } from '@/features/period/use-period';
 import { client } from '@/lib/hono';
 import { convertAmountFromMiliunits } from '@/lib/utils';
 
-export const useGetTransactions = () => {
+type UseGetTransactionsOptions = {
+    /** One customer's transactions, in place of the URL's account and customer filters. */
+    customerId?: string;
+};
+
+export const useGetTransactions = (options?: UseGetTransactionsOptions) => {
     const period = usePeriod();
     const [{ accountId, customerId }] = useQueryStates({
         accountId: parseAsString,
         customerId: parseAsString,
     });
+    const fixedCustomerId = options?.customerId;
     const queryFrom = period.from ?? undefined;
     const queryTo = period.to ?? undefined;
-    const queryAccountId = accountId ?? undefined;
-    const queryCustomerId = customerId ?? undefined; // URL param 'customerId' maps to API param 'payeeCustomerId'
+    const queryAccountId = fixedCustomerId
+        ? undefined
+        : (accountId ?? undefined);
+    // URL param 'customerId' maps to API param 'payeeCustomerId'
+    const queryCustomerId = fixedCustomerId ?? customerId ?? undefined;
 
     const query = useQuery({
         enabled: period.isReady,
