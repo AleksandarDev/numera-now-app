@@ -4,6 +4,10 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import type { InferResponseType } from 'hono';
 import { FileText, Link2 } from 'lucide-react';
+import {
+    documentDay,
+    formatDocumentAmount,
+} from '@/features/documents/lib/format';
 import type { client } from '@/lib/hono';
 import { DocumentActions } from './actions';
 
@@ -55,6 +59,28 @@ export const getColumns = ({
         },
     },
     {
+        accessorKey: 'issuerName',
+        header: 'Issuer',
+        cell: ({ row }) =>
+            row.original.issuerName ? (
+                <span className="block max-w-[180px] truncate">
+                    {row.original.issuerName}
+                </span>
+            ) : (
+                <span className="text-muted-foreground">—</span>
+            ),
+    },
+    {
+        id: 'amount',
+        header: 'Total',
+        meta: { align: 'right', cellClassName: 'whitespace-nowrap' },
+        cell: ({ row }) =>
+            formatDocumentAmount(
+                row.original.amount,
+                row.original.currency,
+            ) ?? <span className="text-muted-foreground">—</span>,
+    },
+    {
         accessorKey: 'fileSize',
         header: 'Size',
         meta: { cellClassName: 'whitespace-nowrap' },
@@ -63,11 +89,20 @@ export const getColumns = ({
         },
     },
     {
-        accessorKey: 'uploadedAt',
-        header: 'Uploaded',
+        // The date on the document when known, else when it was uploaded.
+        id: 'date',
+        header: 'Date',
         meta: { cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
-            return format(new Date(row.getValue('uploadedAt')), 'MMM d, yyyy');
+            const { documentDate, uploadedAt } = row.original;
+            return documentDate ? (
+                format(documentDay(documentDate), 'MMM d, yyyy')
+            ) : (
+                <span title="Upload date">
+                    {format(new Date(uploadedAt), 'MMM d, yyyy')}
+                    <span className="sr-only"> (uploaded)</span>
+                </span>
+            );
         },
     },
     {

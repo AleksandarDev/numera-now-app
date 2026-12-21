@@ -1,6 +1,15 @@
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
-import { aliasedTable, and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+    aliasedTable,
+    and,
+    asc,
+    eq,
+    inArray,
+    isNull,
+    or,
+    sql,
+} from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
@@ -23,7 +32,16 @@ import {
     isMcpDocumentPath,
     verifyStoragePathOwnership,
 } from '@/lib/azure-storage';
-import { categorizeDocument } from '@/lib/document-categorization';
+import {
+    categorizeDocument,
+    fallbackDocumentType,
+} from '@/lib/document-categorization';
+import { isAiExtractionConfigured } from '@/lib/document-extraction';
+import {
+    cleanManualFields,
+    type DocumentFields,
+    hasAnyField,
+} from '@/lib/document-fields';
 import {
     createDocumentRestorePatch,
     createDocumentSoftDeletePatch,
@@ -35,6 +53,13 @@ import {
     getFinanceRouteSource,
     getMcpFinanceActor,
 } from '@/lib/finance-route-auth';
+import {
+    countUnattachedDocuments,
+    extractAndSaveDocumentFields,
+    isAiExtractionEnabled,
+    shouldExtractOnUpload,
+    suggestDocumentTransactions,
+} from '@/lib/services/document-inbox';
 import { listDocuments } from '@/lib/services/finance-entities';
 import {
     createMcpDocumentUpload,
@@ -184,6 +209,82 @@ const getDocumentPrimaryTransactionId = async (documentId: string) => {
         .limit(1);
 
     return link?.transactionId ?? null;
+};
+
+/** What a document says; every field can be cleared with null. */
+const documentFieldsSchema = z.object({
+    documentDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .nullable()
+        .optional(),
+    // Miliunits.
+    amount: z.number().int().nullable().optional(),
+    currency: z.string().max(10).nullable().optional(),
+    issuerName: z.string().max(500).nullable().optional(),
+    issuerVatNumber: z.string().max(100).nullable().optional(),
+    issuerIban: z.string().max(64).nullable().optional(),
+    invoiceNumber: z.string().max(200).nullable().optional(),
+});
+
+/** Cleaned fields as column values: the date becomes a UTC midnight. */
+const toFieldColumns = (fields: Partial<DocumentFields>) => {
+    const { documentDate, ...rest } = fields;
+    return {
+        ...rest,
+        ...(documentDate !== undefined
+            ? {
+                  documentDate: documentDate
+                      ? new Date(`${documentDate}T00:00:00.000Z`)
+                      : null,
+              }
+            : {}),
+    };
+};
+
+/**
+ * Fields read from an e-invoice's XML, saved with source `xml`, or nothing
+ * when none were sent.
+ */
+const invoiceFieldColumns = (
+    input: z.infer<typeof documentFieldsSchema> | undefined,
+) => {
+    if (!input) return {};
+    const fields = cleanManualFields(input);
+    if (!hasAnyField(fields)) return {};
+    return {
+        ...toFieldColumns(fields),
+        extractionSource: 'xml' as const,
+        extractedAt: new Date(),
+    };
+};
+
+/**
+ * After the response is sent, reads a new upload with the Claude API when
+ * the user turned that on. Failures are saved on the document.
+ */
+const extractAfterUpload = async (
+    document: typeof documents.$inferSelect,
+    userId: string,
+) => {
+    if (!isAiExtractionConfigured() || !shouldExtractOnUpload(document)) {
+        return;
+    }
+    // Loaded here because `next/server` resolves only inside Next, and the
+    // tests load these routes in plain Node.
+    const { after } = await import('next/server');
+    after(async () => {
+        try {
+            if (!(await isAiExtractionEnabled(userId))) return;
+            await extractAndSaveDocumentFields({
+                document,
+                userId,
+                source: 'documents_upload_extract',
+            });
+        } catch (error) {
+            console.error('Error reading uploaded document:', error);
+        }
+    });
 };
 
 const documentLifecycleSchema = z.object({
@@ -716,11 +817,24 @@ const app = new Hono()
                 deleted,
                 payeeCustomerId,
                 includeSplitGroup: Boolean(payeeCustomerId),
+                // The period means the date on the document, when known.
+                filterByDocumentDate: true,
             });
 
             return ctx.json({ data: documentsWithUrls });
         },
     )
+    // How many documents aren't attached to any transaction (nav badge)
+    .get('/unattached-count', clerkMiddleware(), async (ctx) => {
+        const auth = getAuth(ctx);
+
+        if (!auth?.userId) {
+            return ctx.json({ error: 'Unauthorized.' }, 401);
+        }
+
+        const data = await countUnattachedDocuments(auth.userId);
+        return ctx.json({ data });
+    })
     // Get all documents for a transaction
     .get('/transaction/:transactionId', clerkMiddleware(), async (ctx) => {
         const auth = getAuth(ctx);
@@ -912,6 +1026,8 @@ const app = new Hono()
                 fileSize: z.number(),
                 mimeType: z.string(),
                 storagePath: z.string(),
+                // From the e-invoice XML the file came with, if any.
+                invoiceFields: documentFieldsSchema.optional(),
             }),
         ),
         async (ctx) => {
@@ -923,6 +1039,7 @@ const app = new Hono()
                 fileSize,
                 mimeType,
                 storagePath,
+                invoiceFields,
             } = ctx.req.valid('json');
 
             if (!auth?.userId) {
@@ -982,6 +1099,7 @@ const app = new Hono()
                         mimeType,
                         storagePath,
                         uploadedBy: auth.userId,
+                        ...invoiceFieldColumns(invoiceFields),
                     })
                     .returning();
 
@@ -996,6 +1114,8 @@ const app = new Hono()
                     after: data,
                     source: 'documents_upload',
                 });
+
+                await extractAfterUpload(data, auth.userId);
 
                 return ctx.json({ data }, 201);
             } catch (error) {
@@ -1050,20 +1170,104 @@ const app = new Hono()
         }
     })
 
-    // Update document metadata (e.g., change document type)
+    // Transactions this document most likely belongs to, with the reasons
+    .get('/:id/suggestions', clerkMiddleware(), async (ctx) => {
+        const auth = getAuth(ctx);
+        const { id } = ctx.req.param();
+
+        if (!auth?.userId) {
+            return ctx.json({ error: 'Unauthorized.' }, 401);
+        }
+
+        try {
+            const doc = await getAuthorizedDocument({
+                id,
+                userId: auth.userId,
+                requireUploader: true,
+            });
+
+            if (!doc) {
+                return ctx.json({ error: 'Document not found.' }, 404);
+            }
+
+            const data = await suggestDocumentTransactions({
+                userId: auth.userId,
+                document: doc,
+            });
+            return ctx.json({ data });
+        } catch (error) {
+            console.error('Error suggesting transactions:', error);
+            return ctx.json({ error: 'Failed to suggest transactions' }, 500);
+        }
+    })
+
+    // Read a document's fields with the Claude API (costs money per call)
+    .post('/:id/extract', clerkMiddleware(), async (ctx) => {
+        const auth = getAuth(ctx);
+        const { id } = ctx.req.param();
+
+        if (!auth?.userId) {
+            return ctx.json({ error: 'Unauthorized.' }, 401);
+        }
+        // Not offered to MCP clients: each reading costs money.
+        if (getMcpFinanceActor(ctx)) {
+            return ctx.json({ error: 'Not found.' }, 404);
+        }
+
+        if (!(await isAiExtractionEnabled(auth.userId))) {
+            return ctx.json(
+                {
+                    error: 'Turn on “Read documents with AI” in Settings → Document types first.',
+                },
+                400,
+            );
+        }
+
+        const doc = await getAuthorizedDocument({
+            id,
+            userId: auth.userId,
+            requireUploader: true,
+        });
+
+        if (!doc) {
+            return ctx.json({ error: 'Document not found.' }, 404);
+        }
+        // Settings promises e-invoices are never sent: their XML has it all.
+        if (doc.extractionSource === 'xml') {
+            return ctx.json(
+                { error: 'This document was read from its e-invoice.' },
+                400,
+            );
+        }
+
+        const result = await extractAndSaveDocumentFields({
+            document: doc,
+            userId: auth.userId,
+            source: 'documents_extract',
+        });
+
+        if (!result.ok) {
+            return ctx.json({ error: result.error }, 422);
+        }
+        return ctx.json({ data: result.document });
+    })
+
+    // Update document metadata: its type, or the fields it carries
     .patch(
         '/:id',
         clerkMiddleware(),
         zValidator(
             'json',
-            z.object({
+            documentFieldsSchema.extend({
                 documentTypeId: z.string().optional(),
             }),
         ),
         async (ctx) => {
             const auth = getAuth(ctx);
             const { id } = ctx.req.param();
-            const { documentTypeId } = ctx.req.valid('json');
+            const { documentTypeId, ...fieldInput } = ctx.req.valid('json');
+            const fields = cleanManualFields(fieldInput);
+            const changesFields = Object.keys(fields).length > 0;
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
@@ -1100,8 +1304,18 @@ const app = new Hono()
                     }
                 }
 
-                const updateData: { documentTypeId?: string } = {};
+                const updateData: Partial<typeof documents.$inferInsert> = {};
                 if (documentTypeId) updateData.documentTypeId = documentTypeId;
+                if (changesFields) {
+                    Object.assign(updateData, toFieldColumns(fields), {
+                        extractionSource: 'manual',
+                        extractedAt: new Date(),
+                        extractionError: null,
+                    });
+                }
+                if (Object.keys(updateData).length === 0) {
+                    return ctx.json({ data: doc });
+                }
 
                 const [updatedDoc] = await db
                     .update(documents)
@@ -1338,7 +1552,8 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
-            // Auto-categorize if documentTypeId not provided
+            // Pick a type by filename when none was sent. The inbox lets
+            // the user change it, so an unknown name gets a fallback type.
             try {
                 documentTypeId = await getOrAutoCategorizeDocumentType(
                     documentTypeId,
@@ -1346,7 +1561,28 @@ const app = new Hono()
                     auth.userId,
                 );
             } catch (err: unknown) {
-                return ctx.json(err as Record<string, unknown>, 400);
+                if (err instanceof Error) {
+                    return ctx.json(
+                        { error: 'Could not load document types.' },
+                        500,
+                    );
+                }
+                const fallback = fallbackDocumentType(
+                    await db
+                        .select()
+                        .from(documentTypes)
+                        .where(eq(documentTypes.userId, auth.userId))
+                        .orderBy(asc(documentTypes.createdAt)),
+                );
+                if (!fallback) {
+                    return ctx.json(
+                        {
+                            error: 'Add a document type in Settings → Document types first.',
+                        },
+                        400,
+                    );
+                }
+                documentTypeId = fallback.id;
             }
 
             // Verify document type belongs to user
@@ -1390,6 +1626,8 @@ const app = new Hono()
                     after: data,
                     source: 'documents_standalone_upload',
                 });
+
+                await extractAfterUpload(data, auth.userId);
 
                 return ctx.json({ data }, 201);
             } catch (error) {

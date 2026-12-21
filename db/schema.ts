@@ -251,6 +251,9 @@ export const settings = pgTable(
             .default('[]'),
         // Default country code for new customers (ISO 3166-1 alpha-2)
         defaultCustomerCountry: text('default_customer_country'),
+        // Send uploaded PDFs and photos to the Claude API to read their
+        // fields. Off until the user turns it on.
+        aiDocumentExtraction: boolean('ai_document_extraction').default(false),
     },
     (table) => [index('settings_userid_idx').on(table.userId)],
 );
@@ -403,6 +406,22 @@ export const documents = pgTable(
         restoredAt: timestamp('restored_at', { mode: 'date' }),
         restoredBy: text('restored_by'),
         restoreReason: text('restore_reason'),
+        // What the document says, read from an e-invoice's XML, by AI, or
+        // typed in. Used to suggest the transaction it belongs to.
+        documentDate: timestamp('document_date', { mode: 'date' }),
+        // Total in miliunits, always positive.
+        amount: integer('amount'),
+        currency: text('currency'),
+        issuerName: text('issuer_name'),
+        issuerVatNumber: text('issuer_vat_number'),
+        issuerIban: text('issuer_iban'),
+        invoiceNumber: text('invoice_number'),
+        extractionSource: text('extraction_source', {
+            enum: ['xml', 'ai', 'manual'],
+        }),
+        extractedAt: timestamp('extracted_at', { mode: 'date' }),
+        // Why the last AI reading failed; cleared when the fields are saved.
+        extractionError: text('extraction_error'),
     },
     (table) => [
         index('documents_transactionid_idx').on(table.transactionId),

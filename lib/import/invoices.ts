@@ -119,6 +119,61 @@ export function invoiceToImportRow(
     };
 }
 
+export type InvoiceDocumentFields = {
+    /** `yyyy-MM-dd` */
+    documentDate: string | null;
+    /** Positive miliunits. */
+    amount: number | null;
+    currency: string | null;
+    issuerName: string | null;
+    issuerVatNumber: string | null;
+    issuerIban: string | null;
+    invoiceNumber: string | null;
+};
+
+/**
+ * What an e-invoice's XML says, as the fields saved on the documents
+ * attached from it. The issuer is the supplier, whichever way the money
+ * goes.
+ */
+export function invoiceDocumentFields(
+    invoice: Pick<
+        ParsedInvoice,
+        | 'issueDate'
+        | 'totalAmount'
+        | 'currency'
+        | 'supplierName'
+        | 'supplierVatId'
+        | 'payeeIban'
+        | 'invoiceNumber'
+    >,
+): InvoiceDocumentFields {
+    const text = (value: string | null | undefined) => value?.trim() || null;
+    return {
+        documentDate:
+            invoice.issueDate instanceof Date
+                ? isoDay(invoice.issueDate)
+                : null,
+        amount: invoice.totalAmount
+            ? toMiliunits(Math.abs(invoice.totalAmount))
+            : null,
+        currency: text(invoice.currency)?.toUpperCase() ?? null,
+        issuerName:
+            invoice.supplierName && !UNKNOWN_PARTY.test(invoice.supplierName)
+                ? text(invoice.supplierName)
+                : null,
+        issuerVatNumber: text(invoice.supplierVatId),
+        issuerIban:
+            invoice.payeeIban && looksLikeIban(invoice.payeeIban)
+                ? normalizeIban(invoice.payeeIban)
+                : null,
+        invoiceNumber:
+            invoice.invoiceNumber && invoice.invoiceNumber !== 'Unknown'
+                ? text(invoice.invoiceNumber)
+                : null,
+    };
+}
+
 /** A ZIP or XML entry that had no readable invoice, as an error row. */
 export function unreadableInvoiceRow(
     entryIndex: number,

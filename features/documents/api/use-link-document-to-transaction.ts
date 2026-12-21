@@ -37,6 +37,9 @@ export const useLinkDocumentToTransaction = () => {
             queryClient.invalidateQueries({
                 queryKey: ['unattached-documents'],
             });
+            queryClient.invalidateQueries({
+                queryKey: ['document-suggestions'],
+            });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
         onError: (error) => {

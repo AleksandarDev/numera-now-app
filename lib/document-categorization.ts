@@ -350,3 +350,24 @@ export function categorizeDocument(
         suggestedTypeName: categoryMatch.category,
     };
 }
+
+const FALLBACK_TYPE_NAMES = [
+    /\b(other|others|misc|miscellaneous|ostalo|razno)\b/i,
+    /\b(invoice|invoices|ra[cč]un|ra[cč]uni)\b/i,
+    /\b(receipt|receipts|potvrda|blagajni[cč]ki)\b/i,
+];
+
+/**
+ * The type to give an upload whose filename says nothing: an "Other" type,
+ * then an invoice or receipt type, then the first one. The inbox lets the
+ * user change it. Null when the user has no types.
+ */
+export function fallbackDocumentType<T extends DocumentType>(
+    userDocumentTypes: readonly T[],
+): T | null {
+    for (const pattern of FALLBACK_TYPE_NAMES) {
+        const match = userDocumentTypes.find((type) => pattern.test(type.name));
+        if (match) return match;
+    }
+    return userDocumentTypes[0] ?? null;
+}

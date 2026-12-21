@@ -853,7 +853,6 @@ export function Combobox<TOption extends ComboboxOption>(
                         className="size-4 shrink-0 opacity-50"
                     />
                     <ComboboxPrimitive.ComboboxInput
-                        autoFocus
                         ref={inputRef}
                         placeholder={searchPlaceholder}
                         aria-label={ariaLabel ?? placeholder}
