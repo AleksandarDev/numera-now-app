@@ -123,8 +123,10 @@
         --info-foreground: 226.2 57% 21%;
         --info-soft: 224.3 64% 17%;
 
-        --chart-1: 213.1 93.9% 67.8%;
-        --chart-2: 351.3 94.5% 71.4%;
+        /* Income and expenses: one step darker than the 400s so both sit in
+           the dark-mode lightness band (OKLCH 0.48-0.70) on the card. */
+        --chart-1: 215.5 91.8% 66.5%;
+        --chart-2: 350 92.6% 68.2%;
         --chart-3: 192 90% 60%;
         --chart-4: 25 95% 66%;
         --chart-5: 255.1 91.7% 76.3%;

@@ -9,40 +9,50 @@ import { dashboardLayouts } from '@/db/schema';
 import { migrateLegacyWidgets } from '@/lib/widgets/migrate-legacy';
 import type { WidgetConfig } from '@/lib/widgets/types';
 
-// Widget configuration schemas
+// Widget configuration schemas. Keys a widget no longer has (the old
+// `refreshRate`, and `dataSource` on Trend and Breakdown) are dropped on save.
 const baseWidgetConfigSchema = z.object({
     id: z.string(),
-    type: z.enum(['financial-summary', 'graph', 'chart']),
     title: z.string().optional(),
     colSpan: z.number().min(1).max(4).optional(),
 });
 
 const financialSummaryWidgetConfigSchema = baseWidgetConfigSchema.extend({
     type: z.literal('financial-summary'),
-    refreshRate: z.number().optional(),
-    summaryType: z.enum(['balance', 'income', 'expenses']),
+    summaryType: z.enum(['balance', 'income', 'expenses', 'net']),
     accountId: z.string().optional(),
 });
 
 const graphWidgetConfigSchema = baseWidgetConfigSchema.extend({
     type: z.literal('graph'),
-    refreshRate: z.number().optional(),
-    dataSource: z.enum(['transactions', 'tags']),
     chartType: z.enum(['area', 'bar', 'line']),
     accumulation: z.enum(['none', 'week', 'month']).optional(),
 });
 
 const chartWidgetConfigSchema = baseWidgetConfigSchema.extend({
     type: z.literal('chart'),
-    refreshRate: z.number().optional(),
-    dataSource: z.enum(['transactions', 'tags']),
     chartType: z.enum(['pie', 'radar', 'radial']),
+});
+
+const monthlyCashflowWidgetConfigSchema = baseWidgetConfigSchema.extend({
+    type: z.literal('monthly-cashflow'),
+});
+
+const needsAttentionWidgetConfigSchema = baseWidgetConfigSchema.extend({
+    type: z.literal('needs-attention'),
+});
+
+const recentActivityWidgetConfigSchema = baseWidgetConfigSchema.extend({
+    type: z.literal('recent-activity'),
 });
 
 const widgetConfigSchema = z.discriminatedUnion('type', [
     financialSummaryWidgetConfigSchema,
     graphWidgetConfigSchema,
     chartWidgetConfigSchema,
+    monthlyCashflowWidgetConfigSchema,
+    needsAttentionWidgetConfigSchema,
+    recentActivityWidgetConfigSchema,
 ]);
 
 const app = new Hono()

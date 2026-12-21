@@ -36,9 +36,17 @@ export const useGetSummary = (overrideAccountId?: string) => {
                 ...data,
                 incomeAmount: convertAmountFromMiliunits(data.incomeAmount),
                 expensesAmount: convertAmountFromMiliunits(data.expensesAmount),
-                remainingAmount: convertAmountFromMiliunits(
-                    data.remainingAmount,
-                ),
+                netAmount: convertAmountFromMiliunits(data.netAmount),
+                lastNetAmount: convertAmountFromMiliunits(data.lastNetAmount),
+                cashAmount: convertAmountFromMiliunits(data.cashAmount),
+                cashOpening: convertAmountFromMiliunits(data.cashOpening),
+                months: data.months.map((month) => ({
+                    ...month,
+                    income: convertAmountFromMiliunits(month.income),
+                    expenses: convertAmountFromMiliunits(month.expenses),
+                    net: convertAmountFromMiliunits(month.net),
+                    cash: convertAmountFromMiliunits(month.cash),
+                })),
                 tags: data.tags.map((tag) => ({
                     ...tag,
                     value: convertAmountFromMiliunits(tag.value),

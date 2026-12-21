@@ -16,6 +16,7 @@ import {
     getAuditRecordLink,
     getAuditSnapshotLabel,
     groupAuditEvents,
+    groupAuditRequests,
     resolveAuditResourceKind,
     summarizeAuditRequest,
 } from '../lib/audit-format.ts';
@@ -518,6 +519,45 @@ test('summarizeAuditRequest counts alike events and lists mixed ones', () => {
     assert.equal(summarizeAuditRequest([]), '');
 });
 
+test('summarizeAuditRequest marks a request that goes on past the page', () => {
+    const imports = [1, 2].map((n) =>
+        event({ action: 'import', resourceId: `tx_${n}`, requestId: 'r' }),
+    );
+    assert.equal(
+        summarizeAuditRequest(imports, { more: true }),
+        '2+ transactions imported by you',
+    );
+    assert.equal(
+        summarizeAuditRequest(imports.slice(0, 1), { more: true }),
+        '1+ transactions imported by you',
+    );
+
+    const mixed = [
+        event({
+            action: 'create',
+            resourceType: 'customer',
+            resourceLabel: 'Acme',
+        }),
+        event({ action: 'update', resourceLabel: 'Konzum' }),
+    ];
+    assert.equal(
+        summarizeAuditRequest(mixed, { more: true }),
+        'Customer ‘Acme’ created by you and 1+ other changes',
+    );
+});
+
+test('groupAuditRequests groups by request in first-seen order', () => {
+    const a1 = event({ action: 'import', resourceId: 'tx_a1', requestId: 'a' });
+    const b = event({ action: 'delete', resourceId: 'tx_b' });
+    const a2 = event({ action: 'import', resourceId: 'tx_a2', requestId: 'a' });
+    const groups = groupAuditRequests([a1, b, a2]);
+    assert.deepEqual(
+        groups.map((group) => group.events.map((item) => item.id)),
+        [[a1.id, a2.id], [b.id]],
+    );
+    assert.deepEqual(groupAuditRequests([]), []);
+});
+
 test('formatAuditEvent bundles sentence, changes, details and link', () => {
     const formatted = formatAuditEvent(
         event({
@@ -562,5 +602,70 @@ test('collectAuditReferenceIds finds ids in deltas and snapshots by kind', () =>
             customer: ['c1'],
             tag: ['t1', 't2'],
         },
+    );
+});
+
+test('reading a document with AI says so, old and new events alike', () => {
+    const document = {
+        resourceType: 'document',
+        resourceId: 'doc_1',
+        resourceLabel: 'invoice-42.pdf',
+    };
+
+    // The extraction's own event.
+    assert.equal(
+        formatAuditSentence(
+            event({
+                ...document,
+                sourceMetadata: { source: 'documents_extract' },
+            }),
+        ).text,
+        'Document ‘invoice-42.pdf’ details read with AI by you',
+    );
+
+    // The reading that runs after an upload.
+    assert.equal(
+        formatAuditSentence(
+            event({
+                ...document,
+                actor: null,
+                actorType: 'system',
+                sourceMetadata: { source: 'documents_upload_extract' },
+            }),
+        ).text,
+        'Document ‘invoice-42.pdf’ details read with AI by Numera',
+    );
+
+    // The middleware's copy, which events before this fix recorded as a create.
+    assert.equal(
+        formatAuditSentence(
+            event({
+                ...document,
+                action: 'create',
+                sourceMetadata: {
+                    method: 'POST',
+                    path: '/api/documents/doc_1/extract',
+                    status: 200,
+                    source: 'hono_route',
+                    auditLevel: 'record',
+                },
+            }),
+        ).text,
+        'Document ‘invoice-42.pdf’ details read with AI by you',
+    );
+
+    // Other document events are unchanged.
+    assert.equal(
+        formatAuditSentence(
+            event({
+                ...document,
+                action: 'create',
+                sourceMetadata: {
+                    path: '/api/documents',
+                    source: 'hono_route',
+                },
+            }),
+        ).text,
+        'Document ‘invoice-42.pdf’ created by you',
     );
 });

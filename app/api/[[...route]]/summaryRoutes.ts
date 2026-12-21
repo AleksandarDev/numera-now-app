@@ -14,17 +14,40 @@ import {
     desc,
     eq,
     gte,
+    inArray,
     isNull,
+    lt,
     lte,
     ne,
     or,
+    type SQL,
     sql,
 } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
-import { accounts, tags, transactions, transactionTags } from '@/db/schema';
+import {
+    accounts,
+    settings,
+    tags,
+    transactions,
+    transactionTags,
+} from '@/db/schema';
+import {
+    bucketMonths,
+    buildCashSeries,
+    type CashPostingRow,
+    listMonths,
+    selectCashAccounts,
+    summarizeTransactions,
+} from '@/lib/dashboard-summary';
 import { calculatePercentageChange, fillMissingDays } from '@/lib/utils';
+
+const creditAccounts = aliasedTable(accounts, 'creditAccounts');
+const debitAccounts = aliasedTable(accounts, 'debitAccounts');
+
+/** `yyyy-MM-dd` of a UTC date. */
+const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
 const app = new Hono().get(
     '/',
@@ -44,6 +67,7 @@ const app = new Hono().get(
         if (!auth?.userId) {
             return ctx.json({ error: 'Unauthorized.' }, 401);
         }
+        const userId = auth.userId;
 
         const startDate = from
             ? parse(from, 'yyyy-MM-dd', new UTCDate())
@@ -56,87 +80,47 @@ const app = new Hono().get(
         const lastPeriodStart = subDays(startDate, periodLength);
         const lastPeriodEnd = subDays(endDate, periodLength);
 
-        async function fetchFinancialData(
-            userId: string,
-            startDate: Date,
-            endDate: Date,
-        ) {
-            const creditAccounts = aliasedTable(accounts, 'creditAccounts');
-            const debitAccounts = aliasedTable(accounts, 'debitAccounts');
+        // The transactions the summary reads: the user's, through the chosen
+        // account when there is one, live, not drafts, and not split
+        // parents (their children carry the amounts).
+        const summaryFilter = (rangeStart: Date, rangeEnd: Date): SQL =>
+            and(
+                accountId
+                    ? or(
+                          eq(transactions.accountId, accountId),
+                          eq(transactions.creditAccountId, accountId),
+                          eq(transactions.debitAccountId, accountId),
+                      )
+                    : undefined,
+                or(
+                    eq(accounts.userId, userId),
+                    eq(creditAccounts.userId, userId),
+                    eq(debitAccounts.userId, userId),
+                ),
+                or(
+                    isNull(transactions.splitType),
+                    eq(transactions.splitType, 'child'),
+                ),
+                ne(transactions.status, 'draft'),
+                isNull(transactions.deletedAt),
+                gte(transactions.date, rangeStart),
+                lte(transactions.date, rangeEnd),
+            ) as SQL;
 
-            // For double-entry accounting, we need to determine income/expense based on:
-            // 1. Account class and normal balance
-            // 2. Whether transaction is credit or debit to that account
-            //
-            // Income accounts (credit normal): Credits increase (income), Debits decrease
-            // Expense accounts (debit normal): Debits increase (expense), Credits decrease
-            //
-            // For filtered account view, we look at the specific account
-            // For total view, we aggregate from all income/expense accounts
-            //
-            // Balance calculation:
-            // - For total view: Balance = Income - |Expenses| (Income minus absolute expenses)
-            // - For filtered account: Calculate based on account's normal balance
-
-            return await db
+        // Income and expenses are classified in one place
+        // (`summarizeTransactions`), so the cards, the daily chart and the
+        // monthly bars always add up to the same totals.
+        const fetchSummaryRows = (rangeStart: Date, rangeEnd: Date) =>
+            db
                 .select({
-                    income: sql`
-                        SUM(
-                            CASE 
-                                -- Legacy transactions with amount >= 0
-                                WHEN ${transactions.creditAccountId} IS NULL 
-                                    AND ${transactions.debitAccountId} IS NULL 
-                                    AND ${transactions.amount} >= 0 
-                                THEN ${transactions.amount}
-                                -- For filtered account: credits to income accounts or debits to liability/equity
-                                WHEN ${accountId ? sql`${transactions.creditAccountId} = ${accountId} AND ${creditAccounts.accountClass} = 'income'` : sql`${creditAccounts.accountClass} = 'income'`}
-                                THEN ${transactions.amount}
-                                -- For filtered account: debits to income accounts (returns/decreases) count as negative
-                                WHEN ${accountId ? sql`${transactions.debitAccountId} = ${accountId} AND ${debitAccounts.accountClass} = 'income'` : sql`false`}
-                                THEN -${transactions.amount}
-                                ELSE 0 
-                            END
-                        )
-                    `.mapWith(Number),
-                    expenses: sql`
-                        SUM(
-                            CASE 
-                                -- Legacy transactions with amount < 0
-                                WHEN ${transactions.creditAccountId} IS NULL 
-                                    AND ${transactions.debitAccountId} IS NULL 
-                                    AND ${transactions.amount} < 0 
-                                THEN ${transactions.amount}
-                                -- For filtered account: debits to expense accounts
-                                WHEN ${accountId ? sql`${transactions.debitAccountId} = ${accountId} AND ${debitAccounts.accountClass} = 'expense'` : sql`${debitAccounts.accountClass} = 'expense'`}
-                                THEN ${transactions.amount}
-                                -- For filtered account: credits to expense accounts (returns) count as negative
-                                WHEN ${accountId ? sql`${transactions.creditAccountId} = ${accountId} AND ${creditAccounts.accountClass} = 'expense'` : sql`false`}
-                                THEN -${transactions.amount}
-                                ELSE 0 
-                            END
-                        )
-                    `.mapWith(Number),
-                    // Calculate balance properly based on whether we're filtering by account or not
-                    // For total view: calculate debits to accounts vs credits to accounts
-                    // For filtered account view: calculate based on that account's perspective
-                    debitTotal: sql`
-                        SUM(
-                            CASE 
-                                WHEN ${accountId ? sql`${transactions.debitAccountId} = ${accountId}` : sql`${transactions.debitAccountId} IS NOT NULL`}
-                                THEN ${transactions.amount}
-                                ELSE 0 
-                            END
-                        )
-                    `.mapWith(Number),
-                    creditTotal: sql`
-                        SUM(
-                            CASE 
-                                WHEN ${accountId ? sql`${transactions.creditAccountId} = ${accountId}` : sql`${transactions.creditAccountId} IS NOT NULL`}
-                                THEN ${transactions.amount}
-                                ELSE 0 
-                            END
-                        )
-                    `.mapWith(Number),
+                    date: transactions.date,
+                    amount: transactions.amount,
+                    status: transactions.status,
+                    splitType: transactions.splitType,
+                    creditAccountId: transactions.creditAccountId,
+                    debitAccountId: transactions.debitAccountId,
+                    creditAccountClass: creditAccounts.accountClass,
+                    debitAccountClass: debitAccounts.accountClass,
                 })
                 .from(transactions)
                 .leftJoin(accounts, eq(transactions.accountId, accounts.id))
@@ -148,294 +132,199 @@ const app = new Hono().get(
                     debitAccounts,
                     eq(transactions.debitAccountId, debitAccounts.id),
                 )
-                .where(
-                    and(
-                        accountId
-                            ? or(
-                                  eq(transactions.accountId, accountId),
-                                  eq(transactions.creditAccountId, accountId),
-                                  eq(transactions.debitAccountId, accountId),
-                              )
-                            : undefined,
-                        or(
-                            eq(accounts.userId, userId),
-                            eq(creditAccounts.userId, userId),
-                            eq(debitAccounts.userId, userId),
-                        ),
-                        or(
-                            isNull(transactions.splitType),
-                            eq(transactions.splitType, 'child'),
-                        ),
-                        ne(transactions.status, 'draft'), // Exclude draft transactions
-                        isNull(transactions.deletedAt),
-                        gte(transactions.date, startDate),
-                        lte(transactions.date, endDate),
-                    ),
-                );
-        }
+                .where(summaryFilter(rangeStart, rangeEnd));
 
-        // Helper function to calculate balance
-        // For total view: Balance = Income - |Expenses|
-        // For account view: Need to consider account class (fetched separately if needed)
-        async function calculateBalance(
-            income: number,
-            expenses: number,
-            debitTotal: number,
-            creditTotal: number,
-        ): Promise<number> {
-            if (!accountId) {
-                // Total view: Balance = Income - absolute value of Expenses
-                // (expenses is typically negative, so we use Math.abs)
-                return income - Math.abs(expenses);
-            }
+        // Spending per tag, by the same rule as expenses: a single-entry
+        // payment, a debit to an expense account, less credits back to one.
+        const tagExpenses = sql<number>`
+            SUM(
+                CASE
+                    WHEN ${transactions.creditAccountId} IS NULL
+                        AND ${transactions.debitAccountId} IS NULL
+                        AND ${transactions.amount} < 0
+                    THEN -${transactions.amount}
+                    WHEN ${debitAccounts.accountClass} = 'expense'
+                    THEN ${transactions.amount}
+                    WHEN ${creditAccounts.accountClass} = 'expense'
+                    THEN -${transactions.amount}
+                    ELSE 0
+                END
+            )
+        `;
 
-            // Account-filtered view: Calculate based on account's normal balance
-            // Fetch the account to get its class
-            const [account] = await db
-                .select({ accountClass: accounts.accountClass })
-                .from(accounts)
-                .where(eq(accounts.id, accountId));
-
-            if (!account?.accountClass) {
-                // Default to debit-normal (asset-like) if no class
-                return debitTotal - creditTotal;
-            }
-
-            const accountClass = account.accountClass as
-                | 'asset'
-                | 'liability'
-                | 'equity'
-                | 'income'
-                | 'expense';
-
-            // For debit-normal accounts (asset, expense): Debits increase, Credits decrease
-            // For credit-normal accounts (liability, equity, income): Credits increase, Debits decrease
-            if (accountClass === 'asset' || accountClass === 'expense') {
-                return debitTotal - creditTotal;
-            }
-            return creditTotal - debitTotal;
-        }
-
-        const [currentPeriod] = await fetchFinancialData(
-            auth.userId,
-            startDate,
-            endDate,
-        );
-        const [lastPeriod] = await fetchFinancialData(
-            auth.userId,
-            lastPeriodStart,
-            lastPeriodEnd,
-        );
-
-        // Calculate balance for current and last period
-        const currentRemaining = await calculateBalance(
-            currentPeriod.income,
-            currentPeriod.expenses,
-            currentPeriod.debitTotal,
-            currentPeriod.creditTotal,
-        );
-        const lastRemaining = await calculateBalance(
-            lastPeriod.income,
-            lastPeriod.expenses,
-            lastPeriod.debitTotal,
-            lastPeriod.creditTotal,
-        );
-
-        const incomeChange = calculatePercentageChange(
-            currentPeriod.income,
-            lastPeriod.income,
-        );
-
-        // Compare spending by magnitude so "spent more" reads as an increase
-        // (expenses are typically stored as negative amounts).
-        const expensesChange = calculatePercentageChange(
-            Math.abs(currentPeriod.expenses),
-            Math.abs(lastPeriod.expenses),
-        );
-
-        const remainingChange = calculatePercentageChange(
-            currentRemaining,
-            lastRemaining,
-        );
-
-        const creditAccounts = aliasedTable(accounts, 'creditAccounts');
-        const debitAccounts = aliasedTable(accounts, 'debitAccounts');
-
-        // Get tag-based spending breakdown
-        // A transaction can have multiple tags, so we join through transactionTags
-        // Calculate based on account class and transaction direction
-        const tagData = await db
-            .select({
-                name: tags.name,
-                value: sql`
-                    SUM(
-                        CASE 
-                            -- Legacy transactions: use absolute value
-                            WHEN ${transactions.creditAccountId} IS NULL 
-                                AND ${transactions.debitAccountId} IS NULL 
-                            THEN ABS(${transactions.amount})
-                            -- Double-entry: sum debits to expense accounts (expenses)
-                            WHEN ${debitAccounts.accountClass} = 'expense'
-                            THEN ${transactions.amount}
-                            -- Double-entry: sum credits to income accounts (income)
-                            WHEN ${creditAccounts.accountClass} = 'income'
-                            THEN ${transactions.amount}
-                            ELSE 0
-                        END
+        const [currentRows, lastRows, tagData, userAccounts, userSettings] =
+            await Promise.all([
+                fetchSummaryRows(startDate, endDate),
+                fetchSummaryRows(lastPeriodStart, lastPeriodEnd),
+                db
+                    .select({
+                        name: tags.name,
+                        value: tagExpenses.mapWith(Number),
+                    })
+                    .from(transactions)
+                    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+                    .leftJoin(
+                        creditAccounts,
+                        eq(transactions.creditAccountId, creditAccounts.id),
                     )
-                `.mapWith(Number),
-            })
-            .from(transactions)
-            .leftJoin(accounts, eq(transactions.accountId, accounts.id))
-            .leftJoin(
-                creditAccounts,
-                eq(transactions.creditAccountId, creditAccounts.id),
-            )
-            .leftJoin(
-                debitAccounts,
-                eq(transactions.debitAccountId, debitAccounts.id),
-            )
-            .innerJoin(
-                transactionTags,
-                eq(transactions.id, transactionTags.transactionId),
-            )
-            .innerJoin(tags, eq(transactionTags.tagId, tags.id))
-            .where(
-                and(
-                    accountId
-                        ? or(
-                              eq(transactions.accountId, accountId),
-                              eq(transactions.creditAccountId, accountId),
-                              eq(transactions.debitAccountId, accountId),
-                          )
-                        : undefined,
-                    or(
-                        eq(accounts.userId, auth.userId),
-                        eq(creditAccounts.userId, auth.userId),
-                        eq(debitAccounts.userId, auth.userId),
-                    ),
-                    ne(transactions.amount, 0),
-                    ne(transactions.status, 'draft'), // Exclude draft transactions
-                    isNull(transactions.deletedAt),
-                    gte(transactions.date, startDate),
-                    lte(transactions.date, endDate),
+                    .leftJoin(
+                        debitAccounts,
+                        eq(transactions.debitAccountId, debitAccounts.id),
+                    )
+                    .innerJoin(
+                        transactionTags,
+                        eq(transactions.id, transactionTags.transactionId),
+                    )
+                    .innerJoin(tags, eq(transactionTags.tagId, tags.id))
+                    .where(summaryFilter(startDate, endDate))
+                    .groupBy(tags.name)
+                    .having(sql`${tagExpenses} > 0`)
+                    .orderBy(desc(tagExpenses)),
+                db
+                    .select({
+                        id: accounts.id,
+                        code: accounts.code,
+                        accountClass: accounts.accountClass,
+                        isOpen: accounts.isOpen,
+                        isReadOnly: accounts.isReadOnly,
+                        systemRole: accounts.systemRole,
+                        openingBalance: accounts.openingBalance,
+                    })
+                    .from(accounts)
+                    .where(eq(accounts.userId, userId)),
+                db
+                    .select({ doubleEntryMode: settings.doubleEntryMode })
+                    .from(settings)
+                    .where(eq(settings.userId, userId)),
+            ]);
+
+        const current = summarizeTransactions(currentRows);
+        const last = summarizeTransactions(lastRows);
+        const months = listMonths(toDay(startDate), toDay(endDate));
+
+        // Cash: the cash accounts' balances, the ledger's way (drafts
+        // included, like "Balance on {to}" there).
+        const cashAccounts = selectCashAccounts(userAccounts, {
+            accountId,
+            doubleEntryMode: userSettings[0]?.doubleEntryMode ?? false,
+        });
+        const cashIds = cashAccounts.map((account) => account.id);
+        let cashRows: CashPostingRow[] = [];
+        if (cashIds.length > 0) {
+            const touchesCash = and(
+                or(
+                    inArray(transactions.accountId, cashIds),
+                    inArray(transactions.creditAccountId, cashIds),
+                    inArray(transactions.debitAccountId, cashIds),
                 ),
-            )
-            .groupBy(tags.name)
-            .orderBy(
-                desc(sql`
-                SUM(
-                    CASE 
-                        WHEN ${transactions.creditAccountId} IS NULL 
-                            AND ${transactions.debitAccountId} IS NULL 
-                        THEN ABS(${transactions.amount})
-                        WHEN ${debitAccounts.accountClass} = 'expense'
-                        THEN ${transactions.amount}
-                        WHEN ${creditAccounts.accountClass} = 'income'
-                        THEN ${transactions.amount}
-                        ELSE 0
-                    END
-                )
-            `),
+                or(
+                    isNull(transactions.splitType),
+                    eq(transactions.splitType, 'child'),
+                ),
+                isNull(transactions.deletedAt),
             );
+            const postingColumns = {
+                accountId: transactions.accountId,
+                creditAccountId: transactions.creditAccountId,
+                debitAccountId: transactions.debitAccountId,
+                amount: sql<number>`SUM(${transactions.amount})`.mapWith(
+                    Number,
+                ),
+            };
+            const monthOf = sql<string>`to_char(${transactions.date}, 'YYYY-MM')`;
+            const [before, during] = await Promise.all([
+                db
+                    .select(postingColumns)
+                    .from(transactions)
+                    .where(and(touchesCash, lt(transactions.date, startDate)))
+                    .groupBy(
+                        transactions.accountId,
+                        transactions.creditAccountId,
+                        transactions.debitAccountId,
+                    ),
+                db
+                    .select({ ...postingColumns, month: monthOf })
+                    .from(transactions)
+                    .where(
+                        and(
+                            touchesCash,
+                            gte(transactions.date, startDate),
+                            lte(transactions.date, endDate),
+                        ),
+                    )
+                    .groupBy(
+                        monthOf,
+                        transactions.accountId,
+                        transactions.creditAccountId,
+                        transactions.debitAccountId,
+                    ),
+            ]);
+            cashRows = [
+                ...before.map((row) => ({ ...row, month: 'before' })),
+                ...during,
+            ];
+        }
+        const cash = buildCashSeries({
+            accounts: cashAccounts,
+            rows: cashRows,
+            months,
+        });
+        const cashByMonth = new Map(
+            cash.months.map((month) => [month.month, month.closing]),
+        );
 
         const topTags = tagData.slice(0, 3);
         const otherTags = tagData.slice(3);
-        const otherSum = otherTags.reduce(
-            (sum, current) => sum + current.value,
-            0,
+        const finalTags = [...topTags];
+        if (otherTags.length > 0) {
+            finalTags.push({
+                name: 'Other',
+                value: otherTags.reduce((sum, tag) => sum + tag.value, 0),
+            });
+        }
+
+        const days = fillMissingDays(
+            current.days.map((day) => ({
+                date: parse(day.date, 'yyyy-MM-dd', new UTCDate()),
+                income: day.income,
+                expenses: day.expenses,
+            })),
+            startDate,
+            endDate,
         );
-
-        const finalTags = topTags;
-
-        if (otherTags.length > 0)
-            finalTags.push({ name: 'Other', value: otherSum });
-
-        const activeDays = await db
-            .select({
-                date: transactions.date,
-                income: sql`
-                    SUM(
-                        CASE 
-                            -- Legacy transactions with amount >= 0
-                            WHEN ${transactions.creditAccountId} IS NULL 
-                                AND ${transactions.debitAccountId} IS NULL 
-                                AND ${transactions.amount} >= 0 
-                            THEN ${transactions.amount}
-                            -- Credits to income accounts
-                            WHEN ${creditAccounts.accountClass} = 'income'
-                            THEN ${transactions.amount}
-                            -- Debits to income accounts (returns) - negative income
-                            WHEN ${debitAccounts.accountClass} = 'income'
-                            THEN -${transactions.amount}
-                            ELSE 0 
-                        END
-                    )
-                `.mapWith(Number),
-                expenses: sql`
-                    SUM(
-                        CASE 
-                            -- Legacy transactions with amount < 0
-                            WHEN ${transactions.creditAccountId} IS NULL 
-                                AND ${transactions.debitAccountId} IS NULL 
-                                AND ${transactions.amount} < 0 
-                            THEN ABS(${transactions.amount})
-                            -- Debits to expense accounts
-                            WHEN ${debitAccounts.accountClass} = 'expense'
-                            THEN ${transactions.amount}
-                            -- Credits to expense accounts (returns) - negative expense
-                            WHEN ${creditAccounts.accountClass} = 'expense'
-                            THEN -${transactions.amount}
-                            ELSE 0 
-                        END
-                    )
-                `.mapWith(Number),
-            })
-            .from(transactions)
-            .leftJoin(accounts, eq(transactions.accountId, accounts.id))
-            .leftJoin(
-                creditAccounts,
-                eq(transactions.creditAccountId, creditAccounts.id),
-            )
-            .leftJoin(
-                debitAccounts,
-                eq(transactions.debitAccountId, debitAccounts.id),
-            )
-            .where(
-                and(
-                    accountId
-                        ? or(
-                              eq(transactions.accountId, accountId),
-                              eq(transactions.creditAccountId, accountId),
-                              eq(transactions.debitAccountId, accountId),
-                          )
-                        : undefined,
-                    or(
-                        eq(accounts.userId, auth.userId),
-                        eq(creditAccounts.userId, auth.userId),
-                        eq(debitAccounts.userId, auth.userId),
-                    ),
-                    ne(transactions.status, 'draft'), // Exclude draft transactions
-                    isNull(transactions.deletedAt),
-                    gte(transactions.date, startDate),
-                    lte(transactions.date, endDate),
-                ),
-            )
-            .groupBy(transactions.date)
-            .orderBy(transactions.date);
-
-        const days = fillMissingDays(activeDays, startDate, endDate);
 
         return ctx.json({
             data: {
-                remainingAmount: currentRemaining,
-                remainingChange,
-                incomeAmount: currentPeriod.income,
-                incomeChange,
-                expensesAmount: currentPeriod.expenses,
-                expensesChange,
+                incomeAmount: current.income,
+                incomeChange: calculatePercentageChange(
+                    current.income,
+                    last.income,
+                ),
+                // A positive amount: money paid out, less returns.
+                expensesAmount: current.expenses,
+                expensesChange: calculatePercentageChange(
+                    current.expenses,
+                    last.expenses,
+                ),
+                netAmount: current.net,
+                netChange: calculatePercentageChange(current.net, last.net),
+                lastNetAmount: last.net,
+                /** The cash balance at the end of the period. */
+                cashAmount: cash.closing,
+                /** The cash balance going into the period. */
+                cashOpening: cash.opening,
+                /** Which accounts Cash adds up: one chosen, or every asset account. */
+                cashAccountCount: cashAccounts.length,
                 tags: finalTags,
                 days,
+                months: bucketMonths(
+                    current.days,
+                    toDay(startDate),
+                    toDay(endDate),
+                ).map((month) => ({
+                    ...month,
+                    cash: cashByMonth.get(month.month) ?? cash.closing,
+                })),
             },
         });
     },

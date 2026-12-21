@@ -1,5 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatCurrency, formatPercentage } from '@/lib/utils';
@@ -44,6 +45,10 @@ type DataCardProps = BoxVariants &
         percentageChange?: number;
         /** Set to false for metrics where an increase is bad (e.g. expenses). */
         increaseIsGood?: boolean;
+        /** Replaces the "% from last period" line. */
+        change?: ReactNode;
+        /** A small chart under the figure, such as a sparkline. */
+        trend?: ReactNode;
     };
 
 export const DataCard = ({
@@ -54,6 +59,8 @@ export const DataCard = ({
     icon: Icon,
     variant,
     dateRange,
+    change,
+    trend,
 }: DataCardProps) => {
     const isImprovement = increaseIsGood
         ? percentageChange > 0
@@ -63,7 +70,7 @@ export const DataCard = ({
         : percentageChange > 0;
 
     return (
-        <Card>
+        <Card className="h-full">
             <CardHeader className="flex flex-row items-center justify-between gap-x-4">
                 <div className="space-y-2">
                     <CardTitle>{title}</CardTitle>
@@ -86,16 +93,21 @@ export const DataCard = ({
                     {formatCurrency(value)}
                 </p>
 
-                <p
-                    className={cn(
-                        'line-clamp-1 text-sm text-muted-foreground',
-                        isImprovement && 'text-positive',
-                        isDecline && 'text-negative',
-                    )}
-                >
-                    {formatPercentage(percentageChange, { addPrefix: true })}{' '}
-                    from last period.
-                </p>
+                {change ?? (
+                    <p
+                        className={cn(
+                            'line-clamp-1 text-sm text-muted-foreground',
+                            isImprovement && 'text-positive',
+                            isDecline && 'text-negative',
+                        )}
+                    >
+                        {formatPercentage(percentageChange, {
+                            addPrefix: true,
+                        })}{' '}
+                        from last period.
+                    </p>
+                )}
+                {trend && <div className="mt-3">{trend}</div>}
             </CardContent>
         </Card>
     );
@@ -103,7 +115,7 @@ export const DataCard = ({
 
 export const DataCardLoading = () => {
     return (
-        <Card className="h-[192px]">
+        <Card className="h-full min-h-[192px]">
             <CardHeader className="flex flex-row items-center justify-between">
                 <div className="space-y-2">
                     <Skeleton className="h-6 w-24" />

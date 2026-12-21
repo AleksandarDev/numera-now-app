@@ -552,9 +552,35 @@ const getStatusAfter = (event: AuditEventLike) => {
         : null;
 };
 
+/** The verb for "Read with AI" on a document. */
+export const AI_READ_VERB = 'details read with AI';
+
+const AI_EXTRACTION_SOURCES = new Set([
+    'documents_extract',
+    'documents_upload_extract',
+]);
+
+const getSourcePath = (event: Pick<AuditEventLike, 'sourceMetadata'>) =>
+    isObject(event.sourceMetadata) &&
+    typeof event.sourceMetadata.path === 'string'
+        ? event.sourceMetadata.path
+        : null;
+
+/**
+ * "Read with AI" on a document: its own event, the middleware's copy of the
+ * request (which older events record as a create), or the reading that
+ * runs after an upload.
+ */
+const isAiExtraction = (event: AuditEventLike) =>
+    AI_EXTRACTION_SOURCES.has(getSource(event) ?? '') ||
+    /\/documents\/[^/]+\/extract\/?$/.test(
+        getSourcePath(event)?.split('?')[0] ?? '',
+    );
+
 /** The past-tense verb: "created", "marked completed", "reverted". */
 export const getAuditVerb = (event: AuditEventLike) => {
     if (event.revertedFromEventId) return 'reverted';
+    if (isAiExtraction(event)) return AI_READ_VERB;
 
     if (event.action === 'status_change') {
         const status = getStatusAfter(event);
@@ -644,11 +670,16 @@ export const formatAuditSentence = (event: AuditEventLike): AuditSentence => {
 /**
  * One sentence for the events of one request: the event's own sentence for
  * one, "3 transactions imported by you" when they share a kind and a verb.
+ * With `more`, the request has events beyond these: "40+ transactions…".
  */
-export const summarizeAuditRequest = (events: AuditEventLike[]): string => {
+export const summarizeAuditRequest = (
+    events: AuditEventLike[],
+    { more = false }: { more?: boolean } = {},
+): string => {
     const [first] = events;
     if (!first) return '';
-    if (events.length === 1) return formatAuditSentence(first).text;
+    if (events.length === 1 && !more) return formatAuditSentence(first).text;
+    const plus = more ? '+' : '';
 
     const kind = resolveAuditResourceKind(first);
     const verb = getAuditVerb(first);
@@ -660,12 +691,12 @@ export const summarizeAuditRequest = (events: AuditEventLike[]): string => {
     );
 
     if (alike) {
-        return `${events.length} ${describeAuditResource(kind).plural} ${buildPredicate(first, verb)}`;
+        return `${events.length}${plus} ${describeAuditResource(kind).plural} ${buildPredicate(first, verb)}`;
     }
 
     const others = events.length - 1;
-    return `${formatAuditSentence(first).text} and ${others} other ${
-        others === 1 ? 'change' : 'changes'
+    return `${formatAuditSentence(first).text} and ${others}${plus} other ${
+        others === 1 && !more ? 'change' : 'changes'
     }`;
 };
 
@@ -830,6 +861,25 @@ export type AuditDayGroup<T extends AuditEventLike> = {
     key: string;
     label: string;
     requests: AuditRequestGroup<T>[];
+};
+
+/**
+ * Collapses duplicates, then groups events by request, in the order each
+ * request first appears.
+ */
+export const groupAuditRequests = <T extends AuditEventLike>(
+    events: T[],
+): AuditRequestGroup<T>[] => {
+    const requests = new Map<string, AuditRequestGroup<T>>();
+    for (const { event, requestKey } of collapseAuditEvents(events)) {
+        let request = requests.get(requestKey);
+        if (!request) {
+            request = { key: requestKey, events: [] };
+            requests.set(requestKey, request);
+        }
+        request.events.push(event);
+    }
+    return [...requests.values()];
 };
 
 /**
