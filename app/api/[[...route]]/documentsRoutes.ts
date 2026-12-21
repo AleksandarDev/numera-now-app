@@ -687,12 +687,21 @@ const app = new Hono()
                 to: z.string().optional(),
                 unattached: z.string().optional(),
                 deleted: z.enum(['include', 'only']).optional(),
+                // Documents attached to this customer's transactions,
+                // including those on the rest of a split.
+                payeeCustomerId: z.string().min(1).optional(),
             }),
         ),
         async (ctx) => {
             const auth = getAuth(ctx);
-            const { documentTypeId, from, to, unattached, deleted } =
-                ctx.req.valid('query');
+            const {
+                documentTypeId,
+                from,
+                to,
+                unattached,
+                deleted,
+                payeeCustomerId,
+            } = ctx.req.valid('query');
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
@@ -705,6 +714,8 @@ const app = new Hono()
                 to,
                 unattached: unattached === 'true',
                 deleted,
+                payeeCustomerId,
+                includeSplitGroup: Boolean(payeeCustomerId),
             });
 
             return ctx.json({ data: documentsWithUrls });

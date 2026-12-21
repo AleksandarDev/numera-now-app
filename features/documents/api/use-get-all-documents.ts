@@ -6,6 +6,8 @@ interface UseGetAllDocumentsParams {
     from?: string;
     to?: string;
     unattached?: boolean;
+    /** Documents attached to this customer's transactions. */
+    payeeCustomerId?: string;
 }
 
 export const useGetAllDocuments = (params?: UseGetAllDocumentsParams) => {
@@ -18,6 +20,7 @@ export const useGetAllDocuments = (params?: UseGetAllDocumentsParams) => {
                     from: params?.from,
                     to: params?.to,
                     unattached: params?.unattached ? 'true' : undefined,
+                    payeeCustomerId: params?.payeeCustomerId,
                 },
             });
 

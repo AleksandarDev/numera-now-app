@@ -37,6 +37,7 @@ import {
 import { normalizeAuditEventSource } from '@/lib/audit-query';
 import { generateDownloadUrl } from '@/lib/azure-storage';
 import { requiredProfileFields } from '@/lib/customer-profile';
+import { summarizeCustomerTransactions } from '@/lib/customer-summary';
 import { getDocumentRequirement } from '@/lib/document-requirements';
 import {
     buildTransactionDocumentCounts,
@@ -435,6 +436,61 @@ export const getCustomer = async (
         );
 
     return customer ?? null;
+};
+
+/**
+ * Income, expenses and transaction counts for one customer, for the period
+ * and all time. The rules are in `lib/customer-summary.ts`.
+ */
+export const getCustomerSummary = async (
+    input: {
+        userId: string;
+        customerId: string;
+        from?: string | null;
+        to?: string | null;
+    },
+    database: Database = db,
+) => {
+    const creditAccounts = aliasedTable(accounts, 'creditAccounts');
+    const debitAccounts = aliasedTable(accounts, 'debitAccounts');
+
+    const rows = await database
+        .select({
+            date: transactions.date,
+            amount: transactions.amount,
+            status: transactions.status,
+            splitType: transactions.splitType,
+            creditAccountId: transactions.creditAccountId,
+            debitAccountId: transactions.debitAccountId,
+            creditAccountClass: creditAccounts.accountClass,
+            debitAccountClass: debitAccounts.accountClass,
+        })
+        .from(transactions)
+        .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+        .leftJoin(
+            creditAccounts,
+            eq(transactions.creditAccountId, creditAccounts.id),
+        )
+        .leftJoin(
+            debitAccounts,
+            eq(transactions.debitAccountId, debitAccounts.id),
+        )
+        .where(
+            and(
+                eq(transactions.payeeCustomerId, input.customerId),
+                createTransactionAccessFilter(
+                    input.userId,
+                    creditAccounts,
+                    debitAccounts,
+                ),
+                transactionDeletedFilter(),
+            ),
+        );
+
+    return summarizeCustomerTransactions(rows, {
+        from: input.from,
+        to: input.to,
+    });
 };
 
 export const listCustomerIbans = async (

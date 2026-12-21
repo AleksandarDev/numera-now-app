@@ -32,9 +32,16 @@ import {
     getFinanceRouteSource,
 } from '@/lib/finance-route-auth';
 import { prepareCustomerWriteValues } from '@/lib/services/customer-profile';
-import { listCustomers } from '@/lib/services/finance-entities';
+import {
+    getCustomerSummary,
+    listCustomers,
+} from '@/lib/services/finance-entities';
 
 type DeletedMode = 'include' | 'only';
+
+const summaryDay = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a yyyy-MM-dd date.');
 type CustomerRow = typeof customers.$inferSelect;
 type CustomerIbanRow = typeof customerIbans.$inferSelect;
 type CustomerUpdate = Partial<typeof customers.$inferInsert>;
@@ -791,6 +798,52 @@ const app = new Hono()
                     ),
                 )
                 .orderBy(asc(auditEvents.createdAt));
+
+            return ctx.json({ data });
+        },
+    )
+    // Income, expenses and counts for the period (`from`/`to`, inclusive
+    // days) and all time. Amounts are in miliunits.
+    .get(
+        '/:id/summary',
+        zValidator(
+            'param',
+            z.object({
+                id: z.string(),
+            }),
+        ),
+        zValidator(
+            'query',
+            z.object({
+                from: summaryDay.optional(),
+                to: summaryDay.optional(),
+            }),
+        ),
+        clerkMiddleware(),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            const { id } = ctx.req.valid('param');
+            const { from, to } = ctx.req.valid('query');
+
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const customer = await getAuthorizedCustomer({
+                id,
+                userId: auth.userId,
+            });
+
+            if (!customer) {
+                return ctx.json({ error: 'Customer not found.' }, 404);
+            }
+
+            const data = await getCustomerSummary({
+                userId: auth.userId,
+                customerId: id,
+                from,
+                to,
+            });
 
             return ctx.json({ data });
         },
