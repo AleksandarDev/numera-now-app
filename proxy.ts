@@ -1,5 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
+import { resolveSettingsRedirect } from '@/features/settings/settings-sections';
 
 const isProtectedRoute = createRouteMatcher([
     '/',
@@ -11,6 +12,12 @@ const isProtectedRoute = createRouteMatcher([
 ]);
 
 export const proxy = clerkMiddleware(async (auth, request) => {
+    // Old `/settings?section=` links and the bank's sign-in callback.
+    if (request.nextUrl.pathname === '/settings') {
+        const target = resolveSettingsRedirect(request.nextUrl.searchParams);
+        if (target) return NextResponse.redirect(new URL(target, request.url));
+    }
+
     const response = NextResponse.next();
 
     // Allow open finances pages to be embedded in iframes

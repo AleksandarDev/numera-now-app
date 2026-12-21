@@ -22,7 +22,7 @@ const nextConfig = {
         return [
             {
                 source: '/audit',
-                destination: '/settings?section=audit',
+                destination: '/settings/audit',
                 permanent: false,
             },
         ];

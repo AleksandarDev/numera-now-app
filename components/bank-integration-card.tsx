@@ -270,9 +270,12 @@ export function BankIntegrationCard() {
 
     const handleConnectBank = useCallback(
         (institution: Institution) => {
+            // Always /settings, the URL registered with the provider, wherever
+            // this card is shown. /settings forwards the callback to the
+            // banking sheet.
             const redirectUrl =
                 typeof window !== 'undefined'
-                    ? `${window.location.origin}${window.location.pathname}`
+                    ? `${window.location.origin}/settings`
                     : '';
 
             createConnection.mutate(
@@ -1083,6 +1086,27 @@ export function BankIntegrationCard() {
 
                             <Separator />
 
+                            {/* Enable/Disable Toggle, before the Sync button that needs it */}
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="banking-enabled">
+                                        Enable Integration
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        When enabled, bank transactions can be
+                                        synced
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="banking-enabled"
+                                    checked={settings?.isEnabled ?? false}
+                                    onCheckedChange={handleToggleEnabled}
+                                    disabled={updateSettings.isPending}
+                                />
+                            </div>
+
+                            <Separator />
+
                             {/* Sync Section */}
                             <div className="space-y-3">
                                 <div className="flex items-center justify-between">
@@ -1099,7 +1123,7 @@ export function BankIntegrationCard() {
                                         </p>
                                         {!settings?.isEnabled && (
                                             <p className="text-xs text-muted-foreground italic">
-                                                Enable the integration below to
+                                                Enable the integration above to
                                                 start syncing
                                             </p>
                                         )}
@@ -1130,24 +1154,6 @@ export function BankIntegrationCard() {
                                         ).toLocaleString()}
                                     </p>
                                 )}
-                            </div>
-
-                            <Separator />
-
-                            {/* Enable/Disable Toggle */}
-                            <div className="flex items-center justify-between">
-                                <div className="space-y-0.5">
-                                    <Label>Enable Integration</Label>
-                                    <p className="text-xs text-muted-foreground">
-                                        When enabled, bank transactions can be
-                                        synced
-                                    </p>
-                                </div>
-                                <Switch
-                                    checked={settings?.isEnabled ?? false}
-                                    onCheckedChange={handleToggleEnabled}
-                                    disabled={updateSettings.isPending}
-                                />
                             </div>
                         </>
                     )}
