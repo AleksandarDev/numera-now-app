@@ -25,7 +25,7 @@ export const useGetCustomerHistory = (customerId?: string | null) =>
                 throw new Error('Failed to fetch customer history.');
             }
 
-            const { data } = await response.json();
-            return data;
+            const { data, references } = await response.json();
+            return { events: data, references };
         },
     });

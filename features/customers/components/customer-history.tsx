@@ -57,12 +57,14 @@ export const CustomerHistory = ({
         <>
             <ConfirmRevertDialog />
             <AuditEventList
-                events={historyQuery.data}
+                events={historyQuery.data?.events}
+                references={historyQuery.data?.references}
                 isLoading={historyQuery.isLoading}
                 isError={historyQuery.isError}
                 emptyMessage="No customer history recorded."
                 onRevertCustomerEvent={onRevertCustomerEvent}
                 revertingEventId={revertingEventId}
+                showRecordLinks={false}
             />
         </>
     );

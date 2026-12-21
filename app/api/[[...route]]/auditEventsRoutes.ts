@@ -3,7 +3,10 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { listAuditEvents } from '@/lib/services/finance-entities';
+import {
+    enrichAuditEvents,
+    listAuditEventsPage,
+} from '@/lib/services/audit-events';
 
 const auditEventQuerySchema = z.object({
     resourceType: z.string().optional(),
@@ -14,6 +17,7 @@ const auditEventQuerySchema = z.object({
     from: z.string().optional(),
     to: z.string().optional(),
     source: z.string().optional(),
+    cursor: z.string().optional(),
     limit: z.coerce.number().optional(),
 });
 
@@ -29,12 +33,19 @@ const app = new Hono().get(
             return ctx.json({ error: 'Unauthorized.' }, 401);
         }
 
-        const data = await listAuditEvents({
+        const page = await listAuditEventsPage({
             userId: auth.userId,
             ...query,
         });
+        const { events, references } = await enrichAuditEvents(page.events, {
+            userId: auth.userId,
+        });
 
-        return ctx.json({ data });
+        return ctx.json({
+            data: events,
+            nextCursor: page.nextCursor,
+            references,
+        });
     },
 );
 

@@ -34,7 +34,10 @@ import {
     transactions,
     transactionTags,
 } from '@/db/schema';
-import { normalizeAuditEventSource } from '@/lib/audit-query';
+import {
+    normalizeAuditEventSource,
+    resourceTypeFilterValues,
+} from '@/lib/audit-query';
 import { generateDownloadUrl } from '@/lib/azure-storage';
 import { requiredProfileFields } from '@/lib/customer-profile';
 import { summarizeCustomerTransactions } from '@/lib/customer-summary';
@@ -525,17 +528,23 @@ export const listCustomerIbans = async (
     return applyLimitOffset(query, input);
 };
 
-export const listAuditEvents = async (
-    input: ListAuditEventsInput,
-    database: Database = db,
-) => {
+/**
+ * The filters of an audit event list. The resource type matches both the
+ * singular type the services write and the plural one the middleware writes.
+ */
+export const buildAuditEventConditions = (input: ListAuditEventsInput) => {
     const from = normalizeEntityDate(input.from);
     const to = normalizeEntityDate(input.to);
     const source = normalizeAuditEventSource(input.source);
     const conditions = [eq(auditEvents.userId, input.userId)];
 
     if (input.resourceType) {
-        conditions.push(eq(auditEvents.resourceType, input.resourceType));
+        conditions.push(
+            inArray(
+                auditEvents.resourceType,
+                resourceTypeFilterValues(input.resourceType),
+            ),
+        );
     }
 
     if (input.resourceId) {
@@ -572,10 +581,17 @@ export const listAuditEvents = async (
         );
     }
 
+    return conditions;
+};
+
+export const listAuditEvents = async (
+    input: ListAuditEventsInput,
+    database: Database = db,
+) => {
     const query = database
         .select()
         .from(auditEvents)
-        .where(and(...conditions))
+        .where(and(...buildAuditEventConditions(input)))
         .orderBy(desc(auditEvents.createdAt), auditEvents.id)
         .$dynamic();
 

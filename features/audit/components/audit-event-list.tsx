@@ -1,20 +1,50 @@
 'use client';
 
 import { format } from 'date-fns';
-import { RotateCcw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import {
+    ArchiveRestore,
+    ChevronRight,
+    CircleCheck,
+    Import,
+    Link2,
+    type LucideIcon,
+    Pencil,
+    Plus,
+    RefreshCw,
+    RotateCcw,
+    Settings2,
+    Trash2,
+    Undo2,
+    Unlink,
+    Zap,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { AuditEvent } from '@/features/audit/api/use-get-audit-events';
+import { AuditRecordLink } from '@/features/audit/components/audit-record-link';
+import {
+    type AuditEventLike,
+    type AuditFieldChange,
+    type AuditReferences,
+    formatAuditEvent,
+    groupAuditEvents,
+    summarizeAuditRequest,
+} from '@/lib/audit-format';
+import { cn } from '@/lib/utils';
 
-type AuditJsonObject = Record<string, unknown>;
-
-type AuditEventListProps = {
-    events?: AuditEvent[];
+type AuditEventListProps<T extends AuditEventLike> = {
+    events?: T[];
+    /** Names for ids in field values, from the audit API. */
+    references?: AuditReferences;
     isLoading?: boolean;
     isError?: boolean;
     emptyMessage?: string;
-    onRevertCustomerEvent?: (event: AuditEvent, customerId: string) => void;
+    onRevertCustomerEvent?: (event: T, customerId: string) => void;
     revertingEventId?: string | null;
+    /** Link record names to their records. Off inside a record's own history. */
+    showRecordLinks?: boolean;
+    hasMore?: boolean;
+    isLoadingMore?: boolean;
+    onLoadMore?: () => void;
 };
 
 const skeletonKeys = [
@@ -24,21 +54,28 @@ const skeletonKeys = [
     'audit-event-skeleton-4',
 ];
 
-const isObject = (value: unknown): value is AuditJsonObject =>
+const MAX_CHANGES_SHOWN = 4;
+
+const ACTION_ICONS: Record<string, LucideIcon> = {
+    create: Plus,
+    update: Pencil,
+    delete: Trash2,
+    restore: ArchiveRestore,
+    purge: Trash2,
+    import: Import,
+    sync: RefreshCw,
+    status_change: CircleCheck,
+    link: Link2,
+    unlink: Unlink,
+    settings_update: Settings2,
+    integration_event: Zap,
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
 
-const isFieldDelta = (
-    value: unknown,
-): value is { before: unknown; after: unknown } =>
-    isObject(value) && 'before' in value && 'after' in value;
-
-const getSource = (event: AuditEvent) =>
-    isObject(event.sourceMetadata) &&
-    typeof event.sourceMetadata.source === 'string'
-        ? event.sourceMetadata.source
-        : null;
-
-export const getAuditEventCustomerId = (event: AuditEvent) => {
+/** The customer a revertable event belongs to (customer and IBAN events). */
+export const getAuditEventCustomerId = (event: AuditEventLike) => {
     if (event.resourceType === 'customer') {
         return event.resourceId;
     }
@@ -54,94 +91,244 @@ export const getAuditEventCustomerId = (event: AuditEvent) => {
     return null;
 };
 
-const getChangedFields = (event: AuditEvent) => {
-    if (!isObject(event.fieldDelta)) {
-        return [];
-    }
-
-    return Object.keys(event.fieldDelta);
-};
-
-const formatDateTime = (value: string | Date) =>
-    format(new Date(value), 'MMM d, yyyy HH:mm');
-
-const formatValue = (value: unknown) => {
-    if (value === null || value === undefined) {
-        return 'empty';
-    }
-
-    if (typeof value === 'string') {
-        return value;
-    }
-
-    if (typeof value === 'number' || typeof value === 'boolean') {
-        return String(value);
-    }
-
-    return JSON.stringify(value);
-};
-
-const FieldDelta = ({ event }: { event: AuditEvent }) => {
-    if (!isObject(event.fieldDelta)) {
-        return null;
-    }
-
-    const entries = Object.entries(event.fieldDelta).filter(
-        (entry): entry is [string, { before: unknown; after: unknown }] =>
-            isFieldDelta(entry[1]),
+const ActionIcon = ({ event }: { event: AuditEventLike }) => {
+    const Icon = event.revertedFromEventId
+        ? Undo2
+        : (ACTION_ICONS[event.action] ?? Pencil);
+    return (
+        <span
+            aria-hidden="true"
+            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+        >
+            <Icon className="size-3.5" />
+        </span>
     );
+};
 
-    if (entries.length === 0) {
-        return null;
-    }
+const EventTime = ({ value }: { value: string | Date }) => {
+    const date = new Date(value);
+    return (
+        <time
+            dateTime={date.toISOString()}
+            title={format(date, 'MMM d, yyyy HH:mm:ss')}
+            className="shrink-0 text-xs tabular-nums text-muted-foreground"
+        >
+            {format(date, 'HH:mm')}
+        </time>
+    );
+};
+
+const EmptyValue = () => (
+    <span className="text-muted-foreground">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">empty</span>
+    </span>
+);
+
+const FieldChanges = ({ changes }: { changes: AuditFieldChange[] }) => {
+    const [showAll, setShowAll] = useState(false);
+    const shown = showAll ? changes : changes.slice(0, MAX_CHANGES_SHOWN);
+    const hidden = changes.length - shown.length;
 
     return (
-        <div className="mt-3 space-y-1.5">
-            {entries.slice(0, 8).map(([field, delta]) => (
-                <div
-                    key={field}
-                    className="grid grid-cols-[120px_1fr] gap-2 text-xs"
+        <div className="space-y-1">
+            <dl className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                {shown.map((change) => (
+                    <div key={change.field} className="contents">
+                        <dt className="truncate text-muted-foreground">
+                            {change.label}
+                        </dt>
+                        <dd className="min-w-0 break-words">
+                            <span className="text-muted-foreground">
+                                {change.before ?? <EmptyValue />}
+                            </span>
+                            <span
+                                aria-hidden="true"
+                                className="px-1.5 text-muted-foreground"
+                            >
+                                →
+                            </span>
+                            <span className="sr-only"> to </span>
+                            {change.after ?? <EmptyValue />}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+            {changes.length > MAX_CHANGES_SHOWN && (
+                <button
+                    type="button"
+                    className="rounded-sm text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setShowAll((value) => !value)}
                 >
-                    <div className="font-medium text-muted-foreground">
-                        {field}
-                    </div>
-                    <div className="min-w-0">
-                        <span className="break-words text-muted-foreground">
-                            {formatValue(delta.before)}
-                        </span>
-                        <span className="px-1.5 text-muted-foreground">
-                            -&gt;
-                        </span>
-                        <span className="break-words">
-                            {formatValue(delta.after)}
-                        </span>
-                    </div>
-                </div>
-            ))}
-            {entries.length > 8 && (
-                <div className="text-xs text-muted-foreground">
-                    +{entries.length - 8} more fields
-                </div>
+                    {showAll ? 'Show fewer' : `Show ${hidden} more`}
+                </button>
             )}
         </div>
     );
 };
 
-export const AuditEventList = ({
+const Details = ({ details }: { details: AuditFieldChange[] }) => (
+    <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {details.map((detail) => (
+            <span key={detail.field} className="min-w-0 break-words">
+                {detail.label}:{' '}
+                <span className="text-foreground">{detail.after}</span>
+            </span>
+        ))}
+    </p>
+);
+
+type RowProps<T extends AuditEventLike> = {
+    event: T;
+    references?: AuditReferences;
+    showRecordLinks: boolean;
+    onRevertCustomerEvent?: (event: T, customerId: string) => void;
+    revertingEventId?: string | null;
+    /** Inside a request group: no icon, the group shows one. */
+    nested?: boolean;
+};
+
+const AuditEventRow = <T extends AuditEventLike>({
+    event,
+    references,
+    showRecordLinks,
+    onRevertCustomerEvent,
+    revertingEventId,
+    nested,
+}: RowProps<T>) => {
+    const { sentence, changes, details, link } = formatAuditEvent(event, {
+        references,
+    });
+    const recordLink = showRecordLinks ? link : null;
+    const customerId = getAuditEventCustomerId(event);
+    const canRevert =
+        !!onRevertCustomerEvent &&
+        !!customerId &&
+        !event.revertedFromEventId &&
+        (event.resourceType === 'customer' ||
+            event.resourceType === 'customer_iban');
+
+    return (
+        <li className="flex gap-3 px-3 py-2.5">
+            {!nested && <ActionIcon event={event} />}
+            <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words text-sm">
+                        {sentence.label ? (
+                            <>
+                                {`${sentence.resource} ‘`}
+                                <AuditRecordLink link={recordLink}>
+                                    {sentence.label}
+                                </AuditRecordLink>
+                                {`’ ${sentence.predicate}`}
+                            </>
+                        ) : recordLink ? (
+                            <>
+                                <AuditRecordLink link={recordLink}>
+                                    {sentence.resource}
+                                </AuditRecordLink>
+                                {` ${sentence.predicate}`}
+                            </>
+                        ) : (
+                            sentence.text
+                        )}
+                    </p>
+                    <EventTime value={event.createdAt} />
+                </div>
+                {details.length > 0 && <Details details={details} />}
+                {changes.length > 0 && <FieldChanges changes={changes} />}
+                {canRevert && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={revertingEventId === event.id}
+                        onClick={() => onRevertCustomerEvent(event, customerId)}
+                    >
+                        <RotateCcw className="mr-2 size-4" />
+                        Revert
+                    </Button>
+                )}
+            </div>
+        </li>
+    );
+};
+
+const AuditRequestRow = <T extends AuditEventLike>({
     events,
+    ...rowProps
+}: Omit<RowProps<T>, 'event' | 'nested'> & { events: T[] }) => {
+    const [open, setOpen] = useState(false);
+    const [first] = events;
+
+    return (
+        <li className="flex gap-3 px-3 py-2.5">
+            <ActionIcon event={first} />
+            <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words text-sm">
+                        {summarizeAuditRequest(events)}
+                    </p>
+                    <EventTime value={first.createdAt} />
+                </div>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setOpen((value) => !value)}
+                >
+                    <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                            'size-3.5 transition-transform',
+                            open && 'rotate-90',
+                        )}
+                    />
+                    {open ? 'Hide' : 'Show'} {events.length} changes
+                </button>
+                {open && (
+                    <ul className="divide-y rounded-md border">
+                        {events.map((event) => (
+                            <AuditEventRow
+                                key={event.id}
+                                event={event}
+                                nested
+                                {...rowProps}
+                            />
+                        ))}
+                    </ul>
+                )}
+            </div>
+        </li>
+    );
+};
+
+/**
+ * Audit events as sentences, grouped by day and by request, with field
+ * changes in human terms and links to the records.
+ */
+export const AuditEventList = <T extends AuditEventLike>({
+    events,
+    references,
     isLoading,
     isError,
     emptyMessage = 'No audit events found.',
     onRevertCustomerEvent,
     revertingEventId,
-}: AuditEventListProps) => {
+    showRecordLinks = true,
+    hasMore,
+    isLoadingMore,
+    onLoadMore,
+}: AuditEventListProps<T>) => {
+    const days = useMemo(() => groupAuditEvents(events ?? []), [events]);
+
     if (isLoading) {
         return (
             <div className="space-y-2">
                 {skeletonKeys.map((key) => (
                     <div
                         key={key}
-                        className="h-24 animate-pulse rounded-md border bg-muted/30"
+                        className="h-16 animate-pulse rounded-md border bg-muted/30"
                     />
                 ))}
             </div>
@@ -156,7 +343,7 @@ export const AuditEventList = ({
         );
     }
 
-    if (!events || events.length === 0) {
+    if (days.length === 0 && !hasMore) {
         return (
             <div className="rounded-md border p-4 text-sm text-muted-foreground">
                 {emptyMessage}
@@ -164,81 +351,59 @@ export const AuditEventList = ({
         );
     }
 
-    return (
-        <div className="space-y-2">
-            {events.map((event) => {
-                const source = getSource(event);
-                const changedFields = getChangedFields(event);
-                const customerId = getAuditEventCustomerId(event);
-                const canRevert =
-                    !!onRevertCustomerEvent &&
-                    !!customerId &&
-                    (event.resourceType === 'customer' ||
-                        event.resourceType === 'customer_iban') &&
-                    !event.revertedFromEventId;
+    const rowProps = {
+        references,
+        showRecordLinks,
+        onRevertCustomerEvent,
+        revertingEventId,
+    };
 
-                return (
-                    <div key={event.id} className="rounded-md border p-3">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant="secondary">
-                                        {event.action}
-                                    </Badge>
-                                    <span className="text-sm font-medium">
-                                        {event.resourceLabel ||
-                                            event.resourceId}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {event.resourceType}
-                                    </span>
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                    {formatDateTime(event.createdAt)}
-                                    {event.actorUserId
-                                        ? ` by ${event.actorUserId}`
-                                        : ` by ${event.actorType}`}
-                                    {source ? ` - ${source}` : ''}
-                                </div>
-                                {changedFields.length > 0 && (
-                                    <div className="flex flex-wrap gap-1 pt-1">
-                                        {changedFields
-                                            .slice(0, 8)
-                                            .map((field) => (
-                                                <Badge
-                                                    key={field}
-                                                    variant="outline"
-                                                >
-                                                    {field}
-                                                </Badge>
-                                            ))}
-                                        {changedFields.length > 8 && (
-                                            <Badge variant="outline">
-                                                +{changedFields.length - 8}
-                                            </Badge>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            {canRevert && (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={revertingEventId === event.id}
-                                    onClick={() =>
-                                        onRevertCustomerEvent(event, customerId)
-                                    }
-                                >
-                                    <RotateCcw className="mr-2 size-4" />
-                                    Revert
-                                </Button>
-                            )}
-                        </div>
-                        <FieldDelta event={event} />
-                    </div>
-                );
-            })}
+    return (
+        <div className="space-y-5">
+            {days.map((day) => (
+                <section
+                    key={day.key}
+                    aria-labelledby={`audit-day-${day.key}`}
+                    className="space-y-2"
+                >
+                    <h3
+                        id={`audit-day-${day.key}`}
+                        className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                    >
+                        {day.label}
+                    </h3>
+                    <ul className="divide-y rounded-md border">
+                        {day.requests.map((request) =>
+                            request.events.length === 1 ? (
+                                <AuditEventRow
+                                    key={request.key}
+                                    event={request.events[0]}
+                                    {...rowProps}
+                                />
+                            ) : (
+                                <AuditRequestRow
+                                    key={request.key}
+                                    events={request.events}
+                                    {...rowProps}
+                                />
+                            ),
+                        )}
+                    </ul>
+                </section>
+            ))}
+            {hasMore && onLoadMore && (
+                <div className="flex justify-center">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isLoadingMore}
+                        onClick={onLoadMore}
+                    >
+                        {isLoadingMore ? 'Loading…' : 'Load more'}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 };
