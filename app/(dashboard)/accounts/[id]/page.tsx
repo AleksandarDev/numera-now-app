@@ -1,28 +1,34 @@
 'use client';
 
-import { format, getMonth, getYear } from 'date-fns';
-import { Calendar, Search } from 'lucide-react';
-import { Fragment, use, useMemo, useState } from 'react';
+import type { ColumnDef, ColumnFiltersState } from '@tanstack/react-table';
+import { format } from 'date-fns';
+import { CalendarRange, Download, Search } from 'lucide-react';
+import Link from 'next/link';
+import { use, useMemo, useState } from 'react';
 import { Amount } from '@/components/amount';
 import { CardSkeleton } from '@/components/card-skeleton';
+import { DataTable } from '@/components/data-table';
+import { DataTableSearch } from '@/components/data-table-search';
+import { DateFilter } from '@/components/date-filter';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
+import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { useGetAccountLedger } from '@/features/accounts/api/use-get-account-ledger';
-import { useGetSettings } from '@/features/settings/api/use-get-settings';
-import { ACCOUNT_CLASS_LABELS, NORMAL_BALANCES } from '@/lib/accounting';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
-    TRANSACTION_STATUS_INFO,
-    toTransactionStatus,
-} from '@/lib/transaction-status';
+    type AccountLedgerEntry,
+    type AccountLedgerMonth,
+    useGetAccountLedger,
+} from '@/features/accounts/api/use-get-account-ledger';
+import { downloadLedgerCsv } from '@/features/accounts/export-ledger';
+import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import { ACCOUNT_CLASS_LABELS } from '@/lib/accounting';
+import { formatDayLong, formatPeriodLabel } from '@/lib/period';
+import { toTransactionStatus } from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
 
-// Grid layout for ledger table. The minimum width keeps the columns readable
-// on phones, where the ledger scrolls sideways.
-const LEDGER_GRID_COLS =
-    'min-w-[640px] grid-cols-[140px_1fr_120px_120px_120px]';
+const SEARCH_COLUMN = 'description';
 
 type Props = {
     params: Promise<{
@@ -30,119 +36,251 @@ type Props = {
     }>;
 };
 
+/** `2025-03` → `March 2025` */
+const formatMonth = (month: string) => {
+    const [year, monthIndex] = month.split('-').map(Number);
+    return format(new Date(year, monthIndex - 1, 1), 'MMMM yyyy');
+};
+
+const formatEntryDate = (date: string) => format(new Date(date), 'dd.MM.yyyy');
+
+const entryName = (entry: AccountLedgerEntry) =>
+    entry.customerName || entry.payee;
+
+function CounterAccount({ entry }: { entry: AccountLedgerEntry }) {
+    const account = entry.counterAccount;
+    if (!account) {
+        return <span className="text-sm text-muted-foreground">—</span>;
+    }
+    return (
+        <Link
+            href={`/accounts/${account.id}`}
+            title={`Open the ${account.name} ledger`}
+            className="inline-flex max-w-56 items-baseline gap-1.5 rounded-sm text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            {account.code && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                    {account.code}
+                </span>
+            )}
+            <span className="truncate">{account.name}</span>
+        </Link>
+    );
+}
+
+const postingAmount = (value: number) =>
+    value > 0 ? <Amount value={value} tone="none" className="text-sm" /> : null;
+
+const columns: ColumnDef<AccountLedgerEntry>[] = [
+    {
+        accessorKey: 'date',
+        header: 'Date',
+        // The rows arrive in ledger order, so sort by that order: entries on
+        // the same day keep their place, and newest-first is a plain reverse.
+        sortingFn: (a, b) => a.index - b.index,
+        sortDescFirst: true,
+        enableHiding: false,
+        cell: ({ row }) => formatEntryDate(row.original.date),
+        meta: { cellClassName: 'whitespace-nowrap text-sm tabular-nums' },
+    },
+    {
+        id: SEARCH_COLUMN,
+        header: 'Description',
+        // What the search looks through.
+        accessorFn: (entry) =>
+            [
+                entry.customerName,
+                entry.payee,
+                entry.notes,
+                entry.counterAccount?.code,
+                entry.counterAccount?.name,
+            ]
+                .filter(Boolean)
+                .join(' '),
+        filterFn: 'includesString',
+        enableSorting: false,
+        enableHiding: false,
+        cell: ({ row }) => {
+            const entry = row.original;
+            const name = entryName(entry);
+            return (
+                <div className="min-w-40 max-w-md text-sm">
+                    <p className="truncate font-medium">
+                        {name || (
+                            <span className="font-normal text-muted-foreground">
+                                No customer
+                            </span>
+                        )}
+                    </p>
+                    {entry.notes && (
+                        <p className="truncate text-xs text-muted-foreground">
+                            {entry.notes}
+                        </p>
+                    )}
+                </div>
+            );
+        },
+    },
+    {
+        id: 'counterAccount',
+        header: 'Counter-account',
+        accessorFn: (entry) => entry.counterAccount?.name ?? '',
+        enableSorting: false,
+        cell: ({ row }) => <CounterAccount entry={row.original} />,
+    },
+    {
+        accessorKey: 'status',
+        header: 'Status',
+        enableSorting: false,
+        cell: ({ row }) => (
+            <StatusBadge status={toTransactionStatus(row.original.status)} />
+        ),
+    },
+    {
+        accessorKey: 'debit',
+        header: 'Debit',
+        enableSorting: false,
+        cell: ({ row }) => postingAmount(row.original.debit),
+        meta: { align: 'right' },
+    },
+    {
+        accessorKey: 'credit',
+        header: 'Credit',
+        enableSorting: false,
+        cell: ({ row }) => postingAmount(row.original.credit),
+        meta: { align: 'right' },
+    },
+    {
+        accessorKey: 'balance',
+        header: 'Balance',
+        enableSorting: false,
+        enableHiding: false,
+        cell: ({ row }) => (
+            <Amount
+                value={row.original.balance}
+                tone="negative"
+                className="text-sm font-medium"
+            />
+        ),
+        meta: { align: 'right' },
+    },
+];
+
+/** An entry in the mobile list: who, when, the other account, the amounts. */
+function LedgerCard({ entry }: { entry: AccountLedgerEntry }) {
+    const name = entryName(entry);
+    const counter = entry.counterAccount;
+    return (
+        <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+                <p className="truncate font-medium">
+                    {name || (
+                        <span className="font-normal text-muted-foreground">
+                            No customer
+                        </span>
+                    )}
+                </p>
+                <p className="truncate text-sm text-muted-foreground">
+                    {formatEntryDate(entry.date)}
+                    {counter &&
+                        ` · ${counter.code ? `${counter.code} ` : ''}${counter.name}`}
+                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                    <StatusBadge status={toTransactionStatus(entry.status)} />
+                    {entry.notes && (
+                        <span className="truncate text-xs text-muted-foreground">
+                            {entry.notes}
+                        </span>
+                    )}
+                </div>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1 text-sm">
+                {entry.debit > 0 && (
+                    <span>
+                        <span className="text-xs text-muted-foreground">
+                            Debit{' '}
+                        </span>
+                        <Amount value={entry.debit} tone="none" />
+                    </span>
+                )}
+                {entry.credit > 0 && (
+                    <span>
+                        <span className="text-xs text-muted-foreground">
+                            Credit{' '}
+                        </span>
+                        <Amount value={entry.credit} tone="none" />
+                    </span>
+                )}
+                <span className="text-muted-foreground">
+                    <span className="text-xs">Balance </span>
+                    <Amount
+                        value={entry.balance}
+                        tone="negative"
+                        className="font-medium"
+                    />
+                </span>
+            </div>
+        </div>
+    );
+}
+
+function Figure({
+    label,
+    value,
+    strong = false,
+}: {
+    label: string;
+    value: number;
+    strong?: boolean;
+}) {
+    return (
+        <div className="flex items-baseline gap-1">
+            <dt>{label}</dt>
+            <dd className={cn('text-foreground', strong && 'font-medium')}>
+                <Amount value={value} tone="negative" />
+            </dd>
+        </div>
+    );
+}
+
+/** A month's heading: the balance it opened and closed at, and its totals. */
+function MonthHeader({
+    month,
+    summary,
+}: {
+    month: string;
+    summary: AccountLedgerMonth | undefined;
+}) {
+    return (
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <span className="font-medium text-foreground">
+                {formatMonth(month)}
+            </span>
+            {summary && (
+                <dl className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                    <Figure label="Opening" value={summary.opening} />
+                    <Figure label="Debits" value={summary.debit} />
+                    <Figure label="Credits" value={summary.credit} />
+                    <Figure label="Closing" value={summary.closing} strong />
+                </dl>
+            )}
+        </div>
+    );
+}
+
 export default function AccountLedgerPage({ params }: Props) {
     const { id } = use(params);
-    const [search, setSearch] = useState('');
+    const { onOpen } = useOpenTransaction();
     const ledgerQuery = useGetAccountLedger(id);
-    const settingsQuery = useGetSettings();
-    const doubleEntryMode = settingsQuery.data?.doubleEntryMode ?? false;
+    const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
-    const isLoading = ledgerQuery.isLoading;
-    const account = ledgerQuery.data?.account;
-    const entries = ledgerQuery.data?.entries || [];
+    const ledger = ledgerQuery.data;
+    const monthsByKey = useMemo(
+        () => new Map(ledger?.months.map((month) => [month.month, month])),
+        [ledger?.months],
+    );
 
-    // Calculate running balance over ALL entries; the search below only
-    // hides rows, so balances stay correct while searching.
-    const entriesWithBalance = useMemo(() => {
-        let runningBalance = account?.openingBalance || 0;
-        // Default to debit normal balance if accountClass is not set
-        const normalBalance = account?.accountClass
-            ? NORMAL_BALANCES[account.accountClass]
-            : 'debit';
-
-        // Reverse the entries to calculate balance from oldest to newest
-        const reversed = [...entries].reverse();
-
-        const withBalance = reversed.map((entry) => {
-            // Determine debit and credit based on transaction type
-            let debitAmount = 0;
-            let creditAmount = 0;
-
-            if (entry.debitAccountId === id) {
-                // This account is the debit account
-                debitAmount = entry.amount;
-            } else if (entry.creditAccountId === id) {
-                // This account is the credit account
-                creditAmount = entry.amount;
-            } else if (entry.accountId === id) {
-                // Legacy single-entry transaction
-                // For compatibility: treat positive amounts as debits, negative as credits
-                if (entry.amount >= 0) {
-                    debitAmount = entry.amount;
-                } else {
-                    creditAmount = Math.abs(entry.amount);
-                }
-            }
-
-            // Update running balance based on account's normal balance
-            if (normalBalance === 'debit') {
-                runningBalance = runningBalance + debitAmount - creditAmount;
-            } else {
-                runningBalance = runningBalance + creditAmount - debitAmount;
-            }
-
-            return {
-                ...entry,
-                debitAmount,
-                creditAmount,
-                balance: runningBalance,
-            };
-        });
-
-        // Return in original order (newest first)
-        return withBalance.reverse();
-    }, [entries, account, id]);
-
-    // Compute month separators - find entries where month changes and track end-of-month balances
-    const monthSeparators = useMemo(() => {
-        const separators: Record<
-            string,
-            { month: number; year: number; endBalance: number }
-        > = {};
-
-        // Entries are newest first, so we iterate and when month changes, we record the previous entry's balance
-        for (let i = 0; i < entriesWithBalance.length; i++) {
-            const entry = entriesWithBalance[i];
-            const entryDate = new Date(entry.date);
-            const month = getMonth(entryDate);
-            const year = getYear(entryDate);
-
-            // Look at next entry (older) to see if month is different
-            if (i < entriesWithBalance.length - 1) {
-                const nextEntry = entriesWithBalance[i + 1];
-                const nextDate = new Date(nextEntry.date);
-                const nextMonth = getMonth(nextDate);
-                const nextYear = getYear(nextDate);
-
-                // If month or year changes, we need a separator after this entry
-                if (month !== nextMonth || year !== nextYear) {
-                    // Store the separator info - the balance at the end of the older month (next entry's balance)
-                    const key = `${nextYear}-${nextMonth}`;
-                    separators[key] = {
-                        month: nextMonth,
-                        year: nextYear,
-                        endBalance: nextEntry.balance,
-                    };
-                }
-            }
-        }
-
-        return separators;
-    }, [entriesWithBalance]);
-
-    // Filter entries based on search (after balances are computed)
-    const visibleEntries = useMemo(() => {
-        if (!search) return entriesWithBalance;
-        const searchLower = search.toLowerCase();
-        return entriesWithBalance.filter(
-            (entry) =>
-                entry.payee?.toLowerCase().includes(searchLower) ||
-                entry.customerName?.toLowerCase().includes(searchLower) ||
-                entry.notes?.toLowerCase().includes(searchLower),
-        );
-    }, [entriesWithBalance, search]);
-
-    if (isLoading) {
+    if (ledgerQuery.isLoading) {
         return (
             <PageShell>
                 <CardSkeleton rows={8} />
@@ -150,7 +288,7 @@ export default function AccountLedgerPage({ params }: Props) {
         );
     }
 
-    if (!account) {
+    if (!ledger) {
         return (
             <PageShell>
                 <PageHeader
@@ -160,6 +298,16 @@ export default function AccountLedgerPage({ params }: Props) {
             </PageShell>
         );
     }
+
+    const { account } = ledger;
+    const isSearching = columnFilters.length > 0;
+    const balanceLabel = ledger.to
+        ? `Balance on ${formatDayLong(ledger.to)}`
+        : 'Balance';
+    const periodLabel =
+        ledger.from && ledger.to
+            ? formatPeriodLabel({ from: ledger.from, to: ledger.to })
+            : 'All time';
 
     return (
         <PageShell>
@@ -179,256 +327,97 @@ export default function AccountLedgerPage({ params }: Props) {
                                 {ACCOUNT_CLASS_LABELS[account.accountClass]}
                             </Badge>
                         )}
-                        {account.accountType && (
-                            <Badge
-                                variant={
-                                    account.accountType === 'debit'
-                                        ? 'positive'
-                                        : account.accountType === 'credit'
-                                          ? 'negative'
-                                          : 'neutral'
-                                }
-                            >
-                                {account.accountType.charAt(0).toUpperCase() +
-                                    account.accountType.slice(1)}
-                            </Badge>
-                        )}
-                        {account.openingBalance !== 0 && (
-                            <Badge variant="neutral">
-                                Opening:&nbsp;
-                                <Amount
-                                    value={account.openingBalance}
-                                    tone="none"
-                                />
-                            </Badge>
-                        )}
                     </div>
                 }
+                period={<DateFilter />}
+                actions={
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-10"
+                        onClick={() => downloadLedgerCsv(ledger)}
+                    >
+                        <Download aria-hidden="true" className="size-4" />
+                        Export CSV
+                    </Button>
+                }
             />
-            <Card>
-                <CardHeader className="gap-y-2">
-                    {/* Search Input */}
-                    <div className="flex gap-2">
-                        <div className="relative flex-1 max-w-sm">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                            <Input
-                                placeholder="Search transactions..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
+
+            <section
+                aria-labelledby="ledger-balance"
+                className="rounded-lg border bg-card p-4 text-card-foreground shadow-sm"
+            >
+                <h2
+                    id="ledger-balance"
+                    className="text-sm text-muted-foreground"
+                >
+                    {balanceLabel}
+                </h2>
+                <p className="mt-1 text-3xl font-semibold tracking-tight">
+                    <Amount value={ledger.closingBalance} tone="negative" />
+                </p>
+                <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+                    <div className="flex items-baseline gap-1">
+                        <dt className="sr-only">Period</dt>
+                        <dd className="text-foreground">{periodLabel}</dd>
                     </div>
-                </CardHeader>
+                    <Figure label="Opening" value={ledger.openingBalance} />
+                    <Figure label="Debits" value={ledger.debit} />
+                    <Figure label="Credits" value={ledger.credit} />
+                </dl>
+            </section>
 
-                <CardContent>
-                    {visibleEntries.length === 0 ? (
-                        <EmptyState
-                            icon={search ? Search : Calendar}
-                            title={
-                                search
-                                    ? 'No matching transactions'
-                                    : 'No transactions yet'
-                            }
-                            description={
-                                search
-                                    ? 'Try a different search.'
-                                    : 'Transactions for this account will appear here.'
-                            }
-                        />
-                    ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                            {/* Table Header */}
-                            <div
-                                className={cn(
-                                    'grid gap-4 px-4 py-3 bg-muted/50 border-b font-medium text-sm',
-                                    LEDGER_GRID_COLS,
-                                )}
-                            >
-                                <div>Date</div>
-                                <div>Customer (status)</div>
-                                {doubleEntryMode && (
-                                    <>
-                                        <div className="text-right">Credit</div>
-                                        <div className="text-right">Debit</div>
-                                    </>
-                                )}
-                                {!doubleEntryMode && (
-                                    <div className="text-right col-span-2">
-                                        Amount
-                                    </div>
-                                )}
-                                <div className="text-right">Balance</div>
-                            </div>
-
-                            {/* Transaction Rows with Month Separators */}
-                            {visibleEntries.map((entry, index) => {
-                                const entryDate = new Date(entry.date);
-                                const month = getMonth(entryDate);
-                                const year = getYear(entryDate);
-                                const separatorKey = `${year}-${month}`;
-                                const separator = monthSeparators[separatorKey];
-
-                                // Check if we need to show a separator after this entry
-                                const showSeparator =
-                                    separator &&
-                                    index < visibleEntries.length - 1;
-                                const nextEntry = visibleEntries[index + 1];
-                                const shouldShowSeparator =
-                                    showSeparator &&
-                                    nextEntry &&
-                                    (getMonth(new Date(nextEntry.date)) !==
-                                        month ||
-                                        getYear(new Date(nextEntry.date)) !==
-                                            year);
-
-                                return (
-                                    <Fragment key={entry.id}>
-                                        <div
-                                            className={cn(
-                                                'grid gap-4 px-4 py-2 border-b hover:bg-muted/50 transition-colors',
-                                                LEDGER_GRID_COLS,
-                                            )}
-                                        >
-                                            <div className="text-sm">
-                                                {format(
-                                                    entryDate,
-                                                    'dd.MM.yyyy',
-                                                )}
-                                            </div>
-                                            <div>
-                                                <div className="text-sm font-medium">
-                                                    {entry.customerName ||
-                                                        entry.payee ||
-                                                        'N/A'}
-                                                </div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    {
-                                                        TRANSACTION_STATUS_INFO[
-                                                            toTransactionStatus(
-                                                                entry.status,
-                                                            )
-                                                        ].label
-                                                    }
-                                                </div>
-                                            </div>
-                                            {doubleEntryMode && (
-                                                <>
-                                                    <div className="text-right text-sm">
-                                                        {entry.creditAmount >
-                                                        0 ? (
-                                                            <Amount
-                                                                value={
-                                                                    entry.creditAmount
-                                                                }
-                                                                tone="none"
-                                                            />
-                                                        ) : (
-                                                            '-'
-                                                        )}
-                                                    </div>
-                                                    <div className="text-right text-sm">
-                                                        {entry.debitAmount >
-                                                        0 ? (
-                                                            <Amount
-                                                                value={
-                                                                    entry.debitAmount
-                                                                }
-                                                                tone="none"
-                                                            />
-                                                        ) : (
-                                                            '-'
-                                                        )}
-                                                    </div>
-                                                </>
-                                            )}
-                                            {!doubleEntryMode && (
-                                                <div className="col-span-2 text-right text-sm">
-                                                    <Amount
-                                                        value={entry.amount}
-                                                    />
-                                                </div>
-                                            )}
-                                            <div className="text-right text-sm font-medium">
-                                                <Amount
-                                                    value={entry.balance}
-                                                    tone="negative"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* Month/Year Separator */}
-                                        {shouldShowSeparator && (
-                                            <div
-                                                className={cn(
-                                                    'grid gap-4 px-4 py-1.5 bg-muted/30 border-b',
-                                                    LEDGER_GRID_COLS,
-                                                )}
-                                            >
-                                                <div
-                                                    className="col-span-4 text-xs text-muted-foreground"
-                                                    style={{
-                                                        gridColumn: 'span 4',
-                                                    }}
-                                                >
-                                                    {format(
-                                                        entryDate,
-                                                        'MMMM yyyy',
-                                                    )}
-                                                </div>
-                                                <div className="text-right text-xs text-muted-foreground">
-                                                    <Amount
-                                                        value={
-                                                            separator.endBalance
-                                                        }
-                                                        tone="none"
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
-                                    </Fragment>
-                                );
-                            })}
-
-                            {/* Opening Balance Row - displayed at the bottom (before first transaction chronologically) */}
-                            {account.openingBalance !== 0 && (
-                                <div
-                                    className={cn(
-                                        'grid gap-4 px-4 py-3 bg-muted/40',
-                                        LEDGER_GRID_COLS,
-                                    )}
-                                >
-                                    <div className="text-sm text-muted-foreground">
-                                        Opening
-                                    </div>
-                                    <div className="text-sm font-medium">
-                                        Opening Balance
-                                    </div>
-                                    {doubleEntryMode && (
-                                        <>
-                                            <div className="text-right text-sm">
-                                                -
-                                            </div>
-                                            <div className="text-right text-sm">
-                                                -
-                                            </div>
-                                        </>
-                                    )}
-                                    {!doubleEntryMode && (
-                                        <div className="text-right text-sm col-span-2">
-                                            -
-                                        </div>
-                                    )}
-                                    <div className="text-right text-sm font-medium">
-                                        <Amount
-                                            value={account.openingBalance}
-                                            tone="negative"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
+            <Card>
+                <CardContent className="pt-2">
+                    <DataTable
+                        columns={columns}
+                        data={ledger.entries}
+                        getRowId={(entry) => entry.id}
+                        onRowClick={(row) => onOpen(row.original.id)}
+                        renderCard={(row) => (
+                            <LedgerCard entry={row.original} />
+                        )}
+                        getGroupKey={(entry) => entry.month}
+                        renderGroupHeader={(month) => (
+                            <MonthHeader
+                                month={month}
+                                summary={monthsByKey.get(month)}
+                            />
+                        )}
+                        busy={
+                            ledgerQuery.isFetching &&
+                            ledgerQuery.isPlaceholderData
+                        }
+                        paginationKey="ledger"
+                        defaultPageSize={100}
+                        pageResetKey={`${ledger.from}|${ledger.to}`}
+                        columnFilters={columnFilters}
+                        onColumnFiltersChange={setColumnFilters}
+                        toolbar={
+                            <DataTableSearch
+                                filterKey={SEARCH_COLUMN}
+                                placeholder="Search entries..."
+                                columnFilters={columnFilters}
+                                onColumnFiltersChange={setColumnFilters}
+                                className="w-full md:w-[260px]"
+                            />
+                        }
+                        emptyState={
+                            isSearching ? (
+                                <EmptyState
+                                    icon={Search}
+                                    title="No matching entries"
+                                    description="Try a different search."
+                                />
+                            ) : (
+                                <EmptyState
+                                    icon={CalendarRange}
+                                    title="No entries in this period"
+                                    description="Nothing was posted to this account in the period. Pick another period to see its activity."
+                                />
+                            )
+                        }
+                    />
                 </CardContent>
             </Card>
         </PageShell>
