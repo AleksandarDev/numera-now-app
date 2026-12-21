@@ -12,23 +12,19 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useGetOpenFinancesSettings } from '@/features/open-finances/api/use-get-open-finances-settings';
 import { useUpdateOpenFinancesSettings } from '@/features/open-finances/api/use-update-open-finances-settings';
+import { OpenFinancesPreview } from '@/features/open-finances/components/open-finances-preview';
+import {
+    type MetricKey,
+    PREVIEW_FRAMES,
+    parseExposedMetrics,
+    toggleExposedMetric,
+} from '@/features/open-finances/open-finances';
 import { useConfirm } from '@/hooks/use-confirm';
-
-type MetricConfig = {
-    enabled: boolean;
-    label: string;
-};
-
-type ExposedMetrics = {
-    revenue?: MetricConfig;
-    expenses?: MetricConfig;
-    profit?: MetricConfig;
-    balance?: MetricConfig;
-};
 
 // Title and description are edited locally and saved when the field loses
 // focus, instead of sending a request (and a toast) on every keystroke.
-// The draft is dropped once the server returns the saved value.
+// The draft is dropped once the server returns the saved value, and the
+// preview shows it while it's typed.
 function useBlurSavedText(serverValue: string, save: (value: string) => void) {
     const [draft, setDraft] = useState<string | null>(null);
 
@@ -47,22 +43,15 @@ function useBlurSavedText(serverValue: string, save: (value: string) => void) {
     };
 }
 
-function PageInformationFields({
-    pageTitle,
-    pageDescription,
-    onSave,
-}: {
-    pageTitle: string;
-    pageDescription: string;
-    onSave: (patch: { pageTitle?: string; pageDescription?: string }) => void;
-}) {
-    const title = useBlurSavedText(pageTitle, (value) =>
-        onSave({ pageTitle: value }),
-    );
-    const description = useBlurSavedText(pageDescription, (value) =>
-        onSave({ pageDescription: value }),
-    );
+type TextField = ReturnType<typeof useBlurSavedText>;
 
+function PageInformationFields({
+    title,
+    description,
+}: {
+    title: TextField;
+    description: TextField;
+}) {
     return (
         <div className="space-y-2">
             <Input
@@ -92,15 +81,25 @@ export function OpenFinancesSettingsCard() {
         { confirmLabel: 'Make public' },
     );
 
-    // Parse exposed metrics
-    const exposedMetrics: ExposedMetrics = settings?.exposedMetrics
-        ? JSON.parse(settings.exposedMetrics)
-        : {};
+    // A switch shows its new state while it saves, and goes back if the
+    // save fails (TanStack Query's optimistic update through `variables`).
+    const pending = updateSettings.isPending
+        ? updateSettings.variables
+        : undefined;
+    const exposedMetrics = parseExposedMetrics(
+        pending?.exposedMetrics ?? settings?.exposedMetrics,
+    );
+    const isEnabled = pending?.isEnabled ?? settings?.isEnabled ?? false;
+    const allowEmbedding =
+        pending?.allowEmbedding ?? settings?.allowEmbedding ?? true;
 
-    const isEnabled = settings?.isEnabled ?? false;
-    const pageTitle = settings?.pageTitle ?? '';
-    const pageDescription = settings?.pageDescription ?? '';
-    const allowEmbedding = settings?.allowEmbedding ?? true;
+    const title = useBlurSavedText(settings?.pageTitle ?? '', (value) =>
+        updateSettings.mutate({ pageTitle: value }),
+    );
+    const description = useBlurSavedText(
+        settings?.pageDescription ?? '',
+        (value) => updateSettings.mutate({ pageDescription: value }),
+    );
 
     const handleToggleEnabled = async (checked: boolean) => {
         if (checked && !(await confirmPublish())) return;
@@ -111,18 +110,11 @@ export function OpenFinancesSettingsCard() {
         updateSettings.mutate({ allowEmbedding: checked });
     };
 
-    const handleToggleMetric = (metric: keyof ExposedMetrics) => {
-        const newMetrics = {
-            ...exposedMetrics,
-            [metric]: {
-                enabled: !exposedMetrics[metric]?.enabled,
-                label:
-                    exposedMetrics[metric]?.label ||
-                    metric.charAt(0).toUpperCase() + metric.slice(1),
-            },
-        };
+    const handleToggleMetric = (metric: MetricKey) => {
         updateSettings.mutate({
-            exposedMetrics: JSON.stringify(newMetrics),
+            exposedMetrics: JSON.stringify(
+                toggleExposedMetric(exposedMetrics, metric),
+            ),
         });
     };
 
@@ -130,7 +122,7 @@ export function OpenFinancesSettingsCard() {
         ? `${typeof window !== 'undefined' ? window.location.origin : ''}/open-finances/${userId}`
         : '';
     const embedCode = embedUrl
-        ? `<iframe src="${embedUrl}" width="100%" height="600" frameborder="0" style="border: 1px solid #e5e7eb; border-radius: 8px;"></iframe>`
+        ? `<iframe src="${embedUrl}" width="100%" height="${PREVIEW_FRAMES.embed.height}" frameborder="0" style="border: 1px solid #e5e7eb; border-radius: 8px;"></iframe>`
         : '';
 
     const copyToClipboard = (text: string) => {
@@ -156,221 +148,219 @@ export function OpenFinancesSettingsCard() {
     }
 
     return (
-        <Card>
-            <ConfirmPublishDialog />
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    Open Finances
-                    <SavedIndicator mutation={updateSettings} />
-                </CardTitle>
-                <p className="text-sm text-muted-foreground">
-                    Share selected financial data publicly with transparency.
-                    Control what information is visible and how it's displayed.
-                </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-                {/* Enable/Disable */}
-                <div className="flex items-center justify-between space-x-2">
-                    <div className="flex-1">
-                        <Label htmlFor="open-finances-enabled">
-                            Enable Open Finances
-                        </Label>
-                        <p className="text-xs text-muted-foreground">
-                            Make your financial transparency page publicly
-                            accessible
-                        </p>
-                    </div>
-                    <Switch
-                        id="open-finances-enabled"
-                        checked={isEnabled}
-                        onCheckedChange={handleToggleEnabled}
-                        disabled={updateSettings.isPending}
-                    />
-                </div>
-
-                {/* Instructions - Always visible */}
-                {!isEnabled && (
-                    <div className="rounded-lg border border-info/30 bg-info-soft p-4 space-y-2">
-                        <div className="flex items-start gap-2">
-                            <Info className="size-5 text-info mt-0.5 flex-shrink-0" />
-                            <div className="space-y-2">
-                                <p className="text-sm font-medium text-info">
-                                    How to Share Your Financial Transparency
-                                </p>
-                                <ol className="text-xs text-foreground space-y-1 list-decimal list-inside">
-                                    <li>
-                                        Enable Open Finances using the toggle
-                                        above
-                                    </li>
-                                    <li>
-                                        Configure which metrics you want to
-                                        share publicly
-                                    </li>
-                                    <li>
-                                        Metrics will be automatically calculated
-                                        from your transactions
-                                    </li>
-                                    <li>
-                                        Copy the public URL to share directly,
-                                        or use the embed code to add it to your
-                                        website
-                                    </li>
-                                </ol>
-                                <p className="text-xs text-muted-foreground mt-2">
-                                    Your public page will be available at:{' '}
-                                    <code className="bg-info/10 px-1 py-0.5 rounded text-foreground">
-                                        {embedUrl ||
-                                            '/open-finances/[your-user-id]'}
-                                    </code>
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {isEnabled && (
-                    <>
-                        {/* Page Information */}
-                        <div className="space-y-3">
-                            <Label>Page Information</Label>
-                            <PageInformationFields
-                                pageTitle={pageTitle}
-                                pageDescription={pageDescription}
-                                onSave={(patch) => updateSettings.mutate(patch)}
-                            />
-                        </div>
-
-                        {/* Metrics Configuration */}
-                        <div className="space-y-3">
-                            <Label>Exposed Metrics</Label>
+        // The preview sits beside the form only from `xl`: with the app and
+        // settings sidebars open, the section is about 450px wide at `lg`.
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-start">
+            <Card>
+                <ConfirmPublishDialog />
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        Open Finances
+                        <SavedIndicator mutation={updateSettings} />
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                        Share selected financial data publicly with
+                        transparency. Control what information is visible and
+                        how it's displayed.
+                    </p>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                    {/* Enable/Disable */}
+                    <div className="flex items-center justify-between space-x-2">
+                        <div className="flex-1">
+                            <Label htmlFor="open-finances-enabled">
+                                Enable Open Finances
+                            </Label>
                             <p className="text-xs text-muted-foreground">
-                                Select which financial metrics to share
-                                publicly. Values are automatically calculated
-                                from your transactions.
+                                Make your financial transparency page publicly
+                                accessible
                             </p>
+                        </div>
+                        <Switch
+                            id="open-finances-enabled"
+                            checked={isEnabled}
+                            onCheckedChange={handleToggleEnabled}
+                            disabled={updateSettings.isPending}
+                        />
+                    </div>
 
-                            {/* Revenue */}
-                            <div className="rounded-lg border p-3">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex-1">
-                                        <Label htmlFor="metric-revenue">
-                                            Revenue
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Total income from your transactions
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        id="metric-revenue"
-                                        checked={
-                                            exposedMetrics.revenue?.enabled ??
-                                            false
-                                        }
-                                        onCheckedChange={() =>
-                                            handleToggleMetric('revenue')
-                                        }
-                                        disabled={updateSettings.isPending}
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Expenses */}
-                            <div className="rounded-lg border p-3">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex-1">
-                                        <Label htmlFor="metric-expenses">
-                                            Expenses
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Total expenses from your
-                                            transactions
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        id="metric-expenses"
-                                        checked={
-                                            exposedMetrics.expenses?.enabled ??
-                                            false
-                                        }
-                                        onCheckedChange={() =>
-                                            handleToggleMetric('expenses')
-                                        }
-                                        disabled={updateSettings.isPending}
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Profit */}
-                            <div className="rounded-lg border p-3">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex-1">
-                                        <Label htmlFor="metric-profit">
-                                            Profit
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Net profit (revenue - expenses)
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        id="metric-profit"
-                                        checked={
-                                            exposedMetrics.profit?.enabled ??
-                                            false
-                                        }
-                                        onCheckedChange={() =>
-                                            handleToggleMetric('profit')
-                                        }
-                                        disabled={updateSettings.isPending}
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Balance */}
-                            <div className="rounded-lg border p-3">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex-1">
-                                        <Label htmlFor="metric-balance">
-                                            Balance
-                                        </Label>
-                                        <p className="text-xs text-muted-foreground">
-                                            Current account balance (assets -
-                                            liabilities)
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        id="metric-balance"
-                                        checked={
-                                            exposedMetrics.balance?.enabled ??
-                                            false
-                                        }
-                                        onCheckedChange={() =>
-                                            handleToggleMetric('balance')
-                                        }
-                                        disabled={updateSettings.isPending}
-                                    />
+                    {/* Instructions - Always visible */}
+                    {!isEnabled && (
+                        <div className="rounded-lg border border-info/30 bg-info-soft p-4 space-y-2">
+                            <div className="flex items-start gap-2">
+                                <Info className="size-5 text-info mt-0.5 flex-shrink-0" />
+                                <div className="space-y-2">
+                                    <p className="text-sm font-medium text-info">
+                                        How to Share Your Financial Transparency
+                                    </p>
+                                    <ol className="text-xs text-foreground space-y-1 list-decimal list-inside">
+                                        <li>
+                                            Set the title and choose the metrics
+                                            to share below
+                                        </li>
+                                        <li>
+                                            Check the preview; values are
+                                            calculated from your transactions
+                                        </li>
+                                        <li>
+                                            Enable Open Finances using the
+                                            toggle above
+                                        </li>
+                                        <li>
+                                            Copy the public URL to share
+                                            directly, or use the embed code to
+                                            add it to your website
+                                        </li>
+                                    </ol>
+                                    <p className="text-xs text-muted-foreground mt-2">
+                                        Your public page will be available at:{' '}
+                                        <code className="bg-info/10 px-1 py-0.5 rounded text-foreground">
+                                            {embedUrl ||
+                                                '/open-finances/[your-user-id]'}
+                                        </code>
+                                    </p>
                                 </div>
                             </div>
                         </div>
+                    )}
 
-                        {/* Embedding Options */}
-                        <div className="flex items-center justify-between space-x-2">
-                            <div className="flex-1">
-                                <Label htmlFor="allow-embedding">
-                                    Allow Embedding
-                                </Label>
-                                <p className="text-xs text-muted-foreground">
-                                    Enable this page to be embedded in iframes
-                                </p>
+                    {/* Page Information */}
+                    <div className="space-y-3">
+                        <Label>Page Information</Label>
+                        <PageInformationFields
+                            title={title}
+                            description={description}
+                        />
+                    </div>
+
+                    {/* Metrics Configuration */}
+                    <div className="space-y-3">
+                        <Label>Exposed Metrics</Label>
+                        <p className="text-xs text-muted-foreground">
+                            Select which financial metrics to share publicly.
+                            Values are automatically calculated from your
+                            transactions.
+                        </p>
+
+                        {/* Revenue */}
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                    <Label htmlFor="metric-revenue">
+                                        Revenue
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Total income from your transactions
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="metric-revenue"
+                                    checked={
+                                        exposedMetrics.revenue?.enabled ?? false
+                                    }
+                                    onCheckedChange={() =>
+                                        handleToggleMetric('revenue')
+                                    }
+                                    disabled={updateSettings.isPending}
+                                />
                             </div>
-                            <Switch
-                                id="allow-embedding"
-                                checked={allowEmbedding}
-                                onCheckedChange={handleToggleEmbedding}
-                                disabled={updateSettings.isPending}
-                            />
                         </div>
 
-                        {/* Sharing & Embedding Section - More Prominent */}
+                        {/* Expenses */}
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                    <Label htmlFor="metric-expenses">
+                                        Expenses
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Total expenses from your transactions
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="metric-expenses"
+                                    checked={
+                                        exposedMetrics.expenses?.enabled ??
+                                        false
+                                    }
+                                    onCheckedChange={() =>
+                                        handleToggleMetric('expenses')
+                                    }
+                                    disabled={updateSettings.isPending}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Profit */}
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                    <Label htmlFor="metric-profit">
+                                        Profit
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Net profit (revenue - expenses)
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="metric-profit"
+                                    checked={
+                                        exposedMetrics.profit?.enabled ?? false
+                                    }
+                                    onCheckedChange={() =>
+                                        handleToggleMetric('profit')
+                                    }
+                                    disabled={updateSettings.isPending}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Balance */}
+                        <div className="rounded-lg border p-3">
+                            <div className="flex items-center justify-between">
+                                <div className="flex-1">
+                                    <Label htmlFor="metric-balance">
+                                        Balance
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Current account balance (assets -
+                                        liabilities)
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="metric-balance"
+                                    checked={
+                                        exposedMetrics.balance?.enabled ?? false
+                                    }
+                                    onCheckedChange={() =>
+                                        handleToggleMetric('balance')
+                                    }
+                                    disabled={updateSettings.isPending}
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Embedding Options */}
+                    <div className="flex items-center justify-between space-x-2">
+                        <div className="flex-1">
+                            <Label htmlFor="allow-embedding">
+                                Allow Embedding
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                Enable this page to be embedded in iframes
+                            </p>
+                        </div>
+                        <Switch
+                            id="allow-embedding"
+                            checked={allowEmbedding}
+                            onCheckedChange={handleToggleEmbedding}
+                            disabled={updateSettings.isPending}
+                        />
+                    </div>
+
+                    {/* Sharing & Embedding Section - More Prominent */}
+                    {isEnabled && (
                         <div className="rounded-lg border-2 border-positive/30 bg-positive-soft p-4 space-y-4">
                             <div className="flex items-center gap-2">
                                 <Share2 className="size-5 text-positive" />
@@ -485,9 +475,19 @@ export function OpenFinancesSettingsCard() {
                                 </div>
                             </div>
                         </div>
-                    </>
-                )}
-            </CardContent>
-        </Card>
+                    )}
+                </CardContent>
+            </Card>
+            <OpenFinancesPreview
+                className="xl:sticky xl:top-8"
+                isEnabled={isEnabled}
+                publicUrl={embedUrl}
+                draft={{
+                    pageTitle: title.value,
+                    pageDescription: description.value,
+                    metrics: exposedMetrics,
+                }}
+            />
+        </div>
     );
 }
