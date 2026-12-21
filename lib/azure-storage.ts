@@ -136,6 +136,22 @@ export async function deleteDocument(storagePath: string): Promise<void> {
 }
 
 /**
+ * A document's bytes, unless the blob is larger than `maxBytes`, in which
+ * case only its size is returned.
+ */
+export async function readDocumentBytes(storagePath: string, maxBytes: number) {
+    const { containerClient } = getAzureClients();
+    const blob = containerClient.getBlockBlobClient(storagePath);
+    const properties = await blob.getProperties();
+    const size = properties.contentLength ?? 0;
+    if (size > maxBytes) {
+        return { status: 'too-large', size } as const;
+    }
+    const bytes = await blob.downloadToBuffer(0, size);
+    return { status: 'ok', size, bytes } as const;
+}
+
+/**
  * Generate a SAS URL for secure download of a document
  * Expires in 1 hour by default
  */

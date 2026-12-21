@@ -3,7 +3,8 @@ import { toast } from 'sonner';
 import { client } from '@/lib/hono';
 
 interface CreateStandaloneDocumentParams {
-    documentTypeId: string;
+    /** Left out, the server picks one from the filename. */
+    documentTypeId?: string;
     file: File;
 }
 
@@ -57,7 +58,10 @@ export const useCreateStandaloneDocument = () => {
                 });
 
             if (!metadataResponse.ok) {
-                throw new Error('Failed to save document');
+                const body = (await metadataResponse
+                    .json()
+                    .catch(() => null)) as { error?: string } | null;
+                throw new Error(body?.error ?? 'Failed to save document');
             }
 
             return await metadataResponse.json();
@@ -65,6 +69,9 @@ export const useCreateStandaloneDocument = () => {
         onSuccess: () => {
             toast.success('Document uploaded');
             queryClient.invalidateQueries({ queryKey: ['all-documents'] });
+            queryClient.invalidateQueries({
+                queryKey: ['unattached-documents'],
+            });
         },
         onError: (error) => {
             toast.error(error.message || 'Failed to upload document');

@@ -1,4 +1,5 @@
 import { client } from '@/lib/hono';
+import { invoiceDocumentFields } from '@/lib/import/invoices';
 import type { ZipInvoiceEntry } from '@/lib/invoice-xml-parser';
 
 const getDocumentKey = (fileName: string, fileSize: number) =>
@@ -25,7 +26,8 @@ const getExistingDocumentKeys = async (transactionId: string) => {
 
 /**
  * Uploads an e-invoice's embedded files (usually its PDF) to a transaction,
- * skipping files it already has. Returns how many were uploaded.
+ * skipping files it already has, with the invoice's date, total, issuer and
+ * number saved on each. Returns how many were uploaded.
  */
 export const uploadInvoiceAttachments = async (
     entry: ZipInvoiceEntry,
@@ -34,6 +36,9 @@ export const uploadInvoiceAttachments = async (
     let documentsUploaded = 0;
 
     if (entry.attachments.length > 0) {
+        const invoiceFields = entry.invoice
+            ? invoiceDocumentFields(entry.invoice)
+            : undefined;
         const existingDocumentKeys =
             await getExistingDocumentKeys(transactionId);
         // Get document types
@@ -126,6 +131,7 @@ export const uploadInvoiceAttachments = async (
                             fileSize: file.size,
                             mimeType: attachment.mimeType,
                             storagePath,
+                            invoiceFields,
                         },
                     });
 

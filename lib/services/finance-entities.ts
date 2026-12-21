@@ -108,6 +108,8 @@ export type ListDocumentsInput = ServicePageOptions & {
     fileName?: string;
     sha256?: string;
     includeSplitGroup?: boolean;
+    /** Filter `from`/`to` on the document's own date, else its upload date. */
+    filterByDocumentDate?: boolean;
 };
 
 export type ListTagsInput = ServicePageOptions & {
@@ -663,12 +665,19 @@ export const listDocuments = async (
     ];
     const from = normalizeEntityDate(input.from);
     const to = normalizeEntityDate(input.to);
-    if (from) conditions.push(gte(documents.uploadedAt, from));
+    // Raw SQL skips the column's encoder, so bind ISO strings like it would.
+    const documentDay = sql`coalesce(${documents.documentDate}, ${documents.uploadedAt})`;
+    const compare = (operator: '>=' | '<' | '<=', value: Date) =>
+        input.filterByDocumentDate
+            ? sql`${documentDay} ${sql.raw(operator)} ${value.toISOString()}`
+            : { '>=': gte, '<': lt, '<=': lte }[operator](
+                  documents.uploadedAt,
+                  value,
+              );
+    if (from) conditions.push(compare('>=', from));
     if (to)
         conditions.push(
-            dateOnly(input.to)
-                ? lt(documents.uploadedAt, nextDay(to))
-                : lte(documents.uploadedAt, to),
+            dateOnly(input.to) ? compare('<', nextDay(to)) : compare('<=', to),
         );
     if (input.documentTypeId)
         conditions.push(eq(documents.documentTypeId, input.documentTypeId));

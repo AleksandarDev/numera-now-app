@@ -365,6 +365,13 @@
       "when": 1797284510560,
       "tag": "0051_mcp_document_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797851330414,
+      "tag": "0052_documents_inbox",
+      "breakpoints": true
     }
   ]
 }

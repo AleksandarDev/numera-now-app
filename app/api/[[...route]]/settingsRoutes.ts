@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { db } from '@/db/drizzle';
 import { settings } from '@/db/schema';
+import { isAiExtractionConfigured } from '@/lib/document-extraction';
 
 const reconciliationConditionsSchema = z.array(
     z.enum(['hasReceipt', 'isReviewed', 'isApproved']),
@@ -34,12 +35,18 @@ const app = new Hono()
                     minRequiredDocuments: 0,
                     requiredDocumentTypeIds: [],
                     defaultCustomerCountry: null,
+                    aiDocumentExtraction: false,
+                    // Whether ANTHROPIC_API_KEY is set; the switch is
+                    // hidden without it.
+                    aiDocumentExtractionAvailable: isAiExtractionConfigured(),
                 },
             });
         }
 
         const parsed = {
             ...data,
+            aiDocumentExtraction: data.aiDocumentExtraction === true,
+            aiDocumentExtractionAvailable: isAiExtractionConfigured(),
             reconciliationConditions: JSON.parse(
                 data.reconciliationConditions || '[]',
             ),
@@ -63,6 +70,9 @@ const app = new Hono()
                 minRequiredDocuments: z.number().int().min(0).optional(),
                 requiredDocumentTypeIds: z.array(z.string()).optional(),
                 defaultCustomerCountry: z.string().nullable().optional(),
+                // Turning this on agrees to send document contents to
+                // Anthropic.
+                aiDocumentExtraction: z.boolean().optional(),
             }),
         ),
         async (ctx) => {
@@ -73,6 +83,15 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
+            if (values.aiDocumentExtraction && !isAiExtractionConfigured()) {
+                return ctx.json(
+                    {
+                        error: 'AI reading needs ANTHROPIC_API_KEY on the server.',
+                    },
+                    400,
+                );
+            }
+
             const updateValues: {
                 doubleEntryMode?: boolean;
                 autoDraftToPending?: boolean;
@@ -80,6 +99,7 @@ const app = new Hono()
                 minRequiredDocuments?: number;
                 requiredDocumentTypeIds?: string;
                 defaultCustomerCountry?: string | null;
+                aiDocumentExtraction?: boolean;
             } = {};
 
             if (values.doubleEntryMode !== undefined) {
@@ -109,6 +129,10 @@ const app = new Hono()
             if (values.defaultCustomerCountry !== undefined) {
                 updateValues.defaultCustomerCountry =
                     values.defaultCustomerCountry;
+            }
+
+            if (values.aiDocumentExtraction !== undefined) {
+                updateValues.aiDocumentExtraction = values.aiDocumentExtraction;
             }
 
             const [existingSettings] = await db
@@ -144,12 +168,16 @@ const app = new Hono()
                                 : '[]',
                         defaultCustomerCountry:
                             values.defaultCustomerCountry ?? null,
+                        aiDocumentExtraction:
+                            values.aiDocumentExtraction ?? false,
                     })
                     .returning();
             }
 
             const parsed = {
                 ...data,
+                aiDocumentExtraction: data.aiDocumentExtraction === true,
+                aiDocumentExtractionAvailable: isAiExtractionConfigured(),
                 reconciliationConditions: JSON.parse(
                     data.reconciliationConditions || '[]',
                 ),

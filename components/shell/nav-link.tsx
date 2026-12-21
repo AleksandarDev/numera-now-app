@@ -3,18 +3,18 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useGetIncompleteCustomersCount } from '@/features/customers/api/use-get-incomplete-count';
-import { useGetUnattachedDocuments } from '@/features/documents/api/use-get-unattached-documents';
+import { useGetUnattachedCount } from '@/features/documents/api/use-get-unattached-count';
 import { cn } from '@/lib/utils';
 import type { NavBadgeKey, NavItem } from './nav-items';
 import { isActiveRoute, preservedQuery } from './nav-routing';
 
 export function useNavBadges(): Record<NavBadgeKey, number> {
     const { data: incompleteCount } = useGetIncompleteCustomersCount();
-    const { data: unattachedDocuments } = useGetUnattachedDocuments();
+    const { data: unattachedCount } = useGetUnattachedCount();
 
     return {
         incompleteCustomers: incompleteCount ?? 0,
-        unattachedDocuments: unattachedDocuments?.length ?? 0,
+        unattachedDocuments: unattachedCount ?? 0,
     };
 }
 
