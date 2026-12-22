@@ -21,6 +21,7 @@ const mutationMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const collectionActionSegments = new Set([
     'bulk-create',
     'bulk-delete',
+    'bulk-update',
     'create-split',
     'from-payees',
     'generate-upload-url',
@@ -65,9 +66,13 @@ export const shouldAuditHttpMutation = (method: string, status: number) =>
 
 /**
  * POST routes that only read: they take a body too large for a query string
- * (the import duplicate check sends every row) and change nothing.
+ * (the import duplicate check sends every row, the bulk edit preview every
+ * selected id) and change nothing.
  */
-const readOnlyPostPaths = new Set(['import/check']);
+const readOnlyPostPaths = new Set([
+    'import/check',
+    'transactions/bulk-update/preview',
+]);
 
 export const isReadOnlyPost = (method: string, path: string) =>
     method.toUpperCase() === 'POST' &&
@@ -96,6 +101,7 @@ export const inferAuditAction = (method: string, path: string): AuditAction => {
 
     if (segments[0] === 'transactions') {
         if (segments[1] === 'bulk-create') return 'import';
+        if (segments[1] === 'bulk-update') return 'update';
         if (segments[2] === 'split') return 'update';
         if (segments[2] === 'unreconcile' || segments[2] === 'uncomplete') {
             return 'status_change';

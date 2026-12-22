@@ -9,7 +9,8 @@ import {
     documents,
     documentTransactionLinks,
 } from '@/db/schema';
-import { type AuditEventInput, buildAuditEventValues } from '@/lib/audit';
+import type { AuditEventInput } from '@/lib/audit';
+import { insertAuditRows, toAuditRows } from '@/lib/audit-batch';
 import { CUSTOMERS_FROM_PAYEES_SOURCE } from '@/lib/audit-format';
 import type { CustomerCandidate } from '@/lib/import/match';
 import {
@@ -167,43 +168,6 @@ export async function listPayeeGroups(userId: string): Promise<PayeeGroup[]> {
         ],
     });
 }
-
-/** Audit events as rows for `jsonb_to_recordset`, with a time to sort by. */
-const toAuditRows = (events: AuditEventInput[], createdAt: Date) =>
-    JSON.stringify(
-        events.map((event) => {
-            const values = buildAuditEventValues(event);
-            return {
-                id: values.id,
-                action: values.action,
-                resource_type: values.resourceType,
-                resource_id: values.resourceId,
-                resource_label: values.resourceLabel,
-                before: values.before,
-                after: values.after,
-                field_delta: values.fieldDelta,
-                source_metadata: values.sourceMetadata,
-                request_id: values.requestId,
-                created_at: createdAt.toISOString(),
-            };
-        }),
-    );
-
-/** Logs the events whose record is in `written`, a CTE with an `id`. */
-const insertAuditRows = (userId: string, rows: string) => sql`
-    INSERT INTO audit_events (id, user_id, actor_user_id, actor_type, action,
-        resource_type, resource_id, resource_label, "before", "after",
-        field_delta, source_metadata, request_id, created_at)
-    SELECT event.id, ${userId}, ${userId}, 'user', event.action,
-        event.resource_type, event.resource_id, event.resource_label,
-        event."before", event."after", event.field_delta,
-        event.source_metadata, event.request_id, event.created_at
-    FROM jsonb_to_recordset(${rows}::jsonb) AS event (
-        id text, action text, resource_type text, resource_id text,
-        resource_label text, "before" jsonb, "after" jsonb, field_delta jsonb,
-        source_metadata jsonb, request_id text, created_at timestamp
-    )
-    JOIN written ON written.id = event.resource_id`;
 
 export type CreateCustomersFromPayeesResult =
     | { ok: false; reason: 'changed' }

@@ -33,11 +33,21 @@ import {
 } from '@/db/schema';
 import { validateDateNotInClosedPeriod } from '@/lib/accounting-periods';
 import { writeAuditEvent } from '@/lib/audit';
+import { getAuditRequestId } from '@/lib/audit-hono';
+import {
+    BULK_EDIT_LIMIT,
+    BULK_STATUS_TARGETS,
+    type BulkTransactionChange,
+} from '@/lib/bulk-transaction-edit';
 import {
     clerkMiddleware,
     getAuth,
     getMcpFinanceActor,
 } from '@/lib/finance-route-auth';
+import {
+    applyBulkEdit,
+    previewBulkEdit,
+} from '@/lib/services/bulk-transaction-edit';
 import {
     getTransactionDateRange,
     listTransactions,
@@ -88,6 +98,47 @@ const transactionPurgeSchema = transactionLifecycleSchema.extend({
 const transactionEditSchema = transactionMutationFieldsSchema.partial().extend({
     status: z.enum(['draft', 'pending', 'completed', 'reconciled']).optional(),
     tagIds: z.array(z.string()).optional(),
+});
+
+const bulkIdSchema = z.string().min(1);
+const bulkUpdateSchema = z.object({
+    ids: z.array(bulkIdSchema).min(1).max(BULK_EDIT_LIMIT),
+    change: z.discriminatedUnion('type', [
+        z.object({
+            type: z.literal('status'),
+            status: z.enum(BULK_STATUS_TARGETS),
+        }),
+        z
+            .object({
+                type: z.literal('tags'),
+                add: z.array(bulkIdSchema).max(50),
+                remove: z.array(bulkIdSchema).max(50),
+            })
+            .refine(
+                ({ add, remove }) => add.length + remove.length > 0,
+                'Choose at least one tag.',
+            )
+            .refine(
+                ({ add, remove }) => !add.some((id) => remove.includes(id)),
+                'A tag can’t be both added and removed.',
+            ),
+        z
+            .object({
+                type: z.literal('accounts'),
+                creditAccountId: bulkIdSchema.optional(),
+                debitAccountId: bulkIdSchema.optional(),
+            })
+            .refine(
+                ({ creditAccountId, debitAccountId }) =>
+                    Boolean(creditAccountId || debitAccountId),
+                'Choose a debit or credit account.',
+            )
+            .refine(
+                ({ creditAccountId, debitAccountId }) =>
+                    creditAccountId !== debitAccountId,
+                'Debit and credit can’t be the same account.',
+            ),
+    ]),
 });
 
 const accountReferences = (values: {
@@ -173,6 +224,34 @@ const loadWriteAccounts = async (userId: string, ids: string[]) => {
         };
     }
     return { accounts: new Map(found.map((account) => [account.id, account])) };
+};
+
+/** The tags and accounts of a bulk change must be the user's, and usable. */
+const getBulkChangeError = async (
+    userId: string,
+    change: BulkTransactionChange,
+): Promise<string | null> => {
+    if (change.type === 'tags') {
+        return getReferenceError(userId, [
+            { tagIds: [...change.add, ...change.remove] },
+        ]);
+    }
+    if (change.type === 'accounts') {
+        const checked = await loadWriteAccounts(
+            userId,
+            accountReferences(change),
+        );
+        if (checked.error !== undefined) return checked.error;
+        const credit = checked.accounts.get(change.creditAccountId ?? '');
+        if (credit?.accountType === 'debit') {
+            return `Account ${credit.name} is debit-only and cannot be used as a credit account.`;
+        }
+        const debit = checked.accounts.get(change.debitAccountId ?? '');
+        if (debit?.accountType === 'credit') {
+            return `Account ${debit.name} is credit-only and cannot be used as a debit account.`;
+        }
+    }
+    return null;
 };
 
 const validateImportDates = async (
@@ -1585,6 +1664,61 @@ const app = new Hono()
                 source: 'transactions_bulk_delete',
             });
 
+            return ctx.json({ data });
+        },
+    )
+    // One change to many transactions. The ones that can't take it are
+    // skipped and counted by reason; the preview gives the same counts.
+    .post(
+        '/bulk-update/preview',
+        clerkMiddleware(),
+        zValidator('json', bulkUpdateSchema),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const { ids, change } = ctx.req.valid('json');
+            const error = await getBulkChangeError(auth.userId, change);
+            if (error) return ctx.json({ error }, 400);
+
+            const data = await previewBulkEdit({
+                userId: auth.userId,
+                ids,
+                change,
+            });
+            return ctx.json({ data });
+        },
+    )
+    .post(
+        '/bulk-update',
+        clerkMiddleware(),
+        zValidator('json', bulkUpdateSchema),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const { ids, change } = ctx.req.valid('json');
+            const error = await getBulkChangeError(auth.userId, change);
+            if (error) return ctx.json({ error }, 400);
+
+            const data = await applyBulkEdit({
+                userId: auth.userId,
+                ids,
+                change,
+                requestId: getAuditRequestId(ctx),
+            });
+            if (data.updated === 0) {
+                return ctx.json(
+                    {
+                        error: 'None of these transactions could be changed. Nothing was saved.',
+                    },
+                    409,
+                );
+            }
             return ctx.json({ data });
         },
     )
