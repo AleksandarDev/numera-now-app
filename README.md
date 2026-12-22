@@ -24,8 +24,8 @@ Welcome to my Finance Platform project! This platform is designed to help you ma
 
 ## Prerequisites
 
-- [Node.js (^v22.6.0)](https://nodejs.org/en)
-- [pnpm](https://pnpm.io/installation)
+- [Node.js 24.x](https://nodejs.org/en)
+- [pnpm 10.28.0](https://pnpm.io/installation) as pinned in `package.json`
 - [Vercel CLI](https://vercel.com/docs/cli)
 
 ## Installation
