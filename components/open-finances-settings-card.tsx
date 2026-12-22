@@ -2,7 +2,7 @@
 
 import { useAuth } from '@clerk/nextjs';
 import { Check, Copy, ExternalLink, Info, Loader2, Share2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { SavedIndicator } from '@/components/saved-indicator';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,31 +19,73 @@ import {
     parseExposedMetrics,
     toggleExposedMetric,
 } from '@/features/open-finances/open-finances';
+import {
+    createPageTextEditor,
+    type PageTextDraft,
+} from '@/features/open-finances/page-text-editor';
 import { useConfirm } from '@/hooks/use-confirm';
 
 // Title and description are edited locally and saved when the field loses
-// focus, instead of sending a request (and a toast) on every keystroke.
+// focus, instead of sending a request on every keystroke.
 // The draft is dropped once the server returns the saved value, and the
 // preview shows it while it's typed.
-function useBlurSavedText(serverValue: string, save: (value: string) => void) {
-    const [draft, setDraft] = useState<string | null>(null);
+function useBlurSavedText(
+    serverValue: string,
+    save: (value: string) => Promise<unknown>,
+) {
+    const [draft, setDraft] = useState<PageTextDraft | null>(null);
+    const [editor] = useState(() => createPageTextEditor(setDraft));
+    const errorId = useId();
+    const saving = draft?.status === 'saving';
+    const failed = draft?.status === 'failed';
 
     useEffect(() => {
-        if (draft !== null && draft === serverValue) setDraft(null);
-    }, [draft, serverValue]);
+        if (!saving) editor.sync(serverValue);
+    }, [editor, serverValue, saving]);
 
     return {
-        value: draft ?? serverValue,
-        onChange: (
-            e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-        ) => setDraft(e.target.value),
-        onBlur: () => {
-            if (draft !== null && draft !== serverValue) save(draft);
+        input: {
+            value: draft?.value ?? serverValue,
+            disabled: saving,
+            'aria-busy': saving,
+            'aria-invalid': failed,
+            'aria-describedby': failed ? errorId : undefined,
+            onChange: (
+                e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+            ) => editor.edit(e.target.value),
+            onBlur: () => editor.save(serverValue, save, 'blur'),
         },
+        errorId,
+        failed,
+        retry: () => editor.save(serverValue, save, 'retry'),
     };
 }
 
 type TextField = ReturnType<typeof useBlurSavedText>;
+
+function SaveError({ field, name }: { field: TextField; name: string }) {
+    if (!field.failed) return null;
+    return (
+        <div className="flex items-center gap-2">
+            <p
+                id={field.errorId}
+                role="alert"
+                className="text-sm text-destructive"
+            >
+                Couldn’t save the {name}.
+            </p>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Retry saving ${name}`}
+                onClick={field.retry}
+            >
+                Retry
+            </Button>
+        </div>
+    );
+}
 
 function PageInformationFields({
     title,
@@ -57,14 +99,16 @@ function PageInformationFields({
             <Input
                 placeholder="e.g., Our Financial Transparency"
                 aria-label="Page title"
-                {...title}
+                {...title.input}
             />
+            <SaveError field={title} name="page title" />
             <Textarea
                 placeholder="Optional description for your transparency page"
                 aria-label="Page description"
                 rows={3}
-                {...description}
+                {...description.input}
             />
+            <SaveError field={description} name="page description" />
         </div>
     );
 }
@@ -94,12 +138,18 @@ export function OpenFinancesSettingsCard() {
         pending?.allowEmbedding ?? settings?.allowEmbedding ?? true;
 
     const title = useBlurSavedText(settings?.pageTitle ?? '', (value) =>
-        updateSettings.mutate({ pageTitle: value }),
+        updateSettings.mutateAsync({ pageTitle: value }),
     );
     const description = useBlurSavedText(
         settings?.pageDescription ?? '',
-        (value) => updateSettings.mutate({ pageDescription: value }),
+        (value) => updateSettings.mutateAsync({ pageDescription: value }),
     );
+    // The mutation observer only reflects the most recent request. Both
+    // fields may be saving, and one can still fail after the other succeeds.
+    const savingFields = [
+        title.input.disabled && 'page title',
+        description.input.disabled && 'page description',
+    ].filter(Boolean);
 
     const handleToggleEnabled = async (checked: boolean) => {
         if (checked && !(await confirmPublish())) return;
@@ -156,7 +206,18 @@ export function OpenFinancesSettingsCard() {
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         Open Finances
-                        <SavedIndicator mutation={updateSettings} />
+                        <span
+                            aria-live="polite"
+                            className="text-xs font-normal text-muted-foreground"
+                        >
+                            {savingFields.length > 0 &&
+                                `Saving ${savingFields.join(' and ')}…`}
+                        </span>
+                        {savingFields.length === 0 &&
+                            !title.failed &&
+                            !description.failed && (
+                                <SavedIndicator mutation={updateSettings} />
+                            )}
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
                         Share selected financial data publicly with
@@ -483,8 +544,8 @@ export function OpenFinancesSettingsCard() {
                 isEnabled={isEnabled}
                 publicUrl={embedUrl}
                 draft={{
-                    pageTitle: title.value,
-                    pageDescription: description.value,
+                    pageTitle: title.input.value,
+                    pageDescription: description.input.value,
                     metrics: exposedMetrics,
                 }}
             />
