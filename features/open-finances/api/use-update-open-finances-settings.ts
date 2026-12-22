@@ -28,7 +28,9 @@ export const useUpdateOpenFinancesSettings = () => {
             queryClient.invalidateQueries({
                 queryKey: ['open-finances-settings'],
             }),
-        onError: () => {
+        onError: (_, changes) => {
+            // Text fields show their own error and retry next to the draft.
+            if ('pageTitle' in changes || 'pageDescription' in changes) return;
             toast.error('Failed to update open finances settings');
         },
     });

@@ -1,7 +1,7 @@
 'use client';
 
 import { Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,15 +38,19 @@ export function DocumentTypesSettingsCard() {
     const createDocumentType = useCreateDocumentType();
     const updateDocumentType = useUpdateDocumentType();
     const deleteDocumentType = useDeleteDocumentType();
+    const save = editingId ? updateDocumentType : createDocumentType;
+    const saving = useRef(false);
 
     const handleOpenDialog = (docType?: (typeof documentTypes)[0]) => {
         if (docType) {
+            updateDocumentType.reset();
             setEditingId(docType.id);
             setFormData({
                 name: docType.name,
                 description: docType.description || '',
             });
         } else {
+            createDocumentType.reset();
             setEditingId(null);
             setFormData({
                 name: '',
@@ -56,14 +60,10 @@ export function DocumentTypesSettingsCard() {
         setDialogOpen(true);
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        if (!formData.name.trim()) {
-            toast.error('Document type name is required');
-            return;
-        }
-
+    const saveDocumentType = async () => {
+        // A second submit can arrive before the mutation renders as pending.
+        if (saving.current) return;
+        saving.current = true;
         try {
             if (editingId) {
                 await updateDocumentType.mutateAsync({
@@ -78,12 +78,11 @@ export function DocumentTypesSettingsCard() {
 
             setDialogOpen(false);
             refetch();
-        } catch (_error) {
-            toast.error(
-                editingId
-                    ? 'Failed to update document type'
-                    : 'Failed to create document type',
-            );
+        } catch {
+            // The mutation error is shown inline. Keep both controlled fields
+            // intact when React resets the form after the action resolves.
+        } finally {
+            saving.current = false;
         }
     };
 
@@ -124,7 +123,16 @@ export function DocumentTypesSettingsCard() {
                 </p>
             </CardHeader>
             <CardContent className="space-y-4">
-                <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <Dialog
+                    open={dialogOpen}
+                    onOpenChange={(open, details) => {
+                        if (!open && saving.current) {
+                            details.cancel();
+                            return;
+                        }
+                        setDialogOpen(open);
+                    }}
+                >
                     <DialogTrigger
                         render={
                             <Button
@@ -146,11 +154,21 @@ export function DocumentTypesSettingsCard() {
                             </DialogTitle>
                         </DialogHeader>
 
-                        <form onSubmit={handleSubmit} className="space-y-4">
+                        <form
+                            action={saveDocumentType}
+                            onChange={() => {
+                                if (save.isError) save.reset();
+                            }}
+                            className="space-y-4"
+                        >
                             <div>
                                 <Label htmlFor="name">Name *</Label>
                                 <Input
                                     id="name"
+                                    required
+                                    pattern=".*\S.*"
+                                    title="Enter a name that isn’t just spaces."
+                                    disabled={save.isPending}
                                     value={formData.name}
                                     onChange={(e) =>
                                         setFormData({
@@ -166,6 +184,7 @@ export function DocumentTypesSettingsCard() {
                                 <Label htmlFor="description">Description</Label>
                                 <Input
                                     id="description"
+                                    disabled={save.isPending}
                                     value={formData.description}
                                     onChange={(e) =>
                                         setFormData({
@@ -177,15 +196,33 @@ export function DocumentTypesSettingsCard() {
                                 />
                             </div>
 
+                            <span role="status" className="sr-only">
+                                {save.isPending && 'Saving document type…'}
+                            </span>
+                            {save.isError && (
+                                <p
+                                    id="document-type-error"
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {save.error.message}
+                                </p>
+                            )}
                             <Button
                                 type="submit"
                                 variant="secondary"
-                                disabled={
-                                    createDocumentType.isPending ||
-                                    updateDocumentType.isPending
+                                loading={save.isPending}
+                                aria-describedby={
+                                    save.isError
+                                        ? 'document-type-error'
+                                        : undefined
                                 }
                             >
-                                {editingId ? 'Update' : 'Create'}
+                                {save.isError
+                                    ? 'Retry'
+                                    : editingId
+                                      ? 'Update'
+                                      : 'Create'}
                             </Button>
                         </form>
                     </DialogContent>

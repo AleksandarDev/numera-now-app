@@ -2,3 +2,8 @@ onlyBuiltDependencies:
   - '@clerk/shared'
   - esbuild
   - sharp
+
+# Drizzle Kit's legacy loader still pulls in esbuild 0.18. Use the same
+# patched release as Drizzle Kit until it drops @esbuild-kit/esm-loader.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
