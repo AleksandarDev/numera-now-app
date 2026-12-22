@@ -13,31 +13,29 @@ interface GraphWidgetProps {
     config: GraphWidgetConfig;
 }
 
+const ACCUMULATION_TITLES = {
+    none: 'Income and expenses by day',
+    week: 'Income and expenses by week',
+    month: 'Income and expenses by month',
+} as const;
+
+/** Trend: income and expenses over the period. */
 export function GraphWidget({ config }: GraphWidgetProps) {
     const { data, isLoading } = useGetSummary();
+    const accumulation = config.accumulation ?? 'none';
 
-    const chartData = config.dataSource === 'transactions' ? data?.days : [];
-
-    // Apply accumulation if configured
     const processedData = useMemo(() => {
-        if (!chartData || chartData.length === 0) return [];
-
-        const accumulation = config.accumulation ?? 'none';
-        return accumulateData(chartData, accumulation);
-    }, [chartData, config.accumulation]);
+        if (!data?.days || data.days.length === 0) return [];
+        return accumulateData(data.days, accumulation);
+    }, [data?.days, accumulation]);
 
     if (isLoading) {
         return <ChartConfigurableLoading />;
     }
 
-    const title =
-        config.dataSource === 'transactions'
-            ? `Transactions Over Time${config.accumulation && config.accumulation !== 'none' ? ` (${config.accumulation === 'week' ? 'Weekly' : 'Monthly'})` : ''}`
-            : 'Tags Over Time';
-
     return (
         <ChartConfigurable
-            title={title}
+            title={ACCUMULATION_TITLES[accumulation]}
             data={processedData}
             chartType={config.chartType}
             isLoading={isLoading}

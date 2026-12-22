@@ -13,6 +13,7 @@ import {
     RefreshCw,
     RotateCcw,
     Settings2,
+    Sparkles,
     Trash2,
     Undo2,
     Unlink,
@@ -22,10 +23,14 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AuditRecordLink } from '@/features/audit/components/audit-record-link';
 import {
+    AI_READ_VERB,
     type AuditEventLike,
     type AuditFieldChange,
+    type AuditRecordLink as AuditRecordLinkTarget,
     type AuditReferences,
+    type AuditSentence,
     formatAuditEvent,
+    getAuditVerb,
     groupAuditEvents,
     summarizeAuditRequest,
 } from '@/lib/audit-format';
@@ -91,10 +96,12 @@ export const getAuditEventCustomerId = (event: AuditEventLike) => {
     return null;
 };
 
-const ActionIcon = ({ event }: { event: AuditEventLike }) => {
+export const ActionIcon = ({ event }: { event: AuditEventLike }) => {
     const Icon = event.revertedFromEventId
         ? Undo2
-        : (ACTION_ICONS[event.action] ?? Pencil);
+        : getAuditVerb(event) === AI_READ_VERB
+          ? Sparkles
+          : (ACTION_ICONS[event.action] ?? Pencil);
     return (
         <span
             aria-hidden="true"
@@ -103,6 +110,36 @@ const ActionIcon = ({ event }: { event: AuditEventLike }) => {
             <Icon className="size-3.5" />
         </span>
     );
+};
+
+/** An event's sentence, with the record's name linked to the record. */
+export const AuditSentenceText = ({
+    sentence,
+    link,
+}: {
+    sentence: AuditSentence;
+    link: AuditRecordLinkTarget | null;
+}) => {
+    if (sentence.label) {
+        return (
+            <>
+                {`${sentence.resource} ‘`}
+                <AuditRecordLink link={link}>{sentence.label}</AuditRecordLink>
+                {`’ ${sentence.predicate}`}
+            </>
+        );
+    }
+    if (link) {
+        return (
+            <>
+                <AuditRecordLink link={link}>
+                    {sentence.resource}
+                </AuditRecordLink>
+                {` ${sentence.predicate}`}
+            </>
+        );
+    }
+    return <>{sentence.text}</>;
 };
 
 const EventTime = ({ value }: { value: string | Date }) => {
@@ -214,24 +251,10 @@ const AuditEventRow = <T extends AuditEventLike>({
             <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0 break-words text-sm">
-                        {sentence.label ? (
-                            <>
-                                {`${sentence.resource} ‘`}
-                                <AuditRecordLink link={recordLink}>
-                                    {sentence.label}
-                                </AuditRecordLink>
-                                {`’ ${sentence.predicate}`}
-                            </>
-                        ) : recordLink ? (
-                            <>
-                                <AuditRecordLink link={recordLink}>
-                                    {sentence.resource}
-                                </AuditRecordLink>
-                                {` ${sentence.predicate}`}
-                            </>
-                        ) : (
-                            sentence.text
-                        )}
+                        <AuditSentenceText
+                            sentence={sentence}
+                            link={recordLink}
+                        />
                     </p>
                     <EventTime value={event.createdAt} />
                 </div>

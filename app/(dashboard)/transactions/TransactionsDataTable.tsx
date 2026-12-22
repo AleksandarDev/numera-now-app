@@ -3,7 +3,7 @@
 import type { ColumnFiltersState, Updater } from '@tanstack/react-table';
 import { Download, Trash2 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-
 import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
 import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import { useTransactionListFilters } from '@/features/transactions/hooks/use-transaction-list-filters';
 import { columns, type ResponseType } from './columns';
 import { TransactionCard } from './transaction-card';
 import { hasValidationIssues } from './validation';
@@ -32,17 +33,27 @@ export function TransactionsDataTable({
     const transactionsQuery = useGetTransactions();
     const bulkDeleteMutation = useBulkDeleteTransactions();
     const { onOpen } = useOpenTransaction();
+    // Status and "needs attention" filter the loaded rows in place.
+    const { status, attention, filterRows } = useTransactionListFilters();
     // The hook types a split group's status as a plain string; the rows
     // carry the same data the columns expect.
-    const transactions = (transactionsQuery.data ?? []) as ResponseType[];
+    const transactions = useMemo(
+        () => filterRows((transactionsQuery.data ?? []) as ResponseType[]),
+        [transactionsQuery.data, filterRows],
+    );
 
-    // The server-side filters: a change starts again from page 1.
+    // A filter change starts again from page 1.
     const [customerId] = useQueryState('customerId', parseAsString);
     const [accountId] = useQueryState('accountId', parseAsString);
     const period = usePeriod();
-    const pageResetKey = [customerId, accountId, period.from, period.to].join(
-        '|',
-    );
+    const pageResetKey = [
+        customerId,
+        accountId,
+        period.from,
+        period.to,
+        status,
+        attention,
+    ].join('|');
 
     const getRowClassName = (transaction: ResponseType) => {
         const displayStatus =

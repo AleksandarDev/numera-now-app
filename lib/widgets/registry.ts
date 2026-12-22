@@ -1,155 +1,134 @@
-import { Grid3x3, LineChart, PieChart } from 'lucide-react';
+import {
+    BarChart3,
+    BellDot,
+    Grid3x3,
+    History,
+    LineChart,
+    PieChart,
+} from 'lucide-react';
+import {
+    ActivityPreview,
+    AttentionPreview,
+    BreakdownPreview,
+    CashflowPreview,
+    SummaryPreview,
+    TrendPreview,
+} from '@/components/dashboard/widget-previews';
 import { ChartWidget } from '@/components/widgets/chart-widget';
 import { FinancialSummaryWidget } from '@/components/widgets/financial-summary-widget';
 import { GraphWidget } from '@/components/widgets/graph-widget';
+import { MonthlyCashflowWidget } from '@/components/widgets/monthly-cashflow-widget';
+import { NeedsAttentionWidget } from '@/components/widgets/needs-attention-widget';
+import { RecentActivityWidget } from '@/components/widgets/recent-activity-widget';
 import type {
     ChartWidgetConfig,
     FinancialSummaryWidgetConfig,
     GraphWidgetConfig,
+    MonthlyCashflowWidgetConfig,
+    NeedsAttentionWidgetConfig,
+    RecentActivityWidgetConfig,
     WidgetConfig,
     WidgetDefinition,
     WidgetType,
 } from '@/lib/widgets/types';
 
 /**
- * Registry of all official widgets
+ * Registry of all official widgets, in the order "Add widget" lists them.
  */
 const widgetRegistry: Record<WidgetType, WidgetDefinition> = {
     'financial-summary': {
         type: 'financial-summary',
-        name: 'Financial Summary',
+        name: 'Financial summary',
         description:
-            'Displays individual financial summary cards (Balance, Income, or Expenses)',
+            'One figure for the period: cash, income, expenses or net, with its monthly trend.',
         icon: Grid3x3,
         component: FinancialSummaryWidget as WidgetDefinition['component'],
+        preview: SummaryPreview,
         defaultConfig: {
             type: 'financial-summary',
-            summaryType: 'balance',
-            refreshRate: 60,
+            summaryType: 'cash',
         } as Omit<FinancialSummaryWidgetConfig, 'id'>,
         configSchema: {
             fields: [
                 {
                     name: 'summaryType',
-                    label: 'Summary Type',
+                    label: 'Figure',
                     type: 'select',
                     options: [
-                        { label: 'Balance', value: 'balance' },
+                        { label: 'Cash', value: 'cash' },
                         { label: 'Income', value: 'income' },
                         { label: 'Expenses', value: 'expenses' },
+                        { label: 'Net', value: 'net' },
                     ],
-                    defaultValue: 'balance',
+                    defaultValue: 'cash',
                     description:
-                        'Which financial summary to display in this widget',
+                        'Cash is the balance at the end of the period; the others are totals for the period.',
                 },
                 {
                     name: 'accountId',
                     label: 'Account',
                     type: 'account',
                     description:
-                        'Optional account to filter. Leave empty for total.',
-                },
-                {
-                    name: 'refreshRate',
-                    label: 'Refresh Rate (seconds)',
-                    type: 'number',
-                    defaultValue: 60,
-                    description: 'How often the widget data should refresh',
+                        'Optional. For Cash, pick your bank account or its group; empty adds up every asset account.',
                 },
             ],
         },
     },
-    graph: {
-        type: 'graph',
-        name: 'Graph',
+    'monthly-cashflow': {
+        type: 'monthly-cashflow',
+        name: 'Monthly cashflow',
         description:
-            'Displays line, area, or bar charts with configurable data source',
-        icon: LineChart,
-        component: GraphWidget as WidgetDefinition['component'],
+            'Income and expenses side by side for each month, with the net as a line.',
+        icon: BarChart3,
+        component: MonthlyCashflowWidget as WidgetDefinition['component'],
+        preview: CashflowPreview,
         defaultConfig: {
-            type: 'graph',
-            dataSource: 'transactions',
-            chartType: 'area',
-            refreshRate: 60,
+            type: 'monthly-cashflow',
+            colSpan: 3,
+        } as Omit<MonthlyCashflowWidgetConfig, 'id'>,
+    },
+    'needs-attention': {
+        type: 'needs-attention',
+        name: 'Needs attention',
+        description:
+            'Payees without a customer, missing documents and drafts, each linked to the list.',
+        icon: BellDot,
+        component: NeedsAttentionWidget as WidgetDefinition['component'],
+        preview: AttentionPreview,
+        defaultConfig: {
+            type: 'needs-attention',
+        } as Omit<NeedsAttentionWidgetConfig, 'id'>,
+    },
+    'recent-activity': {
+        type: 'recent-activity',
+        name: 'Recent activity',
+        description: 'The latest eight changes, from the audit log.',
+        icon: History,
+        component: RecentActivityWidget as WidgetDefinition['component'],
+        preview: ActivityPreview,
+        defaultConfig: {
+            type: 'recent-activity',
             colSpan: 2,
-        } as Omit<GraphWidgetConfig, 'id'>,
-        configSchema: {
-            fields: [
-                {
-                    name: 'dataSource',
-                    label: 'Data Source',
-                    type: 'select',
-                    options: [
-                        { label: 'Transactions', value: 'transactions' },
-                        { label: 'Tags', value: 'tags' },
-                    ],
-                    defaultValue: 'transactions',
-                    description: 'Which data to visualize',
-                },
-                {
-                    name: 'chartType',
-                    label: 'Chart Type',
-                    type: 'select',
-                    options: [
-                        { label: 'Area', value: 'area' },
-                        { label: 'Bar', value: 'bar' },
-                        { label: 'Line', value: 'line' },
-                    ],
-                    defaultValue: 'area',
-                    description: 'The type of chart to display',
-                },
-                {
-                    name: 'accumulation',
-                    label: 'Accumulation',
-                    type: 'select',
-                    options: [
-                        { label: 'None (Daily)', value: 'none' },
-                        { label: 'Weekly', value: 'week' },
-                        { label: 'Monthly', value: 'month' },
-                    ],
-                    defaultValue: 'none',
-                    description: 'How to accumulate values over time',
-                },
-                {
-                    name: 'refreshRate',
-                    label: 'Refresh Rate (seconds)',
-                    type: 'number',
-                    defaultValue: 60,
-                    description: 'How often the widget data should refresh',
-                },
-            ],
-        },
+        } as Omit<RecentActivityWidgetConfig, 'id'>,
     },
     chart: {
         type: 'chart',
-        name: 'Chart',
+        name: 'Breakdown',
         description:
-            'Displays pie, radar, or radial charts with configurable data source',
+            'Spending by tag for the period, as a pie, radar or radial chart.',
         icon: PieChart,
         component: ChartWidget as WidgetDefinition['component'],
+        preview: BreakdownPreview,
         defaultConfig: {
             type: 'chart',
-            dataSource: 'tags',
             chartType: 'pie',
-            refreshRate: 60,
             colSpan: 2,
         } as Omit<ChartWidgetConfig, 'id'>,
         configSchema: {
             fields: [
                 {
-                    name: 'dataSource',
-                    label: 'Data Source',
-                    type: 'select',
-                    options: [
-                        { label: 'Transactions', value: 'transactions' },
-                        { label: 'Tags', value: 'tags' },
-                    ],
-                    defaultValue: 'tags',
-                    description: 'Which data to visualize',
-                },
-                {
                     name: 'chartType',
-                    label: 'Chart Type',
+                    label: 'Chart type',
                     type: 'select',
                     options: [
                         { label: 'Pie', value: 'pie' },
@@ -157,14 +136,46 @@ const widgetRegistry: Record<WidgetType, WidgetDefinition> = {
                         { label: 'Radial', value: 'radial' },
                     ],
                     defaultValue: 'pie',
-                    description: 'The type of chart to display',
+                },
+            ],
+        },
+    },
+    graph: {
+        type: 'graph',
+        name: 'Trend',
+        description:
+            'Income and expenses over the period, by day, week or month.',
+        icon: LineChart,
+        component: GraphWidget as WidgetDefinition['component'],
+        preview: TrendPreview,
+        defaultConfig: {
+            type: 'graph',
+            chartType: 'area',
+            colSpan: 2,
+        } as Omit<GraphWidgetConfig, 'id'>,
+        configSchema: {
+            fields: [
+                {
+                    name: 'chartType',
+                    label: 'Chart type',
+                    type: 'select',
+                    options: [
+                        { label: 'Area', value: 'area' },
+                        { label: 'Bar', value: 'bar' },
+                        { label: 'Line', value: 'line' },
+                    ],
+                    defaultValue: 'area',
                 },
                 {
-                    name: 'refreshRate',
-                    label: 'Refresh Rate (seconds)',
-                    type: 'number',
-                    defaultValue: 60,
-                    description: 'How often the widget data should refresh',
+                    name: 'accumulation',
+                    label: 'Group by',
+                    type: 'select',
+                    options: [
+                        { label: 'Day', value: 'none' },
+                        { label: 'Week', value: 'week' },
+                        { label: 'Month', value: 'month' },
+                    ],
+                    defaultValue: 'none',
                 },
             ],
         },
@@ -190,6 +201,24 @@ export function getWidgetDefinition(
 }
 
 /**
+ * What a placed widget is called in edit mode: a summary goes by its figure
+ * ("Cash", "Net"), since a dashboard usually has several.
+ */
+export function getWidgetLabel(widget: WidgetConfig): string {
+    const definition = getWidgetDefinition(widget.type);
+    if (!definition) return 'Widget';
+    if (widget.type === 'financial-summary') {
+        const figure = definition.configSchema?.fields
+            .find((field) => field.name === 'summaryType')
+            ?.options?.find(
+                (option) => option.value === (widget.summaryType ?? 'cash'),
+            );
+        if (figure) return figure.label;
+    }
+    return definition.name;
+}
+
+/**
  * Create a new widget instance with default configuration
  */
 export function createWidgetInstance(type: WidgetType): WidgetConfig {
@@ -207,6 +236,41 @@ export function createWidgetInstance(type: WidgetType): WidgetConfig {
 /**
  * Generate a unique widget ID
  */
-function generateWidgetId(): string {
+export function generateWidgetId(): string {
     return `widget-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * The layout new dashboards start with, and Reset returns to: the four key
+ * figures, then monthly cashflow beside what needs attention, then spending
+ * by tag beside recent activity. Saved layouts keep their own.
+ */
+export function createDefaultWidgets(): WidgetConfig[] {
+    const summary = (
+        summaryType: FinancialSummaryWidgetConfig['summaryType'],
+    ): FinancialSummaryWidgetConfig => ({
+        id: generateWidgetId(),
+        type: 'financial-summary',
+        summaryType,
+    });
+
+    return [
+        summary('cash'),
+        summary('income'),
+        summary('expenses'),
+        summary('net'),
+        {
+            id: generateWidgetId(),
+            type: 'monthly-cashflow',
+            colSpan: 3,
+        },
+        { id: generateWidgetId(), type: 'needs-attention' },
+        {
+            id: generateWidgetId(),
+            type: 'chart',
+            chartType: 'pie',
+            colSpan: 2,
+        },
+        { id: generateWidgetId(), type: 'recent-activity', colSpan: 2 },
+    ];
 }

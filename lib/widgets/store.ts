@@ -1,80 +1,23 @@
 'use client';
 
 import { create } from 'zustand';
-import { createWidgetInstance } from './registry';
-import type {
-    ChartWidgetConfig,
-    DashboardLayout,
-    FinancialSummaryWidgetConfig,
-    GraphWidgetConfig,
-    WidgetConfig,
-    WidgetType,
-} from './types';
+import { createDefaultWidgets, createWidgetInstance } from './registry';
+import type { DashboardLayout, WidgetConfig, WidgetType } from './types';
 
 interface DashboardStore extends DashboardLayout {
-    addWidget: (type: WidgetType) => void;
+    addWidget: (type: WidgetType) => WidgetConfig;
     removeWidget: (id: string) => void;
     updateWidget: (id: string, config: Partial<WidgetConfig>) => void;
     reorderWidgets: (newOrder: WidgetConfig[]) => void;
     resetToDefault: () => void;
     setWidgets: (widgets: WidgetConfig[]) => void;
+    /** False until the saved layout (or the default, for a new user) is in. */
     isInitialized: boolean;
     setInitialized: (initialized: boolean) => void;
     isEditMode: boolean;
+    setEditMode: (isEditMode: boolean) => void;
     toggleEditMode: () => void;
 }
-
-/**
- * Helper function to generate a unique widget ID
- */
-function generateWidgetId(): string {
-    return `widget-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-/**
- * Default dashboard layout with new modular widgets
- */
-const defaultLayout: DashboardLayout = {
-    widgets: [
-        // Financial Summary Cards - one for each type
-        {
-            id: generateWidgetId(),
-            type: 'financial-summary',
-            refreshRate: 60,
-            summaryType: 'balance',
-        } as FinancialSummaryWidgetConfig,
-        {
-            id: generateWidgetId(),
-            type: 'financial-summary',
-            refreshRate: 60,
-            summaryType: 'income',
-        } as FinancialSummaryWidgetConfig,
-        {
-            id: generateWidgetId(),
-            type: 'financial-summary',
-            refreshRate: 60,
-            summaryType: 'expenses',
-        } as FinancialSummaryWidgetConfig,
-        // Graph Widget - for line/area/bar charts
-        {
-            id: generateWidgetId(),
-            type: 'graph',
-            refreshRate: 60,
-            dataSource: 'transactions',
-            chartType: 'area',
-            colSpan: 2,
-        } as GraphWidgetConfig,
-        // Chart Widget - for pie/radar/radial charts
-        {
-            id: generateWidgetId(),
-            type: 'chart',
-            refreshRate: 60,
-            dataSource: 'tags',
-            chartType: 'pie',
-            colSpan: 2,
-        } as ChartWidgetConfig,
-    ],
-};
 
 /**
  * Dashboard store for managing widget layout and configuration
@@ -82,7 +25,7 @@ const defaultLayout: DashboardLayout = {
  * via the DashboardSync component.
  */
 export const useDashboardStore = create<DashboardStore>()((set) => ({
-    widgets: defaultLayout.widgets,
+    widgets: createDefaultWidgets(),
     isInitialized: false,
     isEditMode: false,
 
@@ -90,6 +33,8 @@ export const useDashboardStore = create<DashboardStore>()((set) => ({
         set({
             widgets,
         }),
+
+    setEditMode: (isEditMode) => set({ isEditMode }),
 
     toggleEditMode: () =>
         set((state) => ({
@@ -101,13 +46,13 @@ export const useDashboardStore = create<DashboardStore>()((set) => ({
             isInitialized: initialized,
         }),
 
-    addWidget: (type) =>
+    addWidget: (type) => {
+        const widget = createWidgetInstance(type);
         set((state) => ({
-            widgets: [
-                ...state.widgets,
-                createWidgetInstance(type),
-            ] as WidgetConfig[],
-        })),
+            widgets: [...state.widgets, widget],
+        }));
+        return widget;
+    },
 
     removeWidget: (id) =>
         set((state) => ({
@@ -128,41 +73,6 @@ export const useDashboardStore = create<DashboardStore>()((set) => ({
 
     resetToDefault: () =>
         set({
-            widgets: [
-                {
-                    id: generateWidgetId(),
-                    type: 'financial-summary',
-                    refreshRate: 60,
-                    summaryType: 'balance',
-                } as FinancialSummaryWidgetConfig,
-                {
-                    id: generateWidgetId(),
-                    type: 'financial-summary',
-                    refreshRate: 60,
-                    summaryType: 'income',
-                } as FinancialSummaryWidgetConfig,
-                {
-                    id: generateWidgetId(),
-                    type: 'financial-summary',
-                    refreshRate: 60,
-                    summaryType: 'expenses',
-                } as FinancialSummaryWidgetConfig,
-                {
-                    id: generateWidgetId(),
-                    type: 'graph',
-                    refreshRate: 60,
-                    dataSource: 'transactions',
-                    chartType: 'area',
-                    colSpan: 2,
-                } as GraphWidgetConfig,
-                {
-                    id: generateWidgetId(),
-                    type: 'chart',
-                    refreshRate: 60,
-                    dataSource: 'tags',
-                    chartType: 'pie',
-                    colSpan: 2,
-                } as ChartWidgetConfig,
-            ],
+            widgets: createDefaultWidgets(),
         }),
 }));

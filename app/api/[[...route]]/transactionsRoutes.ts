@@ -47,6 +47,7 @@ import {
     getReconcileBlockers,
     getStatusChangeError,
 } from '@/lib/status-transition';
+import { countAttention } from '@/lib/transaction-attention';
 import {
     createTransactionRestorePatch,
     createTransactionSoftDeletePatch,
@@ -567,6 +568,36 @@ const app = new Hono()
 
         return ctx.json({ data });
     })
+    .get(
+        '/attention',
+        zValidator(
+            'query',
+            z.object({
+                from: z.string().optional(),
+                to: z.string().optional(),
+            }),
+        ),
+        clerkMiddleware(),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            const { from, to } = ctx.req.valid('query');
+
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            // The same rows and rules as the Transactions list, whose
+            // "Needs attention" filters these counts link to. Document
+            // checks use the server's own required-document counts.
+            const rows = await listTransactions({
+                userId: auth.userId,
+                from,
+                to,
+            });
+
+            return ctx.json({ data: countAttention(rows) });
+        },
+    )
     .get(
         '/suggested-accounts',
         zValidator(

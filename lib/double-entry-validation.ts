@@ -5,7 +5,7 @@
  * operations based on account classes and normal balance rules.
  */
 
-import { type AccountClass, NORMAL_BALANCES } from './accounting';
+import { type AccountClass, NORMAL_BALANCES } from './accounting.ts';
 
 /**
  * Validation severity levels

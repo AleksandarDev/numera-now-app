@@ -167,6 +167,11 @@ test('inferAuditAction maps common mutation routes', () => {
     assert.equal(inferAuditAction('DELETE', '/api/documents/doc_1'), 'delete');
     assert.equal(inferAuditAction('POST', '/api/documents/doc_1/link'), 'link');
     assert.equal(inferAuditAction('POST', '/api/stripe/sync'), 'sync');
+    // "Read with AI" fills in a document; it creates nothing.
+    assert.equal(
+        inferAuditAction('POST', '/api/documents/doc_1/extract'),
+        'update',
+    );
 });
 
 test('buildMutationAuditEvents creates operation and record events', () => {

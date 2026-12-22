@@ -1,24 +1,29 @@
 /**
- * Saved dashboards can still hold the two legacy widgets, "Financial
- * Summary (Legacy)" (`data-grid`) and "Analytics Charts (Legacy)"
- * (`data-charts`). The server rewrites them once, on read, into the widgets
- * that replaced them, in the same place in the layout:
+ * Saved dashboards can still hold widgets from before the redesign. The
+ * server rewrites them once, on read, into what replaced them, in the same
+ * place in the layout:
  *
- * - `data-grid` → one `financial-summary` card per summary it showed
- * - `data-charts` → a daily transactions `graph` and a spending-by-tag
- *   `chart`, the same data the legacy pair showed
+ * - "Financial Summary (Legacy)" (`data-grid`) → one `financial-summary`
+ *   card per summary it showed
+ * - "Analytics Charts (Legacy)" (`data-charts`) → a daily transactions
+ *   `graph` and a spending-by-tag `chart`, the same data the pair showed
+ * - a "Balance" summary card (`summaryType: 'balance'`) → Net, or Cash when
+ *   it had an account (see `migrateBalanceCard`)
  *
  * Pure and dependency-free, so it is tested directly.
  */
 
 type SavedWidget = { id: string; type: string; [key: string]: unknown };
 
-const SUMMARY_TYPES = ['balance', 'income', 'expenses'] as const;
-const SUMMARY_FLAGS = {
-    balance: 'showBalance',
-    income: 'showIncome',
-    expenses: 'showExpenses',
-} as const;
+/**
+ * The legacy grid's cards and what each is now. Its "Balance" was income
+ * minus expenses for the period, which is Net.
+ */
+const LEGACY_SUMMARIES = [
+    { flag: 'showBalance', summaryType: 'net' },
+    { flag: 'showIncome', summaryType: 'income' },
+    { flag: 'showExpenses', summaryType: 'expenses' },
+] as const;
 const GRAPH_TYPES = ['area', 'bar', 'line'];
 const PIE_TYPES = ['pie', 'radar', 'radial'];
 
@@ -32,12 +37,12 @@ const refreshRateOf = (widget: SavedWidget) =>
     typeof widget.refreshRate === 'number' ? widget.refreshRate : 60;
 
 function migrateDataGrid(widget: SavedWidget): SavedWidget[] {
-    const shown = SUMMARY_TYPES.filter(
-        (summary) => widget[SUMMARY_FLAGS[summary]] !== false,
+    const shown = LEGACY_SUMMARIES.filter(
+        (summary) => widget[summary.flag] !== false,
     );
     // A widget that hid every card still rendered all three.
-    const summaries = shown.length > 0 ? shown : SUMMARY_TYPES;
-    return summaries.map((summaryType) => ({
+    const summaries = shown.length > 0 ? shown : LEGACY_SUMMARIES;
+    return summaries.map(({ summaryType }) => ({
         id: `${widget.id}-${summaryType}`,
         type: 'financial-summary',
         refreshRate: refreshRateOf(widget),
@@ -72,6 +77,23 @@ function migrateDataCharts(widget: SavedWidget): SavedWidget[] {
     ];
 }
 
+const isBalanceCard = (widget: SavedWidget) =>
+    widget.type === 'financial-summary' && widget.summaryType === 'balance';
+
+/**
+ * The "Balance" card showed, for the period, income minus expenses, or
+ * with an account picked, that account's debits minus credits (the other
+ * way round for credit-normal accounts). Without an account that is Net.
+ * With one it becomes Cash for the same account: its "this period" line is
+ * that movement, and the headline is the account's balance. Everything
+ * else about the card stays.
+ */
+function migrateBalanceCard(widget: SavedWidget): SavedWidget {
+    const hasAccount =
+        typeof widget.accountId === 'string' && widget.accountId !== '';
+    return { ...widget, summaryType: hasAccount ? 'cash' : 'net' };
+}
+
 /**
  * Returns the layout with legacy widgets replaced, and whether anything
  * changed (so the caller saves only when it must). Entries that aren't
@@ -98,6 +120,9 @@ export function migrateLegacyWidgets(widgets: unknown): {
         } else if (widget.type === 'data-charts') {
             changed = true;
             migrated.push(...migrateDataCharts(widget));
+        } else if (isBalanceCard(widget)) {
+            changed = true;
+            migrated.push(migrateBalanceCard(widget));
         } else {
             migrated.push(widget);
         }

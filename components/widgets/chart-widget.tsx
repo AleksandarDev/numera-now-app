@@ -11,10 +11,9 @@ interface ChartWidgetProps {
     config: ChartWidgetConfig;
 }
 
+/** Breakdown: spending by tag over the period. */
 export function ChartWidget({ config }: ChartWidgetProps) {
     const { data, isLoading } = useGetSummary();
-
-    const chartData = config.dataSource === 'tags' ? data?.tags : [];
 
     if (isLoading) {
         return <PieChartConfigurableLoading />;
@@ -22,12 +21,8 @@ export function ChartWidget({ config }: ChartWidgetProps) {
 
     return (
         <PieChartConfigurable
-            title={
-                config.dataSource === 'transactions'
-                    ? 'Transactions Distribution'
-                    : 'Tags Distribution'
-            }
-            data={chartData}
+            title="Spending by tag"
+            data={data?.tags}
             chartType={config.chartType}
             isLoading={isLoading}
         />

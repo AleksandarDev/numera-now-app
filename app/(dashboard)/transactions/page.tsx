@@ -23,8 +23,14 @@ import {
 import { useGetAccount } from '@/features/accounts/api/use-get-account';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
 import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import {
+    NeedsAttentionToggle,
+    TransactionStatusFilter,
+} from '@/features/transactions/components/transaction-list-filters';
 import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
+import { useTransactionListFilters } from '@/features/transactions/hooks/use-transaction-list-filters';
+import type { ResponseType } from './columns';
 import { TransactionsDataTable } from './TransactionsDataTable';
 
 export default function TransactionsPage() {
@@ -34,6 +40,7 @@ export default function TransactionsPage() {
         parseAsString,
     );
     const [accountId, setAccountId] = useQueryState('accountId', parseAsString);
+    const listFilters = useTransactionListFilters();
     const transactionsQuery = useGetTransactions();
     // Both are already loaded by the filter pickers.
     const customersQuery = useGetCustomers();
@@ -43,7 +50,9 @@ export default function TransactionsPage() {
     const router = useRouter();
 
     const exportTransactions = (format: 'csv' | 'md') => {
-        const transactions = transactionsQuery.data || [];
+        const transactions = listFilters.filterRows(
+            (transactionsQuery.data || []) as ResponseType[],
+        );
         const payeeFilter = columnFilters.find(
             (filter) => filter.id === 'payeeCustomerName',
         )?.value;
@@ -99,12 +108,28 @@ export default function TransactionsPage() {
                   onRemove: () => void setAccountId(null),
               }
             : null,
+        listFilters.statusLabel
+            ? {
+                  id: 'status',
+                  label: `Status: ${listFilters.statusLabel}`,
+                  onRemove: () => void listFilters.setStatus(null),
+              }
+            : null,
+        listFilters.attentionLabel
+            ? {
+                  id: 'attention',
+                  label: listFilters.attentionLabel,
+                  onRemove: () => void listFilters.setAttention(null),
+              }
+            : null,
     ].filter((chip) => chip !== null);
 
     const clearFilters = () => {
         setColumnFilters([]);
         void setCustomerId(null);
         void setAccountId(null);
+        void listFilters.setStatus(null);
+        void listFilters.setAttention(null);
     };
 
     return (
@@ -184,6 +209,8 @@ export default function TransactionsPage() {
                                     />
                                     <CustomerFilter />
                                     <AccountFilter />
+                                    <TransactionStatusFilter />
+                                    <NeedsAttentionToggle />
                                     <DateFilter />
                                 </div>
                             }

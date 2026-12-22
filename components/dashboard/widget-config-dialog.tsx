@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccountSelect } from '@/components/account-select';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,13 +36,19 @@ export function WidgetConfigDialog({
     open,
     onOpenChange,
 }: WidgetConfigDialogProps) {
-    const { updateWidget } = useDashboardStore();
+    const updateWidget = useDashboardStore((state) => state.updateWidget);
     const definition = getWidgetDefinition(widget.type);
     const [config, setConfig] = useState(widget);
 
-    if (!definition?.configSchema) {
+    // Start from the widget as it is now each time the dialog opens.
+    useEffect(() => {
+        if (open) setConfig(widget);
+    }, [open, widget]);
+
+    if (!definition) {
         return null;
     }
+    const fields = definition.configSchema?.fields ?? [];
 
     const handleSave = () => {
         updateWidget(widget.id, config);
@@ -78,44 +84,31 @@ export function WidgetConfigDialog({
                 </DialogHeader>
 
                 <div className="space-y-4 py-4">
-                    {/* Grid Width Option - shown for new widgets */}
-                    {(config.type === 'graph' ||
-                        config.type === 'chart' ||
-                        config.type === 'financial-summary') && (
-                        <div className="grid gap-2">
-                            <Label htmlFor="colSpan">Grid Width</Label>
-                            <Select
-                                value={String(config.colSpan ?? 1)}
-                                onValueChange={(val) =>
-                                    handleFieldChange('colSpan', Number(val))
-                                }
-                            >
-                                <SelectTrigger id="colSpan">
-                                    <SelectValue placeholder="Select width" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="1">
-                                        1 Column (Small)
-                                    </SelectItem>
-                                    <SelectItem value="2">
-                                        2 Columns (Medium)
-                                    </SelectItem>
-                                    <SelectItem value="3">
-                                        3 Columns (Large)
-                                    </SelectItem>
-                                    <SelectItem value="4">
-                                        4 Columns (Full Width)
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
-                                Adjust how much space this widget takes in the
-                                grid
-                            </p>
-                        </div>
-                    )}
+                    <div className="grid gap-2">
+                        <Label htmlFor="colSpan">Width</Label>
+                        <Select
+                            value={String(config.colSpan ?? 1)}
+                            onValueChange={(val) =>
+                                handleFieldChange('colSpan', Number(val))
+                            }
+                        >
+                            <SelectTrigger id="colSpan">
+                                <SelectValue placeholder="Select width" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="1">1 column</SelectItem>
+                                <SelectItem value="2">2 columns</SelectItem>
+                                <SelectItem value="3">3 columns</SelectItem>
+                                <SelectItem value="4">Full width</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                            How much of the row the widget takes on wide
+                            screens. Phones show one widget per row.
+                        </p>
+                    </div>
 
-                    {definition.configSchema.fields.map((field) => {
+                    {fields.map((field) => {
                         const value = getConfigValue(field.name);
 
                         return (

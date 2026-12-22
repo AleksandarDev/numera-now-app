@@ -88,6 +88,11 @@ export const inferAuditAction = (method: string, path: string): AuditAction => {
         return 'unlink';
     }
 
+    // "Read with AI" fills in a document's details; it creates nothing.
+    if (segments[0] === 'documents' && segments[2] === 'extract') {
+        return 'update';
+    }
+
     if (segments[0] === 'transactions') {
         if (segments[1] === 'bulk-create') return 'import';
         if (segments[2] === 'split') return 'update';
