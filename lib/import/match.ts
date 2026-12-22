@@ -257,6 +257,20 @@ export type CustomerMatch = {
     matchedBy: 'iban' | 'name';
 };
 
+/** Names to compare, worked out once per customer: matching runs per payee. */
+const comparableNames = new WeakMap<CustomerCandidate, string[]>();
+
+function getComparableNames(customer: CustomerCandidate): string[] {
+    let names = comparableNames.get(customer);
+    if (!names) {
+        names = [customer.name, customer.friendlyName]
+            .map(normalizeName)
+            .filter(Boolean);
+        comparableNames.set(customer, names);
+    }
+    return names;
+}
+
 /**
  * The customer a row's payee is: by IBAN first, then by name. A name
  * matches when it's the same once normalised, or when the payee starts with
@@ -286,9 +300,7 @@ export function matchCustomer(
 
     let best: { customer: CustomerCandidate; length: number } | null = null;
     for (const customer of customers) {
-        for (const name of [customer.name, customer.friendlyName]) {
-            const normalized = normalizeName(name);
-            if (!normalized) continue;
+        for (const normalized of getComparableNames(customer)) {
             const matches =
                 normalized === payee ||
                 (normalized.length >= 4 && payee.startsWith(`${normalized} `));

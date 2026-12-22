@@ -18,6 +18,7 @@ export const useCreateAccount = () => {
         onSuccess: () => {
             toast.success('Account created');
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
+            queryClient.invalidateQueries({ queryKey: ['onboarding'] });
         },
         onError: (err) => {
             console.error(err);

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import { auditEvents, customerIbans, customers } from '@/db/schema';
 import { type AuditAction, writeAuditEvent } from '@/lib/audit';
+import { getAuditRequestId } from '@/lib/audit-hono';
 import {
     createCustomerIbanRestorePatch,
     createCustomerIbanSoftDeletePatch,
@@ -31,12 +32,17 @@ import {
     getAuth,
     getFinanceRouteSource,
 } from '@/lib/finance-route-auth';
+import type { PayeeCandidate } from '@/lib/payee-candidates';
 import { enrichAuditEvents } from '@/lib/services/audit-events';
 import { prepareCustomerWriteValues } from '@/lib/services/customer-profile';
 import {
     getCustomerSummary,
     listCustomers,
 } from '@/lib/services/finance-entities';
+import {
+    createCustomersFromPayees,
+    listPayeeGroups,
+} from '@/lib/services/payee-customers';
 
 type DeletedMode = 'include' | 'only';
 
@@ -698,6 +704,62 @@ const app = new Hono()
             });
 
             return ctx.json({ data });
+        },
+    )
+    // Payees in the transactions that could become customers.
+    .get('/payee-candidates', clerkMiddleware(), async (ctx) => {
+        const auth = getAuth(ctx);
+
+        if (!auth?.userId) {
+            return ctx.json({ error: 'Unauthorized.' }, 401);
+        }
+
+        const groups = await listPayeeGroups(auth.userId);
+        const data: PayeeCandidate[] = groups.map(
+            ({ transactions: _transactions, ...candidate }) => candidate,
+        );
+
+        return ctx.json({ data });
+    })
+    .post(
+        '/from-payees',
+        clerkMiddleware(),
+        zValidator(
+            'json',
+            z.object({
+                // Keys from `/payee-candidates`.
+                payees: z.array(z.string().min(1)).min(1).max(2000),
+            }),
+        ),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            const { payees } = ctx.req.valid('json');
+
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const result = await createCustomersFromPayees({
+                userId: auth.userId,
+                payees,
+                requestId: getAuditRequestId(ctx),
+            });
+
+            if (!result.ok) {
+                return ctx.json(
+                    {
+                        error: 'These payees have changed since the list was loaded. Check it and try again.',
+                    },
+                    409,
+                );
+            }
+
+            return ctx.json({
+                data: {
+                    customers: result.customers,
+                    linkedTransactionCount: result.linkedTransactionCount,
+                },
+            });
         },
     )
     .get(

@@ -1,11 +1,12 @@
 'use client';
 
 import type { ColumnFiltersState } from '@tanstack/react-table';
-import { Building2, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { Building2, Plus, Trash2, TriangleAlert, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DataTable } from '@/components/data-table';
 import { DataTableSearch } from '@/components/data-table-search';
+import { EmptyState } from '@/components/empty-state';
 import { PageHeader, PageShell } from '@/components/shell/page-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useBulkDeleteCustomers } from '@/features/customers/api/use-bulk-delete-customers';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
 import { CustomerAvatar } from '@/features/customers/components/customer-avatar';
+import {
+    CreateFromPayeesButton,
+    PayeesBanner,
+} from '@/features/customers/components/customers-from-payees';
 import { useCustomerHref } from '@/features/customers/hooks/use-customer-href';
 import { useNewCustomer } from '@/features/customers/hooks/use-new-customer';
 import { ActionsCell, columns, type ResponseType } from './columns';
@@ -59,6 +64,7 @@ const CustomersPage = () => {
     const customerHref = useCustomerHref();
     const customersQuery = useGetCustomers();
     const bulkDeleteMutation = useBulkDeleteCustomers();
+    const hasNoCustomers = customersQuery.data?.length === 0;
 
     return (
         <PageShell>
@@ -75,6 +81,7 @@ const CustomersPage = () => {
                     </Button>
                 }
             />
+            {customersQuery.data && !hasNoCustomers && <PayeesBanner />}
             <Card>
                 <CardContent className="pt-2">
                     <DataTable
@@ -91,6 +98,27 @@ const CustomersPage = () => {
                         renderCard={(row) => (
                             <CustomerCard customer={row.original} />
                         )}
+                        emptyState={
+                            hasNoCustomers ? (
+                                <EmptyState
+                                    icon={Users}
+                                    title="No customers yet"
+                                    description="Customers are the companies and people you pay or get paid by. Link transactions to them to see totals for each one."
+                                    action={
+                                        <div className="flex flex-wrap justify-center gap-3">
+                                            <CreateFromPayeesButton />
+                                            <Button
+                                                variant="secondary"
+                                                onClick={newCustomer.onOpen}
+                                            >
+                                                <Plus className="mr-2 size-4" />
+                                                Add new
+                                            </Button>
+                                        </div>
+                                    }
+                                />
+                            ) : undefined
+                        }
                         columnFilters={columnFilters}
                         onColumnFiltersChange={setColumnFilters}
                         toolbar={

@@ -36,6 +36,9 @@ export const useBulkDeleteCustomers = () => {
         onSuccess: (data, request) => {
             const refresh = () => {
                 queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({
+                    queryKey: ['payee-candidates'],
+                });
                 queryClient.invalidateQueries({ queryKey: ['summary'] });
             };
             refresh();

@@ -176,6 +176,7 @@ export const useCreateUnifiedTransaction = (
             toast.success('Transaction created');
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
+            queryClient.invalidateQueries({ queryKey: ['onboarding'] });
 
             // Extract the transaction ID from the response
             // For single transactions, data.data is the transaction object

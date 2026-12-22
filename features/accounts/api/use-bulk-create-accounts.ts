@@ -18,6 +18,7 @@ export const useBulkCreateAccounts = () => {
         mutationFn: async (json) => {
             const response = await client.api.accounts['bulk-create'].$post({
                 json,
+                query: {},
             });
             if (!response.ok) {
                 throw new Error('Failed to create accounts.');
@@ -28,6 +29,7 @@ export const useBulkCreateAccounts = () => {
             toast.success('Accounts created');
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
             queryClient.invalidateQueries({ queryKey: ['summary'] });
+            queryClient.invalidateQueries({ queryKey: ['onboarding'] });
         },
         onError: () => {
             toast.error('Failed to create accounts');

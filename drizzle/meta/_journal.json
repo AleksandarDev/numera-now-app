@@ -372,6 +372,13 @@
       "when": 1797851330414,
       "tag": "0052_documents_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797943351842,
+      "tag": "0053_onboarding",
+      "breakpoints": true
     }
   ]
 }

@@ -201,6 +201,15 @@ test('audit route inference resolves resource type and path ids', () => {
         inferAuditResourceId('/api/customers/cus_1', undefined, 'req_1'),
         'cus_1',
     );
+    // An action on the collection, not a customer called "from-payees".
+    assert.equal(
+        inferAuditResourceId(
+            '/api/customers/from-payees',
+            { data: { customers: [{ id: 'cus_1' }] } },
+            'req_1',
+        ),
+        'operation:req_1',
+    );
 });
 
 test('buildMutationAuditEvents skips read-only POST routes', () => {

@@ -39,6 +39,8 @@ const app = new Hono()
                     // Whether ANTHROPIC_API_KEY is set; the switch is
                     // hidden without it.
                     aiDocumentExtractionAvailable: isAiExtractionConfigured(),
+                    bookkeepingModeConfirmedAt: null,
+                    onboardingDismissedAt: null,
                 },
             });
         }
@@ -73,6 +75,8 @@ const app = new Hono()
                 // Turning this on agrees to send document contents to
                 // Anthropic.
                 aiDocumentExtraction: z.boolean().optional(),
+                // Hides the setup checklist, or brings it back.
+                onboardingDismissed: z.boolean().optional(),
             }),
         ),
         async (ctx) => {
@@ -100,10 +104,20 @@ const app = new Hono()
                 requiredDocumentTypeIds?: string;
                 defaultCustomerCountry?: string | null;
                 aiDocumentExtraction?: boolean;
+                bookkeepingModeConfirmedAt?: Date;
+                onboardingDismissedAt?: Date | null;
             } = {};
 
             if (values.doubleEntryMode !== undefined) {
                 updateValues.doubleEntryMode = values.doubleEntryMode;
+                // Sending the mode is choosing it, also when it stays the same.
+                updateValues.bookkeepingModeConfirmedAt = new Date();
+            }
+
+            if (values.onboardingDismissed !== undefined) {
+                updateValues.onboardingDismissedAt = values.onboardingDismissed
+                    ? new Date()
+                    : null;
             }
 
             if (values.autoDraftToPending !== undefined) {
@@ -170,6 +184,10 @@ const app = new Hono()
                             values.defaultCustomerCountry ?? null,
                         aiDocumentExtraction:
                             values.aiDocumentExtraction ?? false,
+                        bookkeepingModeConfirmedAt:
+                            updateValues.bookkeepingModeConfirmedAt ?? null,
+                        onboardingDismissedAt:
+                            updateValues.onboardingDismissedAt ?? null,
                     })
                     .returning();
             }

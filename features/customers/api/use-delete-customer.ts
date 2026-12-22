@@ -44,6 +44,9 @@ export const useDeleteCustomer = (id?: string) => {
                     queryKey: ['customer', { id }],
                 });
                 queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({
+                    queryKey: ['payee-candidates'],
+                });
             };
             refresh();
             if (!id) return;

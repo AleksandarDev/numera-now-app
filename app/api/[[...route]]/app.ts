@@ -16,6 +16,7 @@ import documentsRoutes from './documentsRoutes';
 import documentTypesRoutes from './documentTypesRoutes';
 import { createExternalIngestRoutes } from './externalIngestRoutes';
 import importRoutes from './importRoutes';
+import onboardingRoutes from './onboardingRoutes';
 import openFinancesRoutes from './openFinancesRoutes';
 import reportsRoutes from './reportsRoutes';
 import settingsRoutes from './settingsRoutes';
@@ -114,6 +115,7 @@ const routes = app
     .route('/transactions', transactionsRoutes)
     .route('/import', importRoutes)
     .route('/settings', settingsRoutes)
+    .route('/onboarding', onboardingRoutes)
     .route('/documents', documentsRoutes)
     .route('/document-types', documentTypesRoutes)
     .route('/external/v1', externalIngestRoutes)

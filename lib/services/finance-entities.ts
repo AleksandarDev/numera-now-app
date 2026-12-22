@@ -56,6 +56,8 @@ type Database = typeof db;
 
 export type ServicePageOptions = {
     limit?: number | null;
+    /** The most rows `limit` may ask for; `MAX_ENTITY_LIMIT` by default. */
+    maxLimit?: number;
     offset?: number | null;
     lookahead?: boolean;
 };
@@ -135,7 +137,9 @@ const applyLimitOffset = <
     let current = query;
     if (typeof options.limit === 'number') {
         current = current.limit(
-            normalizeEntityLimit(options.limit) + (options.lookahead ? 1 : 0),
+            normalizeEntityLimit(options.limit, {
+                maxLimit: options.maxLimit,
+            }) + (options.lookahead ? 1 : 0),
         );
     }
     if (typeof options.offset === 'number') {
@@ -196,7 +200,12 @@ const dateOnly = (value: string | Date | null | undefined) =>
     typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const nextDay = (date: Date) => new Date(date.getTime() + 86400000);
 
-const createTransactionAccessFilter = (
+/**
+ * Transactions carry no user id: one is the user's when it touches one of
+ * their accounts, or has no account yet and they made it. Join `accounts`
+ * and the two aliases by the transaction's account ids.
+ */
+export const createTransactionAccessFilter = (
     userId: string,
     creditAccounts: ReturnType<typeof aliasedTable<typeof accounts>>,
     debitAccounts: ReturnType<typeof aliasedTable<typeof accounts>>,
