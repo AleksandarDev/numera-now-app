@@ -323,12 +323,11 @@ export const useCreateDocumentType = () => {
                 },
             });
 
-            if (!response.ok) {
-                throw new Error('Failed to create document type');
-            }
-
-            const { data } = await response.json();
-            return data;
+            const message = 'Couldn’t create the document type';
+            await throwIfNotOk(response, message);
+            const body = await response.json();
+            if (!('data' in body)) throw new Error(message);
+            return body.data;
         },
     });
 
@@ -358,12 +357,11 @@ export const useUpdateDocumentType = () => {
                 },
             });
 
-            if (!response.ok) {
-                throw new Error('Failed to update document type');
-            }
-
-            const { data } = await response.json();
-            return data;
+            const message = 'Couldn’t update the document type';
+            await throwIfNotOk(response, message);
+            const body = await response.json();
+            if (!('data' in body)) throw new Error(message);
+            return body.data;
         },
     });
 
