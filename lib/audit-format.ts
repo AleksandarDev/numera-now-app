@@ -560,6 +560,14 @@ const AI_EXTRACTION_SOURCES = new Set([
     'documents_upload_extract',
 ]);
 
+/** Customers made from imported payees, and the transactions they got. */
+export const CUSTOMERS_FROM_PAYEES_SOURCE = 'customers_from_payees';
+
+const PAYEE_CUSTOMER_VERBS: Record<string, string> = {
+    customer: 'created from a payee',
+    transaction: 'linked to a customer',
+};
+
 const getSourcePath = (event: Pick<AuditEventLike, 'sourceMetadata'>) =>
     isObject(event.sourceMetadata) &&
     typeof event.sourceMetadata.path === 'string'
@@ -581,6 +589,10 @@ const isAiExtraction = (event: AuditEventLike) =>
 export const getAuditVerb = (event: AuditEventLike) => {
     if (event.revertedFromEventId) return 'reverted';
     if (isAiExtraction(event)) return AI_READ_VERB;
+    if (getSource(event) === CUSTOMERS_FROM_PAYEES_SOURCE) {
+        const verb = PAYEE_CUSTOMER_VERBS[resolveAuditResourceKind(event)];
+        if (verb) return verb;
+    }
 
     if (event.action === 'status_change') {
         const status = getStatusAfter(event);
@@ -667,6 +679,40 @@ export const formatAuditSentence = (event: AuditEventLike): AuditSentence => {
     );
 };
 
+const countRecords = (count: number, kind: string, plus: string) => {
+    const { name, plural } = describeAuditResource(kind);
+    const noun = count === 1 && !plus ? name.toLowerCase() : plural;
+    return `${count}${plus} ${noun}`;
+};
+
+/**
+ * "3 customers created from payees by you, 14 transactions linked": the
+ * request makes records of three kinds, which would otherwise read as "and
+ * 16 other changes". IBANs go without saying.
+ */
+const summarizeCustomersFromPayees = (
+    events: AuditEventLike[],
+    plus: string,
+) => {
+    const [first] = events;
+    const countOf = (kind: string) =>
+        events.filter((event) => resolveAuditResourceKind(event) === kind)
+            .length;
+    const customers = countOf('customer');
+    const transactions = countOf('transaction');
+    const by = describeAuditActor(first);
+
+    if (customers === 0) {
+        return transactions === 0
+            ? null
+            : `${countRecords(transactions, 'transaction', plus)} linked to new customers by ${by}`;
+    }
+    const created = `${countRecords(customers, 'customer', plus && transactions === 0 ? plus : '')} created from payees by ${by}`;
+    return transactions === 0
+        ? created
+        : `${created}, ${countRecords(transactions, 'transaction', plus)} linked`;
+};
+
 /**
  * One sentence for the events of one request: the event's own sentence for
  * one, "3 transactions imported by you" when they share a kind and a verb.
@@ -680,6 +726,15 @@ export const summarizeAuditRequest = (
     if (!first) return '';
     if (events.length === 1 && !more) return formatAuditSentence(first).text;
     const plus = more ? '+' : '';
+
+    if (
+        events.every(
+            (event) => getSource(event) === CUSTOMERS_FROM_PAYEES_SOURCE,
+        )
+    ) {
+        const summary = summarizeCustomersFromPayees(events, plus);
+        if (summary) return summary;
+    }
 
     const kind = resolveAuditResourceKind(first);
     const verb = getAuditVerb(first);
@@ -770,7 +825,7 @@ export type CollapsedAuditEvent<T extends AuditEventLike> = {
  * Every API mutation gets an `operation` event from the middleware, plus a
  * `record` event per returned record, which only knows the result. Routes
  * that audit themselves also write a full event (before, after, reason). So
- * per request: the operation event goes when record events exist, and a
+ * per request: the operation event goes when other events exist, and a
  * middleware event goes when a service event for the same record sits within
  * a few seconds. That service event then joins the middleware's request,
  * since services don't record one.
@@ -780,7 +835,7 @@ export const collapseAuditEvents = <T extends AuditEventLike>(
 ): CollapsedAuditEvent<T>[] => {
     const requestsWithRecords = new Set(
         events
-            .filter((event) => getAuditLevel(event) === 'record')
+            .filter((event) => getAuditLevel(event) !== 'operation')
             .map((event) => event.requestId)
             .filter(Boolean),
     );

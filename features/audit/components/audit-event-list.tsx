@@ -279,8 +279,13 @@ const AuditEventRow = <T extends AuditEventLike>({
 
 const AuditRequestRow = <T extends AuditEventLike>({
     events,
+    more,
     ...rowProps
-}: Omit<RowProps<T>, 'event' | 'nested'> & { events: T[] }) => {
+}: Omit<RowProps<T>, 'event' | 'nested'> & {
+    events: T[];
+    /** The request may have more events on the next page. */
+    more: boolean;
+}) => {
     const [open, setOpen] = useState(false);
     const [first] = events;
 
@@ -290,7 +295,7 @@ const AuditRequestRow = <T extends AuditEventLike>({
             <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0 break-words text-sm">
-                        {summarizeAuditRequest(events)}
+                        {summarizeAuditRequest(events, { more })}
                     </p>
                     <EventTime value={first.createdAt} />
                 </div>
@@ -307,7 +312,8 @@ const AuditRequestRow = <T extends AuditEventLike>({
                             open && 'rotate-90',
                         )}
                     />
-                    {open ? 'Hide' : 'Show'} {events.length} changes
+                    {open ? 'Hide' : 'Show'} {events.length}
+                    {more && '+'} changes
                 </button>
                 {open && (
                     <ul className="divide-y rounded-md border">
@@ -374,6 +380,8 @@ export const AuditEventList = <T extends AuditEventLike>({
         );
     }
 
+    // Events come newest first, so only the last request can go on.
+    const lastRequest = hasMore ? days.at(-1)?.requests.at(-1) : undefined;
     const rowProps = {
         references,
         showRecordLinks,
@@ -407,6 +415,7 @@ export const AuditEventList = <T extends AuditEventLike>({
                                 <AuditRequestRow
                                     key={request.key}
                                     events={request.events}
+                                    more={request === lastRequest}
                                     {...rowProps}
                                 />
                             ),

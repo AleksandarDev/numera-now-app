@@ -57,6 +57,9 @@ export const useCreateCustomer = () => {
                 );
             }
             queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({
+                queryKey: ['payee-candidates'],
+            });
         },
         onError: () => {
             toast.error('Failed to create customer');

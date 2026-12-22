@@ -10,6 +10,7 @@ import {
     EyeOff,
     FileText,
     Landmark,
+    ListTree,
     Loader2,
     Minimize2,
     MoreHorizontal,
@@ -47,6 +48,7 @@ import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-ye
 import { useBulkCreateAccounts } from '@/features/accounts/api/use-bulk-create-accounts';
 import { useGetAccountBalances } from '@/features/accounts/api/use-get-account-balances';
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts';
+import { AccountTemplateDialog } from '@/features/accounts/components/account-template-dialog';
 import { useNewAccount } from '@/features/accounts/hooks/use-new-accounts';
 import { useOpenAccount } from '@/features/accounts/hooks/use-open-account';
 import { useGetSettings } from '@/features/settings/api/use-get-settings';
@@ -70,11 +72,13 @@ function AccountsDataTable({
     onSearchChange,
     showClosed,
     onShowClosedChange,
+    onUseTemplate,
 }: {
     search: string;
     onSearchChange: (value: string) => void;
     showClosed: boolean;
     onShowClosedChange: (value: boolean) => void;
+    onUseTemplate: () => void;
 }) {
     const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(
         new Set(),
@@ -211,9 +215,13 @@ function AccountsDataTable({
                 <EmptyState
                     icon={Landmark}
                     title="No accounts yet"
-                    description="Get started by creating your first account or importing existing accounts."
+                    description="Start from a ready-made chart of accounts, create your first account, or import existing ones."
                     action={
-                        <div className="flex gap-3">
+                        <div className="flex flex-wrap justify-center gap-3">
+                            <Button onClick={onUseTemplate}>
+                                <ListTree className="mr-2 size-4" />
+                                Use a template
+                            </Button>
                             <Button
                                 variant="secondary"
                                 onClick={newAccount.onOpen}
@@ -524,6 +532,7 @@ export default function AccountsPage() {
     );
     const [search, setSearch] = useState('');
     const [showClosed, setShowClosed] = useState(false);
+    const [isTemplateOpen, setTemplateOpen] = useState(false);
     const newAccount = useNewAccount();
     const yearClosingWizard = useYearClosingWizard();
     const createAccounts = useBulkCreateAccounts();
@@ -705,6 +714,12 @@ export default function AccountsPage() {
                                     variant="menu"
                                 />
                                 <DropdownMenuItem
+                                    onClick={() => setTemplateOpen(true)}
+                                >
+                                    <ListTree className="mr-2 size-4" />
+                                    Use a template
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
                                     onClick={() => exportAccounts('csv')}
                                     disabled={
                                         accountsQuery.isLoading ||
@@ -750,11 +765,16 @@ export default function AccountsPage() {
                             onSearchChange={setSearch}
                             showClosed={showClosed}
                             onShowClosedChange={setShowClosed}
+                            onUseTemplate={() => setTemplateOpen(true)}
                         />
                     </Suspense>
                 </CardContent>
             </Card>
             <YearClosingWizard />
+            <AccountTemplateDialog
+                open={isTemplateOpen}
+                onOpenChange={setTemplateOpen}
+            />
         </PageShell>
     );
 }

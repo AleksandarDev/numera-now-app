@@ -546,6 +546,83 @@ test('summarizeAuditRequest marks a request that goes on past the page', () => {
     );
 });
 
+test('customers made from payees read as one change', () => {
+    const made = (resourceType, count) =>
+        Array.from({ length: count }, (_, n) =>
+            event({
+                action: resourceType === 'transaction' ? 'link' : 'create',
+                resourceType,
+                resourceId: `${resourceType}_${n}`,
+                resourceLabel: 'Konzum',
+                sourceMetadata: { source: 'customers_from_payees' },
+                requestId: 'r',
+            }),
+        );
+
+    assert.equal(
+        summarizeAuditRequest([
+            ...made('customer', 3),
+            ...made('customer_iban', 2),
+            ...made('transaction', 14),
+        ]),
+        '3 customers created from payees by you, 14 transactions linked',
+    );
+    assert.equal(
+        summarizeAuditRequest([
+            ...made('customer', 1),
+            ...made('transaction', 1),
+        ]),
+        '1 customer created from payees by you, 1 transaction linked',
+    );
+    // Cut off by the page: customers come first, so theirs is the full count.
+    assert.equal(
+        summarizeAuditRequest(
+            [...made('customer', 2), ...made('transaction', 5)],
+            { more: true },
+        ),
+        '2 customers created from payees by you, 5+ transactions linked',
+    );
+    assert.equal(
+        summarizeAuditRequest(made('customer', 40), { more: true }),
+        '40+ customers created from payees by you',
+    );
+    assert.equal(
+        summarizeAuditRequest(made('transaction', 6)),
+        '6 transactions linked to new customers by you',
+    );
+    assert.equal(
+        summarizeAuditRequest(made('customer', 1)),
+        'Customer ‘Konzum’ created from a payee by you',
+    );
+});
+
+test('the operation event goes when a service logged the same request', () => {
+    const operation = middleware('operation', {
+        action: 'create',
+        resourceType: 'customers',
+        resourceId: 'operation:r',
+        requestId: 'r',
+    });
+    const service = event({
+        action: 'create',
+        resourceType: 'customer',
+        resourceId: 'c1',
+        sourceMetadata: { source: 'customers_from_payees' },
+        requestId: 'r',
+    });
+    const ids = (events) =>
+        groupAuditRequests(events).map((group) =>
+            group.events.map((item) => item.id),
+        );
+    assert.deepEqual(ids([operation, service]), [[service.id]]);
+    // On its own, or beside another request's event, it stays.
+    assert.deepEqual(ids([operation]), [[operation.id]]);
+    assert.deepEqual(ids([operation, { ...service, requestId: 'other' }]), [
+        [operation.id],
+        [service.id],
+    ]);
+});
+
 test('groupAuditRequests groups by request in first-seen order', () => {
     const a1 = event({ action: 'import', resourceId: 'tx_a1', requestId: 'a' });
     const b = event({ action: 'delete', resourceId: 'tx_b' });

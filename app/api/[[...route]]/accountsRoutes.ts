@@ -34,6 +34,7 @@ import {
     getOpeningBalance,
 } from '@/lib/ledger';
 import { addDays, parseDay } from '@/lib/period';
+import { createAccountsWithNewCodes } from '@/lib/services/account-templates';
 import { getAccount, listAccounts } from '@/lib/services/finance-entities';
 
 const app = new Hono()
@@ -75,6 +76,9 @@ const app = new Hono()
                 showClosed,
                 offset: page ? Number(page) * Number(pageSize) : 0,
                 limit: pageSize ? Number(pageSize) : 10,
+                // Pickers and the Accounts page ask for every account at
+                // once. A full chart of accounts has well over 100.
+                maxLimit: 10_000,
             });
 
             return ctx.json({ data: dataWithValidation });
@@ -531,12 +535,37 @@ const app = new Hono()
             'json',
             z.array(insertAccountSchema.omit({ id: true, userId: true })),
         ),
+        zValidator(
+            'query',
+            z.object({
+                // `skip` leaves out accounts whose code the user already has.
+                // Without it every row becomes an account, as in a CSV import.
+                onCodeConflict: z.enum(['skip']).optional(),
+            }),
+        ),
         async (ctx) => {
             const auth = getAuth(ctx);
             const values = ctx.req.valid('json');
+            const { onCodeConflict } = ctx.req.valid('query');
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            if (onCodeConflict === 'skip') {
+                const created = await createAccountsWithNewCodes(
+                    auth.userId,
+                    values,
+                );
+                if (created.length === 0) {
+                    return ctx.json(
+                        {
+                            error: 'You already have accounts with these codes.',
+                        },
+                        409,
+                    );
+                }
+                return ctx.json({ data: created });
             }
 
             const data = await db

@@ -30,7 +30,7 @@ export const YearClosingWizard = () => {
     const [closingDate, setClosingDate] = useState<Date>();
     const [createdPeriodId, setCreatedPeriodId] = useState<string>();
 
-    const { data: accounts } = useGetAccounts({ pageSize: 100 });
+    const { data: accounts } = useGetAccounts({ pageSize: 9999 });
     const createPeriodMutation = useCreateAccountingPeriod();
     const previewMutation = usePreviewClosing();
     const createEntriesMutation = useCreateClosingEntries();

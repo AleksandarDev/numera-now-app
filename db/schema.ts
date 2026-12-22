@@ -254,6 +254,15 @@ export const settings = pgTable(
         // Send uploaded PDFs and photos to the Claude API to read their
         // fields. Off until the user turns it on.
         aiDocumentExtraction: boolean('ai_document_extraction').default(false),
+        // When the user chose single or double entry. Null while the mode is
+        // still the default nobody picked.
+        bookkeepingModeConfirmedAt: timestamp('bookkeeping_mode_confirmed_at', {
+            mode: 'date',
+        }),
+        // When the user hid the setup checklist on the dashboard.
+        onboardingDismissedAt: timestamp('onboarding_dismissed_at', {
+            mode: 'date',
+        }),
     },
     (table) => [index('settings_userid_idx').on(table.userId)],
 );

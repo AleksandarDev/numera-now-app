@@ -22,6 +22,7 @@ const collectionActionSegments = new Set([
     'bulk-create',
     'bulk-delete',
     'create-split',
+    'from-payees',
     'generate-upload-url',
     'generate-standalone-upload-url',
     'mcp-uploads',

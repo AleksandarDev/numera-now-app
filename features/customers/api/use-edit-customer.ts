@@ -29,6 +29,9 @@ export const useEditCustomer = (id?: string) => {
             toast.success('Customer updated');
             queryClient.invalidateQueries({ queryKey: ['customer', { id }] });
             queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({
+                queryKey: ['payee-candidates'],
+            });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
         onError: () => {

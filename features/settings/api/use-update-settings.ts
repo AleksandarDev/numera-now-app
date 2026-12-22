@@ -20,6 +20,7 @@ export const useUpdateSettings = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['settings'] });
+            queryClient.invalidateQueries({ queryKey: ['onboarding'] });
         },
         onError: () => {
             toast.error('Failed to update settings');
