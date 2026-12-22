@@ -25,10 +25,11 @@ export interface BaseWidgetConfig {
 }
 
 /**
- * One headline figure. `balance` is stored for the Cash card (layouts
- * saved before Net existed use it too).
+ * One headline figure. Layouts saved before Cash and Net can hold
+ * `balance` (income minus expenses); the server converts it on read, see
+ * `migrateLegacyWidgets`.
  */
-export type SummaryType = 'balance' | 'income' | 'expenses' | 'net';
+export type SummaryType = 'cash' | 'income' | 'expenses' | 'net';
 
 /**
  * Configuration for Financial Summary widget

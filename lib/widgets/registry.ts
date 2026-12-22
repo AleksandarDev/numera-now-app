@@ -46,7 +46,7 @@ const widgetRegistry: Record<WidgetType, WidgetDefinition> = {
         preview: SummaryPreview,
         defaultConfig: {
             type: 'financial-summary',
-            summaryType: 'balance',
+            summaryType: 'cash',
         } as Omit<FinancialSummaryWidgetConfig, 'id'>,
         configSchema: {
             fields: [
@@ -55,12 +55,12 @@ const widgetRegistry: Record<WidgetType, WidgetDefinition> = {
                     label: 'Figure',
                     type: 'select',
                     options: [
-                        { label: 'Cash', value: 'balance' },
+                        { label: 'Cash', value: 'cash' },
                         { label: 'Income', value: 'income' },
                         { label: 'Expenses', value: 'expenses' },
                         { label: 'Net', value: 'net' },
                     ],
-                    defaultValue: 'balance',
+                    defaultValue: 'cash',
                     description:
                         'Cash is the balance at the end of the period; the others are totals for the period.',
                 },
@@ -211,7 +211,7 @@ export function getWidgetLabel(widget: WidgetConfig): string {
         const figure = definition.configSchema?.fields
             .find((field) => field.name === 'summaryType')
             ?.options?.find(
-                (option) => option.value === (widget.summaryType ?? 'balance'),
+                (option) => option.value === (widget.summaryType ?? 'cash'),
             );
         if (figure) return figure.label;
     }
@@ -255,7 +255,7 @@ export function createDefaultWidgets(): WidgetConfig[] {
     });
 
     return [
-        summary('balance'),
+        summary('cash'),
         summary('income'),
         summary('expenses'),
         summary('net'),

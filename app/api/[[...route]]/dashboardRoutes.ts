@@ -19,7 +19,9 @@ const baseWidgetConfigSchema = z.object({
 
 const financialSummaryWidgetConfigSchema = baseWidgetConfigSchema.extend({
     type: z.literal('financial-summary'),
-    summaryType: z.enum(['balance', 'income', 'expenses', 'net']),
+    // `balance` is the old Balance card. A tab still on the old version can
+    // save it; it's accepted, and converted when the layout is next read.
+    summaryType: z.enum(['cash', 'income', 'expenses', 'net', 'balance']),
     accountId: z.string().optional(),
 });
 

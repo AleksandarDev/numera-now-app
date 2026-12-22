@@ -4,7 +4,9 @@
  * - `/summary`: monthly buckets add up to the period totals, and Cash
  *   agrees with the account ledgers' closing balances;
  * - `/transactions/attention`: each count matches the Transactions list
- *   filter it links to, run on the list endpoint's own rows.
+ *   filter it links to, run on the list endpoint's own rows;
+ * - `/dashboard`: a saved "Balance" card is converted when read, and a tab
+ *   still on the old version can save one.
  */
 
 import assert from 'node:assert/strict';
@@ -57,6 +59,7 @@ const hooks = registerHooks({
 let summaryRoutes;
 let transactionsRoutes;
 let accountsRoutes;
+let dashboardRoutes;
 
 const PERIOD = 'from=2026-01-01&to=2026-03-31';
 
@@ -113,6 +116,9 @@ before(async () => {
     ).default;
     accountsRoutes = (await import('../app/api/[[...route]]/accountsRoutes.ts'))
         .default;
+    dashboardRoutes = (
+        await import('../app/api/[[...route]]/dashboardRoutes.ts')
+    ).default;
 });
 
 after(async () => {
@@ -225,4 +231,50 @@ test('attention: each count matches the list filter it links to', async () => {
     // Every non-draft row but t1, which has its invoice.
     assert.equal(counts.missingDocuments, 6);
     assert.ok(counts.other >= 1, 'the transfer has no payee or customer');
+});
+
+test('dashboard: a saved Balance card is read as Net or Cash, and saved back', async () => {
+    // What a tab still on the old version saves: it must not fail.
+    const oldLayout = [
+        {
+            id: 'b',
+            type: 'financial-summary',
+            summaryType: 'balance',
+            colSpan: 2,
+        },
+        {
+            id: 'b-bank',
+            type: 'financial-summary',
+            summaryType: 'balance',
+            accountId: 'bank',
+        },
+        { id: 'i', type: 'financial-summary', summaryType: 'income' },
+    ];
+    const saved = await dashboardRoutes.request('/', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ widgets: oldLayout }),
+    });
+    assert.equal(saved.status, 200, await saved.clone().text());
+
+    const expected = [
+        { id: 'b', type: 'financial-summary', summaryType: 'net', colSpan: 2 },
+        {
+            id: 'b-bank',
+            type: 'financial-summary',
+            summaryType: 'cash',
+            accountId: 'bank',
+        },
+        { id: 'i', type: 'financial-summary', summaryType: 'income' },
+    ];
+    const read = await getJson(dashboardRoutes, '/');
+    assert.deepEqual(read.widgets, expected);
+
+    // Written back, so the next read has nothing left to convert.
+    const [row] = (
+        await pg.query(
+            "select widgets_config from dashboard_layouts where user_id = 'u'",
+        )
+    ).rows;
+    assert.deepEqual(JSON.parse(row.widgets_config), expected);
 });

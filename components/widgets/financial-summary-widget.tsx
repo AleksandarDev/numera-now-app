@@ -53,7 +53,7 @@ export function FinancialSummaryWidget({
         />
     );
 
-    if (config.summaryType === 'balance') {
+    if (config.summaryType === 'cash') {
         const change = data.cashAmount - data.cashOpening;
         const subtitle =
             accountLabel ??
