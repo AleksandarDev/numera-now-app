@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatTransactionsExport } from '../features/transactions/export-transactions.ts';
+import { formatTransactionsExport } from '../lib/export-transactions.ts';
 
 const transactions = [
     {

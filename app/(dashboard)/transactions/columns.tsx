@@ -2,10 +2,10 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
-import type { InferResponseType } from 'hono';
 import { Amount } from '@/components/amount';
 import { CustomerLink } from '@/features/customers/components/customer-link';
-import type { client } from '@/lib/hono';
+import type { TransactionRow } from '@/features/transactions/api/use-get-transaction-page';
+import type { SplitMeta } from '@/lib/transaction-list';
 import { AccountColumn } from './account-column';
 import { Actions } from './actions';
 import { CustomerColumn } from './customer-column';
@@ -15,49 +15,7 @@ import { StatusColumn } from './status-column';
 import { TagsColumn } from './tags-column';
 import { validateTransaction } from './validation';
 
-type TransactionStatus = 'draft' | 'pending' | 'completed' | 'reconciled';
-
-type TransactionTag = {
-    id: string;
-    name: string;
-    color?: string | null;
-};
-
-type SplitAccountSummary = {
-    id: string;
-    name: string;
-    code?: string | null;
-};
-
-type SplitSummary = {
-    status: TransactionStatus;
-    tags: TransactionTag[];
-    documentCount: number;
-    hasAllRequiredDocuments: boolean;
-    requiredDocumentTypes: number;
-    attachedRequiredTypes: number;
-    minRequiredDocuments: number;
-    totalAmount: number;
-    creditAccounts: SplitAccountSummary[];
-    debitAccounts: SplitAccountSummary[];
-    singleAccounts: SplitAccountSummary[];
-    customers: string[];
-};
-
-type SplitMeta = {
-    role: 'parent' | 'child';
-    childIndex?: number;
-    childCount?: number;
-    isLastChild?: boolean;
-};
-
-export type ResponseType = InferResponseType<
-    typeof client.api.transactions.$get,
-    200
->['data'][0] & {
-    splitSummary?: SplitSummary;
-    splitMeta?: SplitMeta;
-};
+export type ResponseType = TransactionRow;
 
 const SplitFlowIndicator = ({ meta }: { meta?: SplitMeta }) => {
     if (!meta) return null;

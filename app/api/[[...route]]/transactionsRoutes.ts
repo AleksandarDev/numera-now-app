@@ -53,17 +53,26 @@ import {
     listTransactions,
 } from '@/lib/services/finance-entities';
 import {
+    exportTransactionList,
+    getTransactionPage,
+} from '@/lib/services/transaction-list';
+import {
     describeBlockedStatusChange,
     getReconcileBlockers,
     getStatusChangeError,
 } from '@/lib/status-transition';
-import { countAttention } from '@/lib/transaction-attention';
+import { ATTENTION_FILTERS, countAttention } from '@/lib/transaction-attention';
 import {
     createTransactionRestorePatch,
     createTransactionSoftDeletePatch,
     expandTransactionLifecycleTargetIds,
     TRANSACTION_SPLIT_LIFECYCLE_POLICY,
 } from '@/lib/transaction-lifecycle';
+import {
+    MAX_TRANSACTION_PAGE_SIZE,
+    TRANSACTION_SORTS,
+} from '@/lib/transaction-list';
+import { TRANSACTION_STATUSES } from '@/lib/transaction-status';
 import { AMOUNT_TOLERANCE } from '@/lib/utils';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -98,6 +107,17 @@ const transactionPurgeSchema = transactionLifecycleSchema.extend({
 const transactionEditSchema = transactionMutationFieldsSchema.partial().extend({
     status: z.enum(['draft', 'pending', 'completed', 'reconciled']).optional(),
     tagIds: z.array(z.string()).optional(),
+});
+
+/** The Transactions list's filters, shared by a page of it and its export. */
+const transactionListQuerySchema = z.object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    accountId: z.string().optional(),
+    payeeCustomerId: z.string().optional(),
+    search: z.string().max(200).optional(),
+    status: z.enum(TRANSACTION_STATUSES).optional(),
+    attention: z.enum(ATTENTION_FILTERS).optional(),
 });
 
 const bulkIdSchema = z.string().min(1);
@@ -636,6 +656,63 @@ const app = new Hono()
             return ctx.json({ data: dataWithDocs });
         },
     )
+    .get(
+        '/page',
+        zValidator(
+            'query',
+            transactionListQuerySchema.extend({
+                page: z.coerce.number().int().min(1).default(1),
+                pageSize: z.coerce
+                    .number()
+                    .int()
+                    .min(1)
+                    .max(MAX_TRANSACTION_PAGE_SIZE),
+                sort: z.enum(TRANSACTION_SORTS).optional(),
+                order: z.enum(['asc', 'desc']).default('asc'),
+            }),
+        ),
+        clerkMiddleware(),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+            const { sort, order, ...query } = ctx.req.valid('query');
+
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const data = await getTransactionPage({
+                ...query,
+                userId: auth.userId,
+                sort: sort ? { by: sort, desc: order === 'desc' } : null,
+            });
+
+            return ctx.json({ data });
+        },
+    )
+    .get(
+        '/export',
+        zValidator(
+            'query',
+            transactionListQuerySchema.extend({
+                format: z.enum(['csv', 'md']),
+            }),
+        ),
+        clerkMiddleware(),
+        async (ctx) => {
+            const auth = getAuth(ctx);
+
+            if (!auth?.userId) {
+                return ctx.json({ error: 'Unauthorized.' }, 401);
+            }
+
+            const data = await exportTransactionList({
+                ...ctx.req.valid('query'),
+                userId: auth.userId,
+            });
+
+            return ctx.json({ data });
+        },
+    )
     .get('/date-range', clerkMiddleware(), async (ctx) => {
         const auth = getAuth(ctx);
 
@@ -654,12 +731,14 @@ const app = new Hono()
             z.object({
                 from: z.string().optional(),
                 to: z.string().optional(),
+                accountId: z.string().optional(),
+                payeeCustomerId: z.string().optional(),
             }),
         ),
         clerkMiddleware(),
         async (ctx) => {
             const auth = getAuth(ctx);
-            const { from, to } = ctx.req.valid('query');
+            const query = ctx.req.valid('query');
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401);
@@ -669,9 +748,8 @@ const app = new Hono()
             // "Needs attention" filters these counts link to. Document
             // checks use the server's own required-document counts.
             const rows = await listTransactions({
+                ...query,
                 userId: auth.userId,
-                from,
-                to,
             });
 
             return ctx.json({ data: countAttention(rows) });
