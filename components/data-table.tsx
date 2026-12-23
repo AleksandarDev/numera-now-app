@@ -44,6 +44,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { PAGE_SIZES, type ServerTableState } from '@/hooks/use-server-table';
 import { cn } from '@/lib/utils';
 
 declare module '@tanstack/react-table' {
@@ -57,11 +58,20 @@ declare module '@tanstack/react-table' {
     }
 }
 
-const PAGE_SIZES = [10, 25, 50, 100];
 /** Rows per page in the mobile card list when the table sizes pages to the screen. */
 const CARD_PAGE_SIZE = 20;
 const SKELETON_ROWS = ['a', 'b', 'c', 'd', 'e', 'f'];
 const SELECT_COLUMN_ID = 'select';
+
+/** A page of rows from the server, and what it's a page of. */
+export type LoadedPage = {
+    page: number;
+    hasNextPage: boolean;
+    /** The request that `data` answers. */
+    key: string;
+    /** The filters `data` matches, without page and sort order. */
+    filterKey: string;
+};
 
 interface DataTableProps<TData, TValue> {
     columns: ColumnDef<TData, TValue>[];
@@ -102,6 +112,16 @@ interface DataTableProps<TData, TValue> {
     pageResetKey?: string;
     columnFilters?: ColumnFiltersState;
     onColumnFiltersChange?: (updater: Updater<ColumnFiltersState>) => void;
+    /**
+     * Pages, sorts and filters on the server: `data` is one page, from
+     * `useServerTable`'s state. The selection carries across pages, so it
+     * needs `getRowId`, and starts over when the filters change.
+     */
+    server?: ServerTableState & {
+        loaded: LoadedPage | undefined;
+        /** Another page is on its way; `data` still shows the last one. */
+        isUpdating: boolean;
+    };
     /** Columns hidden until the user shows them. */
     initialColumnVisibility?: VisibilityState;
     emptyState?: React.ReactNode;
@@ -219,6 +239,66 @@ function useColumnVisibility(
     return [visibility, update] as const;
 }
 
+type SeenRow<TData> = { row: TData; page: number; index: number };
+
+/**
+ * The rows seen on the pages of a server-paged list, so the selected ones
+ * stay at hand after leaving their page. Stays empty when paging is done in
+ * the browser, where every row is loaded.
+ */
+function useSeenRows<TData>(
+    data: TData[],
+    loaded: LoadedPage | undefined,
+    getRowId: ((row: TData) => string) | undefined,
+    setRowSelection: React.Dispatch<React.SetStateAction<RowSelectionState>>,
+) {
+    const [seen, setSeen] = React.useState<ReadonlyMap<string, SeenRow<TData>>>(
+        new Map(),
+    );
+    const last = React.useRef<{ loaded: LoadedPage; ids: string[] }>(null);
+    const getId = React.useRef(getRowId);
+    getId.current = getRowId;
+
+    React.useEffect(() => {
+        if (!loaded) return;
+        const rows = new Map(
+            data.map((row, index) => [
+                getId.current?.(row) ?? String(index),
+                { row, page: loaded.page, index },
+            ]),
+        );
+        const previous = last.current;
+        last.current = { loaded, ids: [...rows.keys()] };
+
+        // Other filters are another list: don't act on rows it doesn't show.
+        if (previous && previous.loaded.filterKey !== loaded.filterKey) {
+            setRowSelection({});
+            setSeen(rows);
+            return;
+        }
+
+        // The same page without a row it had: deleted, or no longer a match.
+        const gone =
+            previous?.loaded.key === loaded.key
+                ? previous.ids.filter((id) => !rows.has(id))
+                : [];
+        if (gone.length > 0) {
+            setRowSelection((selection) => {
+                const kept = { ...selection };
+                for (const id of gone) delete kept[id];
+                return kept;
+            });
+        }
+        setSeen((before) => {
+            const next = new Map([...before, ...rows]);
+            for (const id of gone) next.delete(id);
+            return next;
+        });
+    }, [data, loaded, setRowSelection]);
+
+    return seen;
+}
+
 const shouldIgnoreRowClick = (target: HTMLElement | null) =>
     Boolean(
         target?.closest(
@@ -257,6 +337,7 @@ export function DataTable<TData, TValue>({
     pageResetKey,
     columnFilters: columnFiltersProp,
     onColumnFiltersChange,
+    server,
     initialColumnVisibility,
     emptyState,
     getGroupKey,
@@ -269,7 +350,10 @@ export function DataTable<TData, TValue>({
     const wrapperRef = React.useRef<HTMLDivElement>(null);
     const footerRef = React.useRef<HTMLDivElement>(null);
 
-    const [sorting, setSorting] = React.useState<SortingState>([]);
+    const [internalSorting, setInternalSorting] = React.useState<SortingState>(
+        [],
+    );
+    const sorting = server?.sorting ?? internalSorting;
     const [internalColumnFilters, setInternalColumnFilters] =
         React.useState<ColumnFiltersState>([]);
     const [rowSelection, setRowSelection] = React.useState<RowSelectionState>(
@@ -291,17 +375,28 @@ export function DataTable<TData, TValue>({
         paginationKey ? `${paginationKey}PageSize` : 'pageSize',
         parseAsInteger.withDefault(defaultPageSize),
     );
-    const [fittedPageSize, setFittedPageSize] = React.useState(PAGE_SIZES[0]);
+    // Null until the table has been measured.
+    const [fittedPageSize, setFittedPageSize] = React.useState<number | null>(
+        null,
+    );
 
     const pageSize = autoPageSize
         ? cardMode
             ? CARD_PAGE_SIZE
-            : fittedPageSize
-        : Math.max(1, pageSizeParam);
+            : (fittedPageSize ?? PAGE_SIZES[0])
+        : (server?.pageSize ?? Math.max(1, pageSizeParam));
+    const pageIndex = Math.max(0, (server?.page ?? page) - 1);
     const pagination = React.useMemo<PaginationState>(
-        () => ({ pageIndex: Math.max(0, page - 1), pageSize }),
-        [page, pageSize],
+        () => ({ pageIndex, pageSize }),
+        [pageIndex, pageSize],
     );
+
+    // The server needs to know how many rows to send.
+    const reportPageSize = server?.setFittedPageSize;
+    const isMeasured = cardMode || fittedPageSize !== null;
+    React.useEffect(() => {
+        if (autoPageSize && isMeasured) reportPageSize?.(pageSize);
+    }, [autoPageSize, isMeasured, pageSize, reportPageSize]);
 
     const handlePaginationChange = React.useCallback(
         (updater: Updater<PaginationState>) => {
@@ -330,13 +425,24 @@ export function DataTable<TData, TValue>({
         columns: tableColumns,
         getRowId: getRowId ? (row) => getRowId(row) : undefined,
         getCoreRowModel: getCoreRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
-        getSortedRowModel: getSortedRowModel(),
-        getFilteredRowModel: getFilteredRowModel(),
+        ...(server
+            ? {
+                  manualPagination: true,
+                  manualSorting: true,
+                  manualFiltering: true,
+                  enableMultiSort: false,
+                  // Unknown: the server only says whether there's a next page.
+                  pageCount: -1,
+              }
+            : {
+                  getPaginationRowModel: getPaginationRowModel(),
+                  getSortedRowModel: getSortedRowModel(),
+                  getFilteredRowModel: getFilteredRowModel(),
+              }),
         // Page resets are handled below, so a background refetch keeps the page.
         autoResetPageIndex: false,
         enableRowSelection: selectable,
-        onSortingChange: setSorting,
+        onSortingChange: server?.setSorting ?? setInternalSorting,
         onColumnFiltersChange: handleColumnFiltersChange,
         onRowSelectionChange: setRowSelection,
         onColumnVisibilityChange: setColumnVisibility,
@@ -350,7 +456,16 @@ export function DataTable<TData, TValue>({
         },
     });
 
-    // A new search, filter or sort order starts again from page 1.
+    const isServerPaged = Boolean(server);
+    const seenRows = useSeenRows(
+        data,
+        server?.loaded,
+        getRowId,
+        setRowSelection,
+    );
+
+    // A new search, filter or sort order starts again from page 1. On the
+    // server, `useServerTable` sees to it.
     const resetSignature = JSON.stringify([
         columnFilters,
         sorting,
@@ -360,20 +475,23 @@ export function DataTable<TData, TValue>({
     React.useEffect(() => {
         if (lastResetSignature.current === resetSignature) return;
         lastResetSignature.current = resetSignature;
-        void setPage(null);
-    }, [resetSignature, setPage]);
+        if (!isServerPaged) void setPage(null);
+    }, [isServerPaged, resetSignature, setPage]);
 
     // Stay within the pages there are, e.g. after deleting the last rows.
     const pageCount = table.getPageCount();
     React.useEffect(() => {
-        if (isLoading || pageCount === 0) return;
+        if (isServerPaged || isLoading || pageCount === 0) return;
         if (pagination.pageIndex >= pageCount) {
             void setPage(pageCount > 1 ? pageCount : null);
         }
-    }, [isLoading, pageCount, pagination.pageIndex, setPage]);
+    }, [isServerPaged, isLoading, pageCount, pagination.pageIndex, setPage]);
 
+    // The bulk bar can make the page scroll and the toolbar wrap. Rows
+    // shouldn't change pages because of it while some are being selected.
+    const hasSelection = Object.values(rowSelection).some(Boolean);
     const fitPageSize = React.useCallback(() => {
-        if (!autoPageSize || cardMode) return;
+        if (!autoPageSize || cardMode || hasSelection) return;
         const wrapper = wrapperRef.current;
         if (!wrapper) return;
 
@@ -411,7 +529,7 @@ export function DataTable<TData, TValue>({
             // Table borders, plus a little room for rounding.
             6;
         setFittedPageSize(Math.max(5, Math.floor(available / rowHeight)));
-    }, [autoPageSize, cardMode, rowHeight]);
+    }, [autoPageSize, cardMode, hasSelection, rowHeight]);
 
     React.useEffect(() => {
         if (!autoPageSize || cardMode) return;
@@ -428,7 +546,16 @@ export function DataTable<TData, TValue>({
     const rows = table.getRowModel().rows;
     const rowGroups = groupRows(rows, getGroupKey);
     const visibleColumns = table.getVisibleLeafColumns();
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedOnPage = table
+        .getFilteredSelectedRowModel()
+        .rows.map((row) => row.original);
+    // In list order, with the newest copy of the rows on this page.
+    const selectedRows = isServerPaged
+        ? Object.keys(rowSelection)
+              .flatMap((id) => (rowSelection[id] && seenRows.get(id)) || [])
+              .sort((a, b) => a.page - b.page || a.index - b.index)
+              .map(({ row }) => row)
+        : selectedOnPage;
     const clearSelection = () => table.resetRowSelection();
     const isClickable = (row: Row<TData>) =>
         Boolean(onRowClick) && (canClickRow?.(row.original) ?? true);
@@ -469,9 +596,17 @@ export function DataTable<TData, TValue>({
         />
     );
 
+    const isUpdating = server?.isUpdating ?? false;
+    const hasNextPage = server
+        ? (server.loaded?.hasNextPage ?? false)
+        : table.getCanNextPage();
+    const showPager =
+        !isLoading &&
+        (server ? hasNextPage || pagination.pageIndex > 0 : pageCount > 1);
     const showPageSize =
-        !autoPageSize && !isLoading && data.length > PAGE_SIZES[0];
-    const showPager = !isLoading && pageCount > 1;
+        !autoPageSize &&
+        !isLoading &&
+        (data.length > PAGE_SIZES[0] || (isServerPaged && showPager));
 
     return (
         <div className="flex flex-col gap-3">
@@ -485,10 +620,12 @@ export function DataTable<TData, TValue>({
 
             <div
                 ref={wrapperRef}
-                aria-busy={isLoading || busy}
+                aria-busy={isLoading || busy || isUpdating}
                 className={cn(
                     'transition-opacity',
                     busy && 'pointer-events-none opacity-60',
+                    // Only once it takes a moment, so quick pages don't blink.
+                    isUpdating && 'opacity-60 delay-200',
                 )}
             >
                 {cardMode && renderCard ? (
@@ -822,8 +959,11 @@ export function DataTable<TData, TValue>({
                             size="sm"
                             className="px-2"
                             aria-label="Next page"
-                            onClick={() => table.nextPage()}
-                            disabled={!table.getCanNextPage()}
+                            onClick={() => {
+                                // The last page isn't known until it's here.
+                                if (!isUpdating) table.nextPage();
+                            }}
+                            disabled={!hasNextPage}
                         >
                             <ChevronRight className="size-4" />
                         </Button>
@@ -834,12 +974,10 @@ export function DataTable<TData, TValue>({
             {selectable && selectedRows.length > 0 && (
                 <DataTableBulkBar
                     count={selectedRows.length}
+                    elsewhere={selectedRows.length - selectedOnPage.length}
                     onClear={clearSelection}
                 >
-                    {bulkActions?.(
-                        selectedRows.map((row) => row.original),
-                        clearSelection,
-                    )}
+                    {bulkActions?.(selectedRows, clearSelection)}
                 </DataTableBulkBar>
             )}
         </div>

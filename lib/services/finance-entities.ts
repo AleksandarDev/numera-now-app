@@ -121,6 +121,8 @@ export type ListTagsInput = ServicePageOptions & {
 export type ListTransactionsInput = ServicePageOptions & {
     userId: string;
     id?: string | null;
+    /** These transactions, whatever their date. */
+    ids?: string[];
     from?: string | null;
     to?: string | null;
     accountId?: string | null;
@@ -864,9 +866,11 @@ export const getTransactionDateRange = async (
     };
 };
 
-export const listTransactions = async (
+/** The transactions `input` asks for. Join `accounts` and both aliases. */
+const transactionListFilter = (
     input: ListTransactionsInput,
-    database: Database = db,
+    creditAccounts: ReturnType<typeof aliasedTable<typeof accounts>>,
+    debitAccounts: ReturnType<typeof aliasedTable<typeof accounts>>,
 ) => {
     const startDate = input.from
         ? parse(input.from, 'yyyy-MM-dd', new UTCDate())
@@ -874,6 +878,76 @@ export const listTransactions = async (
     const endDate = input.to
         ? endOfDay(parse(input.to, 'yyyy-MM-dd', new UTCDate()))
         : new UTCDate();
+    const anyDate = Boolean(input.id || input.ids);
+
+    return and(
+        input.accountId
+            ? or(
+                  eq(transactions.accountId, input.accountId),
+                  eq(transactions.creditAccountId, input.accountId),
+                  eq(transactions.debitAccountId, input.accountId),
+              )
+            : undefined,
+        input.id ? eq(transactions.id, input.id) : undefined,
+        input.ids ? inArray(transactions.id, input.ids) : undefined,
+        input.payeeCustomerId
+            ? eq(transactions.payeeCustomerId, input.payeeCustomerId)
+            : undefined,
+        createTransactionAccessFilter(
+            input.userId,
+            creditAccounts,
+            debitAccounts,
+        ),
+        anyDate ? undefined : gte(transactions.date, startDate),
+        anyDate ? undefined : lte(transactions.date, endDate),
+        transactionDeletedFilter(input.deleted),
+    );
+};
+
+/**
+ * The same transactions as `listTransactions`, with only what the list's
+ * order, search and status filter read. One small query, however long the
+ * period is.
+ */
+export const listTransactionIndex = async (
+    input: ListTransactionsInput,
+    database: Database = db,
+) => {
+    const creditAccounts = aliasedTable(accounts, 'creditAccounts');
+    const debitAccounts = aliasedTable(accounts, 'debitAccounts');
+
+    return database
+        .select({
+            id: transactions.id,
+            date: transactions.date,
+            amount: transactions.amount,
+            status: transactions.status,
+            payee: transactions.payee,
+            payeeCustomerName:
+                sql<string>`coalesce(${customers.friendlyName}, ${customers.name})`.as(
+                    'payee_customer_name',
+                ),
+            splitType: transactions.splitType,
+            splitGroupId: transactions.splitGroupId,
+        })
+        .from(transactions)
+        .leftJoin(accounts, eq(transactions.accountId, accounts.id))
+        .leftJoin(
+            creditAccounts,
+            eq(transactions.creditAccountId, creditAccounts.id),
+        )
+        .leftJoin(
+            debitAccounts,
+            eq(transactions.debitAccountId, debitAccounts.id),
+        )
+        .leftJoin(customers, eq(transactions.payeeCustomerId, customers.id))
+        .where(transactionListFilter(input, creditAccounts, debitAccounts));
+};
+
+export const listTransactions = async (
+    input: ListTransactionsInput,
+    database: Database = db,
+) => {
     const creditAccounts = aliasedTable(accounts, 'creditAccounts');
     const debitAccounts = aliasedTable(accounts, 'debitAccounts');
 
@@ -943,29 +1017,7 @@ export const listTransactions = async (
             eq(transactions.debitAccountId, debitAccounts.id),
         )
         .leftJoin(customers, eq(transactions.payeeCustomerId, customers.id))
-        .where(
-            and(
-                input.accountId
-                    ? or(
-                          eq(transactions.accountId, input.accountId),
-                          eq(transactions.creditAccountId, input.accountId),
-                          eq(transactions.debitAccountId, input.accountId),
-                      )
-                    : undefined,
-                input.id ? eq(transactions.id, input.id) : undefined,
-                input.payeeCustomerId
-                    ? eq(transactions.payeeCustomerId, input.payeeCustomerId)
-                    : undefined,
-                createTransactionAccessFilter(
-                    input.userId,
-                    creditAccounts,
-                    debitAccounts,
-                ),
-                input.id ? undefined : gte(transactions.date, startDate),
-                input.id ? undefined : lte(transactions.date, endDate),
-                transactionDeletedFilter(input.deleted),
-            ),
-        )
+        .where(transactionListFilter(input, creditAccounts, debitAccounts))
         .orderBy(desc(transactions.date), transactions.id)
         .$dynamic();
 

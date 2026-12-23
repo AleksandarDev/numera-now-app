@@ -62,7 +62,7 @@ export const Actions = ({ transaction }: ActionsProps) => {
     const { onOpen: onOpenNew } = useNewTransaction();
 
     const handleDuplicate = () => {
-        // The amount is already converted from miliunits by useGetTransactions.
+        // The amount is already converted from miliunits by useGetTransactionPage.
         onOpenNew(toDuplicateDefaults(transaction));
     };
 
