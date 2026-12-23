@@ -21,17 +21,15 @@ Each account class has a "normal balance" side:
   - Equity accounts
   - Income/Revenue accounts
 
-The validation system checks if operations match these expectations and provides appropriate feedback.
+Assets, liabilities and equity move both ways in everyday bookkeeping: paying from the bank, paying off a debt, an owner's withdrawal. Using them against their normal balance is routine and is never flagged. The validation system only flags income accounts being debited and expense accounts being credited.
 
 ### 2. Validation Severity Levels
 
 The system uses two severity levels:
 
-- **Warning** (Yellow/Amber): Unusual but potentially valid operations
-  - Asset accounts being credited (normal for payments, sales)
-  - Liability accounts being debited (normal for debt payments)
-  - Equity accounts being debited (might be for withdrawals)
-  - Income/Expense accounts with contra operations (might be for corrections or closing)
+- **Warning** (Yellow/Amber): Unusual operations while the transaction is still a draft
+  - Income accounts being debited
+  - Expense accounts being credited
 
 - **Error** (Red): Highly unusual operations that should be blocked unless draft or override
   - Income accounts being debited (except closing entries)
@@ -42,13 +40,14 @@ The system uses two severity levels:
 Each validation issue includes:
 - A clear message describing the issue
 - An explanation of why it's flagged
-- Context about normal vs. contra operations for that account class
+
+A flagged transaction also counts in "Needs attention" on the dashboard and in the Transactions list (`lib/transaction-attention.ts`), and its row is tinted red unless it's a draft, reconciled or part of a split.
 
 ### 4. Visual Indicators
 
 Validation badges appear in the transaction list next to accounts:
-- Warning indicators (amber) for unusual operations
-- Error indicators (red) for potentially incorrect operations
+- Warning indicators (amber) for unusual operations on drafts
+- Error indicators (red) for unusual operations on other transactions
 - Hover tooltips with detailed explanations
 
 ## Implementation Details
@@ -92,14 +91,14 @@ Credit: Income Account (Revenue)  →  Amount: $100  →  Debit: Asset Account (
 - Income account being credited: ✅ Normal (credits increase income)
 - Asset account being debited: ✅ Normal (debits increase assets)
 
-### Example 2: Unusual but Valid Operations (Warnings)
+### Example 2: Routine Decreases (No Warnings)
 
 ```
 Credit: Asset Account (Cash)  →  Amount: $50  →  Debit: Liability Account (Loan)
 ```
 
-- Asset account being credited: ⚠️ Warning (decreases asset, normal for payments)
-- Liability account being debited: ⚠️ Warning (decreases liability, normal for paying off debt)
+- Asset account being credited: ✅ Normal (decreases asset, as every payment does)
+- Liability account being debited: ✅ Normal (decreases liability, as paying off debt does)
 
 ### Example 3: Highly Unusual Operations (Errors)
 
@@ -139,7 +138,7 @@ Potential improvements to consider:
 When testing the smart validation feature:
 
 1. **Test Normal Operations**: Verify no warnings for standard transactions
-2. **Test Contra Operations**: Verify appropriate warnings for unusual operations
+2. **Test Contra Operations**: Verify income debited and expenses credited are flagged, and assets, liabilities and equity never are
 3. **Test Draft Mode**: Ensure validation is lenient for draft transactions
 4. **Test Various Account Classes**: Try all combinations of credit/debit with all account classes
 5. **Test Edge Cases**: Closing entries, corrections, split transactions

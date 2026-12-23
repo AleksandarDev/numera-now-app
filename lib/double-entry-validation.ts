@@ -18,7 +18,7 @@ export type ValidationSeverity = 'warning' | 'error';
  * Validation issue structure
  */
 export interface DoubleEntryValidationIssue {
-    type: 'debit-credit-mismatch' | 'contra-balance-operation';
+    type: 'debit-credit-mismatch';
     accountId: string;
     accountName?: string;
     accountClass: AccountClass;
@@ -83,7 +83,12 @@ export function getOperationExplanation(
 }
 
 /**
- * Validate a debit or credit operation against an account class
+ * Validate a debit or credit operation against an account class.
+ *
+ * Only an income account being debited or an expense account being credited
+ * is an issue. Assets, liabilities and equity move both ways in everyday
+ * bookkeeping (paying from the bank, paying off a debt, an owner's
+ * withdrawal), so neither side is worth a warning.
  *
  * @param accountClass - The account class
  * @param operation - Whether this is a debit or credit operation
@@ -114,54 +119,30 @@ export function validateAccountOperation(
         return null;
     }
 
-    // It's a contra operation - determine severity
-    // Certain account classes with contra operations are more unusual than others
-    const accountLabel = accountName ? `"${accountName}"` : 'Account';
-
-    // Income being debited or Expense being credited are highly unusual
-    // (except for closing entries or corrections)
-    if (
-        (accountClass === 'income' && operation === 'debit') ||
-        (accountClass === 'expense' && operation === 'credit')
-    ) {
-        // If it's a closing/adjustment entry, treat as warning
-        // Otherwise, it's a potential error
-        const severity: ValidationSeverity =
-            isClosingOrAdjustment || isDraft ? 'warning' : 'error';
-
-        const operationText = operation === 'debit' ? 'debited' : 'credited';
-        const message =
-            accountClass === 'income'
-                ? `${accountLabel} is an income account being ${operationText}. Income accounts should normally be credited.`
-                : `${accountLabel} is an expense account being ${operationText}. Expense accounts should normally be debited.`;
-
-        return {
-            type: 'debit-credit-mismatch',
-            accountId,
-            accountName,
-            accountClass,
-            operation,
-            severity,
-            message,
-            explanation: getOperationExplanation(accountClass, operation),
-        };
+    // Going down is routine for assets, liabilities and equity.
+    if (accountClass !== 'income' && accountClass !== 'expense') {
+        return null;
     }
 
-    // For assets, liabilities, and equity with contra operations,
-    // these are often valid (paying off debt, spending cash, etc.)
-    // So we only show a soft warning
-    const operationText = operation === 'debit' ? 'debited' : 'credited';
-    const expectedText =
-        normalBalance === 'debit' ? 'typically debited' : 'typically credited';
+    // If it's a closing/adjustment entry, treat as warning
+    // Otherwise, it's a potential error
+    const severity: ValidationSeverity =
+        isClosingOrAdjustment || isDraft ? 'warning' : 'error';
+
+    const accountLabel = accountName ? `"${accountName}"` : 'Account';
+    const message =
+        accountClass === 'income'
+            ? `${accountLabel} is an income account being debited. Income accounts should normally be credited.`
+            : `${accountLabel} is an expense account being credited. Expense accounts should normally be debited.`;
 
     return {
-        type: 'contra-balance-operation',
+        type: 'debit-credit-mismatch',
         accountId,
         accountName,
         accountClass,
         operation,
-        severity: 'warning',
-        message: `${accountLabel} is ${operationText}. This account is ${expectedText} (${accountClass} account).`,
+        severity,
+        message,
         explanation: getOperationExplanation(accountClass, operation),
     };
 }
