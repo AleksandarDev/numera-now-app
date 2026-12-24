@@ -76,6 +76,7 @@ Access via: Accounts page > More menu > "Close Year"
   - Total Expenses
   - Net Result (profit/loss)
 - Lists number of accounts to be closed
+- Says how many drafts in the period are left out
 - Allows going back to adjust settings
 
 #### Step 4: Create Entries
@@ -91,6 +92,14 @@ Access via: Accounts page > More menu > "Close Year"
 
 ## Accounting Logic
 
+The preview and the closing entries share one calculation, `lib/year-closing.ts`:
+
+- **Balances follow the side of each posting.** Income is credits less debits, expenses are debits less credits, so returns are subtracted. The net result is income minus expenses. A single-entry transaction carries its own sign.
+- **Drafts, deleted transactions and split parents don't count.** Neither do closing entries that belong to another period.
+- **Both target accounts must belong to the user.** Otherwise the request fails with 404.
+- **A period is closed once.** If it already has closing entries, both endpoints answer 409; delete those entries to close it again.
+- **All entries are written in one statement**, so a failure leaves none behind.
+
 ### Double-Entry Mode
 
 Closing entries follow standard accounting principles:
@@ -102,6 +111,8 @@ Closing entries follow standard accounting principles:
 2. **Close Expense Accounts**:
    - Debit: Profit & Loss account
    - Credit: Expense account (to zero it out)
+
+   An account with more returns than postings closes the other way around.
 
 3. **Transfer Net Result** (if Retained Earnings account is specified):
    - If profit: Debit P&L, Credit Retained Earnings

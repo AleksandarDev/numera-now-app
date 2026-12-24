@@ -10,18 +10,31 @@ type RequestType = InferRequestType<
     (typeof client.api)['accounting-periods']['preview-closing']['$post']
 >['json'];
 
+type SuccessResponse = Extract<ResponseType, { data: unknown }>;
+
 export const usePreviewClosing = () => {
-    const mutation = useMutation<ResponseType, Error, RequestType>({
+    const mutation = useMutation<SuccessResponse, Error, RequestType>({
         mutationFn: async (json) => {
             const response = await client.api['accounting-periods'][
                 'preview-closing'
             ].$post({
                 json,
             });
-            return await response.json();
+
+            const result: ResponseType = await response.json();
+
+            if (!response.ok || !('data' in result)) {
+                throw new Error(
+                    'error' in result
+                        ? result.error
+                        : 'Failed to generate closing preview',
+                );
+            }
+
+            return result;
         },
-        onError: () => {
-            toast.error('Failed to generate closing preview');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to generate closing preview');
         },
     });
 
