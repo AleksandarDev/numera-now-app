@@ -246,11 +246,11 @@ test('sorting covers the whole period, not one page', async () => {
 
 test('"needs attention" filters like the count beside it', async () => {
     const count = await read('/attention', { ...JANUARY, accountId: 'fuel' });
-    assert.deepEqual([count.total, count.missingDocuments], [2, 1]);
+    assert.deepEqual([count.total, count.missingDocuments], [1, 1]);
     const find = async (attention) =>
         idsOf((await readPages({ attention, accountId: 'fuel' }, 5)).flat());
     // One split's document counts for all of its parts.
-    assert.deepEqual(await find('1'), ['sb3', 'sa2']);
+    assert.deepEqual(await find('1'), ['sb3']);
     assert.deepEqual(await find('documents'), ['sb3']);
     const all = await read('/attention', JANUARY);
     const rows = (await readPages({ attention: '1' }, 9)).flat();

@@ -230,7 +230,16 @@ test('attention: each count matches the list filter it links to', async () => {
     assert.deepEqual(drafts.map((row) => row.id).sort(), ['c2', 'p', 't4']);
     // Every non-draft row but t1, which has its invoice.
     assert.equal(counts.missingDocuments, 6);
-    assert.ok(counts.other >= 1, 'the transfer has no payee or customer');
+    // The transfer has no payee or customer, and the refund credits an
+    // expense account. The rent paid from the bank is routine.
+    assert.equal(counts.other, 2);
+    assert.deepEqual(
+        rows
+            .filter((row) => reasons.get(row.id)?.includes('other'))
+            .map((row) => row.id)
+            .sort(),
+        ['t3', 't5'],
+    );
 });
 
 test('dashboard: a saved Balance card is read as Net or Cash, and saved back', async () => {

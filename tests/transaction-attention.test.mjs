@@ -59,6 +59,68 @@ test('getAttentionByRow names every reason a row needs attention', () => {
     assert.deepEqual(reasons.get('closed'), ['other']);
 });
 
+/** A row's credit and debit accounts, by account class. */
+const entry = (creditClass, debitClass) => ({
+    account: null,
+    accountIsOpen: null,
+    creditAccount: `Credited ${creditClass}`,
+    creditAccountId: 'credited',
+    creditAccountIsOpen: true,
+    creditAccountClass: creditClass,
+    debitAccount: `Debited ${debitClass}`,
+    debitAccountId: 'debited',
+    debitAccountIsOpen: true,
+    debitAccountClass: debitClass,
+});
+
+test('routine movements need no attention and show no warning', () => {
+    const routine = {
+        'bank payment': ['asset', 'expense'],
+        sale: ['income', 'asset'],
+        transfer: ['asset', 'asset'],
+        'debt payment': ['asset', 'liability'],
+        'owner withdrawal': ['asset', 'equity'],
+        'debt taken over by the owner': ['equity', 'liability'],
+    };
+    for (const [name, [creditClass, debitClass]] of Object.entries(routine)) {
+        const movement = row(name, {
+            ...entry(creditClass, debitClass),
+            requiredDocumentTypes: 1,
+            minRequiredDocuments: 1,
+            attachedRequiredTypes: 1,
+        });
+        // The row's tint and its warning icons come from these issues.
+        assert.deepEqual(validateTransaction(movement), [], name);
+        assert.deepEqual(getAttentionByRow([movement]).get(name), [], name);
+    }
+});
+
+test('income debited or an expense credited still needs attention', () => {
+    const unusual = [
+        ['income debited', entry('asset', 'income'), 'income', 'debit'],
+        ['expense credited', entry('expense', 'asset'), 'expense', 'credit'],
+    ];
+    for (const [name, accounts, accountClass, operation] of unusual) {
+        const movement = row(name, accounts);
+        // Only the unusual side is flagged, not the bank's.
+        const issues = validateTransaction(movement);
+        assert.equal(issues.length, 1, name);
+        assert.equal(issues[0].type, 'double-entry');
+        assert.equal(issues[0].severity, 'error');
+        assert.equal(issues[0].doubleEntryIssue.type, 'debit-credit-mismatch');
+        assert.equal(issues[0].doubleEntryIssue.accountClass, accountClass);
+        assert.equal(issues[0].doubleEntryIssue.operation, operation);
+        assert.deepEqual(getAttentionByRow([movement]).get(name), ['other']);
+
+        // A draft gets a warning instead of an error.
+        const [draftIssue] = validateTransaction({
+            ...movement,
+            status: 'draft',
+        });
+        assert.equal(draftIssue.severity, 'warning');
+    }
+});
+
 test("the server's document flag decides missing documents", () => {
     const reasons = getAttentionByRow([
         // The flag says documents are missing although no counts came along.
@@ -143,6 +205,8 @@ test('counts match the list filters they link to', () => {
         row('c', { status: 'draft' }),
         row('d', { creditAccount: 'Old', creditAccountIsOpen: false }),
         row('e'),
+        row('bank-payment', entry('asset', 'expense')),
+        row('refund', entry('expense', 'asset')),
     ];
     const counts = countAttention(rows);
     const reasons = [...getAttentionByRow(rows).values()];
