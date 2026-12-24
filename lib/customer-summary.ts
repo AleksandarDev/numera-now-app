@@ -8,6 +8,8 @@
  *   one that debits an expense account is an expense. The reverse (a debit to
  *   an income account, a credit to an expense account) is a return and is
  *   subtracted.
+ * - Year-closing entries don't count. They debit income accounts and credit
+ *   expense accounts to move the result to equity, which isn't a return.
  * - A single-entry transaction, with neither a credit nor a debit account, is
  *   income when its amount is zero or more and an expense when it's negative.
  *
@@ -26,6 +28,8 @@ export type CustomerSummaryRow = {
     debitAccountId: string | null;
     creditAccountClass: string | null;
     debitAccountClass: string | null;
+    /** Set on the entries that closing a year writes. */
+    closingPeriodId: string | null;
 };
 
 export type CustomerTotals = {
@@ -61,7 +65,11 @@ export const transactionDay = (date: Date | string) =>
 export const classifyCustomerTransaction = (
     row: CustomerSummaryRow,
 ): { income: number; expenses: number } => {
-    if (row.status === 'draft' || row.splitType === 'parent') {
+    if (
+        row.status === 'draft' ||
+        row.splitType === 'parent' ||
+        row.closingPeriodId
+    ) {
         return { income: 0, expenses: 0 };
     }
 

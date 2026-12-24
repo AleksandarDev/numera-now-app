@@ -72,6 +72,7 @@ async function findExcludedAccountsWithActivity({
     from,
     to,
     includeOpeningBalances,
+    includeClosingEntries,
 }: {
     userId: string;
     accounts: ReportAccountRow[];
@@ -79,6 +80,7 @@ async function findExcludedAccountsWithActivity({
     from?: Date;
     to: Date;
     includeOpeningBalances: boolean;
+    includeClosingEntries: boolean;
 }): Promise<ExcludedReportAccount[]> {
     const candidates = findAccountsOutsideReport(userAccounts, reportClasses);
     if (candidates.length === 0) return [];
@@ -105,6 +107,9 @@ async function findExcludedAccountsWithActivity({
                     eq(transactions.splitType, 'child'),
                 ),
                 ne(transactions.status, 'draft'),
+                includeClosingEntries
+                    ? undefined
+                    : isNull(transactions.closingPeriodId),
                 isNull(transactions.deletedAt),
                 from ? gte(transactions.date, from) : undefined,
                 lte(transactions.date, to),
@@ -195,7 +200,9 @@ const app = new Hono()
                 .filter((a) => !a.isReadOnly)
                 .map((a) => a.id);
 
-            // Get transaction totals for the period
+            // Get transaction totals for the period, without year-closing
+            // entries: they empty these accounts into equity, which would
+            // leave a closed year's statement at zero
             const transactionTotals: Record<
                 string,
                 { debitTotal: number; creditTotal: number }
@@ -223,6 +230,7 @@ const app = new Hono()
                                 eq(transactions.splitType, 'child'),
                             ),
                             ne(transactions.status, 'draft'),
+                            isNull(transactions.closingPeriodId),
                             isNull(transactions.deletedAt),
                             gte(transactions.date, startDate),
                             lte(transactions.date, endDate),
@@ -251,6 +259,7 @@ const app = new Hono()
                                 eq(transactions.splitType, 'child'),
                             ),
                             ne(transactions.status, 'draft'),
+                            isNull(transactions.closingPeriodId),
                             isNull(transactions.deletedAt),
                             gte(transactions.date, startDate),
                             lte(transactions.date, endDate),
@@ -387,6 +396,7 @@ const app = new Hono()
                 from: startDate,
                 to: endDate,
                 includeOpeningBalances: false,
+                includeClosingEntries: false,
             });
 
             return ctx.json({
@@ -656,6 +666,7 @@ const app = new Hono()
                 reportClasses: BALANCE_SHEET_CLASSES,
                 to: asOfDate,
                 includeOpeningBalances: true,
+                includeClosingEntries: true,
             });
 
             return ctx.json({

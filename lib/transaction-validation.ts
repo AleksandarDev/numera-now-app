@@ -55,6 +55,8 @@ export type ValidatableTransaction = {
     requiredDocumentTypes?: number | null;
     minRequiredDocuments?: number | null;
     attachedRequiredTypes?: number | null;
+    /** Set on the entries that closing a year writes. */
+    closingPeriodId?: string | null;
 };
 
 /** A payee is set but no customer record is linked to it. */
@@ -69,6 +71,10 @@ export const isUnlinkedPayee = (
 export function validateTransaction(
     transaction: ValidatableTransaction,
 ): ValidationIssue[] {
+    // Closing a year writes these entries itself: no customer, no document, and
+    // income debited or expenses credited on purpose.
+    if (transaction.closingPeriodId) return [];
+
     const issues: ValidationIssue[] = [];
 
     // Customer validation: Check if transaction has a customer reference but no linked customer
@@ -158,8 +164,8 @@ export function validateTransaction(
 
     // Smart double-entry validation: Check if operations match account classes
     const isDraft = transaction.status === 'draft';
-    // Closing and adjustment entries aren't detected yet, so unusual
-    // operations are always flagged and the explanation says why.
+    // Adjustment entries aren't detected yet, so unusual operations are
+    // always flagged and the explanation says why.
     const isClosingOrAdjustment = false;
 
     // Validate credit account operation

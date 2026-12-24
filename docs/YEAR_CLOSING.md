@@ -125,6 +125,20 @@ Closing entries follow standard accounting principles:
 
 All entries are grouped using `splitGroupId` and marked as `child` entries.
 
+## Effect on Reports
+
+Closing entries move a result that is already reported, so they don't count as income, expenses or returns. Balances do include them.
+
+| Leaves closing entries out | Includes closing entries |
+| --- | --- |
+| Dashboard income, expenses, net, monthly and daily bars, spending by tag | Dashboard Cash |
+| Income statement | Balance sheet |
+| Open finances revenue, expenses and profit | Open finances balance |
+| Customer income and expenses | Account balances and ledgers |
+| "Needs attention" (unless the entry is a draft) | Transactions list |
+
+A report that adds up income or expenses must skip transactions with a `closingPeriodId`.
+
 ## Testing Recommendations
 
 ### Functional Testing

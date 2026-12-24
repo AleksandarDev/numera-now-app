@@ -81,8 +81,10 @@ const app = new Hono().get(
         const lastPeriodEnd = subDays(endDate, periodLength);
 
         // The transactions the summary reads: the user's, through the chosen
-        // account when there is one, live, not drafts, and not split
-        // parents (their children carry the amounts).
+        // account when there is one, live, not drafts, not split parents
+        // (their children carry the amounts), and not year-closing entries
+        // (they move the result to equity). Cash is a balance, so it has its
+        // own filter and does include closing entries.
         const summaryFilter = (rangeStart: Date, rangeEnd: Date): SQL =>
             and(
                 accountId
@@ -102,6 +104,7 @@ const app = new Hono().get(
                     eq(transactions.splitType, 'child'),
                 ),
                 ne(transactions.status, 'draft'),
+                isNull(transactions.closingPeriodId),
                 isNull(transactions.deletedAt),
                 gte(transactions.date, rangeStart),
                 lte(transactions.date, rangeEnd),
@@ -121,6 +124,7 @@ const app = new Hono().get(
                     debitAccountId: transactions.debitAccountId,
                     creditAccountClass: creditAccounts.accountClass,
                     debitAccountClass: debitAccounts.accountClass,
+                    closingPeriodId: transactions.closingPeriodId,
                 })
                 .from(transactions)
                 .leftJoin(accounts, eq(transactions.accountId, accounts.id))

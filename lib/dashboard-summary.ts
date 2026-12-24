@@ -75,7 +75,8 @@ export function listMonths(from: string, to: string): string[] {
 
 /**
  * Income, expenses and net for a set of transactions, in all and per day.
- * Drafts and split parents don't count (a split's children carry it).
+ * Drafts, split parents (a split's children carry it) and year-closing
+ * entries don't count.
  */
 export function summarizeTransactions(
     rows: CustomerSummaryRow[],

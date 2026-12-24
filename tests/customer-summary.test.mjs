@@ -113,6 +113,49 @@ test('drafts and split parents add nothing', () => {
     });
 });
 
+test('year-closing entries are not returns, but are counted as rows', () => {
+    const closing = { closingPeriodId: 'p2025', splitType: 'child' };
+    const entries = [
+        // Income debited and an expense credited, against equity.
+        row({
+            ...closing,
+            debitAccountClass: 'income',
+            creditAccountClass: 'equity',
+        }),
+        expense({
+            ...closing,
+            debitAccountClass: 'equity',
+            creditAccountClass: 'expense',
+        }),
+        // Single entry: the reversed balance.
+        ...[-10_000, 4_000].map((amount) =>
+            row({
+                ...closing,
+                amount,
+                creditAccountId: null,
+                debitAccountId: null,
+                creditAccountClass: null,
+                debitAccountClass: null,
+            }),
+        ),
+    ];
+    for (const entry of entries) {
+        assert.deepEqual(classifyCustomerTransaction(entry), {
+            income: 0,
+            expenses: 0,
+        });
+    }
+
+    // The count follows the Transactions list, which does show them.
+    const { allTime } = summarizeCustomerTransactions([row(), ...entries]);
+    assert.deepEqual(allTime, {
+        income: 10_000,
+        expenses: 0,
+        net: 10_000,
+        transactionCount: 5,
+    });
+});
+
 test('transactionDay reads the UTC day', () => {
     assert.equal(transactionDay('2026-03-10T23:30:00.000Z'), '2026-03-10');
     assert.equal(

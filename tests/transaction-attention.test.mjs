@@ -78,6 +78,37 @@ test("the server's document flag decides missing documents", () => {
     assert.deepEqual(reasons.get('counts'), ['documents']);
 });
 
+test('a year-closing entry needs attention only while it is a draft', () => {
+    // As the app writes it: a payee with no customer, no document, and an
+    // income account debited.
+    const closing = {
+        payee: 'Year closing - Sales',
+        payeeCustomerName: null,
+        hasAllRequiredDocuments: false,
+        requiredDocumentTypes: 1,
+        debitAccount: 'Sales',
+        debitAccountId: 'sales',
+        debitAccountClass: 'income',
+    };
+    const reasons = getAttentionByRow([
+        row('same-by-hand', closing),
+        row('closing', { ...closing, closingPeriodId: 'p2025' }),
+        row('draft', {
+            ...closing,
+            closingPeriodId: 'p2025',
+            status: 'draft',
+        }),
+    ]);
+
+    assert.deepEqual(reasons.get('same-by-hand'), [
+        'customer',
+        'documents',
+        'other',
+    ]);
+    assert.deepEqual(reasons.get('closing'), []);
+    assert.deepEqual(reasons.get('draft'), ['draft']);
+});
+
 test('a split parent shows the lowest status of its children', () => {
     const rows = [
         row('parent', {
