@@ -2,14 +2,12 @@
 
 import type { ColumnFiltersState, Updater } from '@tanstack/react-table';
 import { Download, Trash2 } from 'lucide-react';
-import { parseAsString, useQueryState } from 'nuqs';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
-import { usePeriod } from '@/features/period/use-period';
 import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-delete-transactions';
-import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import type { TransactionListQuery } from '@/features/transactions/api/use-get-transaction-page';
 import { BulkEditActions } from '@/features/transactions/components/bulk-edit-actions';
 import {
     type BulkEdit,
@@ -17,12 +15,15 @@ import {
 } from '@/features/transactions/components/bulk-edit-dialog';
 import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
-import { useTransactionListFilters } from '@/features/transactions/hooks/use-transaction-list-filters';
+import { useTransactionTable } from '@/features/transactions/hooks/use-transaction-table';
 import { columns, type ResponseType } from './columns';
 import { TransactionCard } from './transaction-card';
 import { hasValidationIssues } from './validation';
 
 type TransactionsDataTableProps = {
+    filters: TransactionListQuery;
+    /** False until the period is known. */
+    isReady: boolean;
     toolbar?: ReactNode;
     chips?: ReactNode;
     columnFilters?: ColumnFiltersState;
@@ -30,38 +31,24 @@ type TransactionsDataTableProps = {
 };
 
 export function TransactionsDataTable({
+    filters,
+    isReady,
     toolbar,
     chips,
     columnFilters,
     onColumnFiltersChange,
 }: TransactionsDataTableProps) {
-    const transactionsQuery = useGetTransactions();
+    const tableProps = useTransactionTable({
+        paginationKey: 'transactions',
+        filters,
+        isReady,
+        autoPageSize: true,
+    });
     const bulkDeleteMutation = useBulkDeleteTransactions();
     const { onOpen } = useOpenTransaction();
     const [bulkEdit, setBulkEdit] = useState<
         (BulkEdit & { clearSelection: () => void }) | null
     >(null);
-    // Status and "needs attention" filter the loaded rows in place.
-    const { status, attention, filterRows } = useTransactionListFilters();
-    // The hook types a split group's status as a plain string; the rows
-    // carry the same data the columns expect.
-    const transactions = useMemo(
-        () => filterRows((transactionsQuery.data ?? []) as ResponseType[]),
-        [transactionsQuery.data, filterRows],
-    );
-
-    // A filter change starts again from page 1.
-    const [customerId] = useQueryState('customerId', parseAsString);
-    const [accountId] = useQueryState('accountId', parseAsString);
-    const period = usePeriod();
-    const pageResetKey = [
-        customerId,
-        accountId,
-        period.from,
-        period.to,
-        status,
-        attention,
-    ].join('|');
 
     const getRowClassName = (transaction: ResponseType) => {
         const displayStatus =
@@ -85,14 +72,9 @@ export function TransactionsDataTable({
     return (
         <>
             <DataTable
-                autoPageSize
+                {...tableProps}
                 rowHeight={49}
-                paginationKey="transactions"
-                pageResetKey={pageResetKey}
                 columns={columns}
-                data={transactions}
-                getRowId={(transaction) => transaction.id}
-                isLoading={transactionsQuery.isLoading}
                 busy={bulkDeleteMutation.isPending}
                 onRowClick={(row) => onOpen(row.original.id)}
                 getRowClassName={getRowClassName}

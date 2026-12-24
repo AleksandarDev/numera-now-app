@@ -10,25 +10,38 @@ type RequestType = InferRequestType<
     (typeof client.api)['accounting-periods']['create-closing-entries']['$post']
 >['json'];
 
+type SuccessResponse = Extract<ResponseType, { data: unknown }>;
+
 export const useCreateClosingEntries = () => {
     const queryClient = useQueryClient();
 
-    const mutation = useMutation<ResponseType, Error, RequestType>({
+    const mutation = useMutation<SuccessResponse, Error, RequestType>({
         mutationFn: async (json) => {
             const response = await client.api['accounting-periods'][
                 'create-closing-entries'
             ].$post({
                 json,
             });
-            return await response.json();
+
+            const result: ResponseType = await response.json();
+
+            if (!response.ok || !('data' in result)) {
+                throw new Error(
+                    'error' in result
+                        ? result.error
+                        : 'Failed to create closing entries',
+                );
+            }
+
+            return result;
         },
         onSuccess: () => {
             toast.success('Closing entries created');
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
             queryClient.invalidateQueries({ queryKey: ['accounts'] });
         },
-        onError: () => {
-            toast.error('Failed to create closing entries');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to create closing entries');
         },
     });
 

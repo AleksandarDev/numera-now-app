@@ -5,7 +5,6 @@ import { Download, FileText, Loader2, MoreHorizontal, Plus, Upload } from 'lucid
 import { useRouter } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Suspense, useState } from 'react';
-import { toast } from 'sonner';
 import { AccountFilter } from '@/components/account-filter';
 import { CustomerFilter } from '@/components/customer-filter';
 import { DataTableSearch } from '@/components/data-table-search';
@@ -22,15 +21,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useGetAccount } from '@/features/accounts/api/use-get-account';
 import { useGetCustomers } from '@/features/customers/api/use-get-customers';
-import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import { useExportTransactions } from '@/features/transactions/api/use-export-transactions';
 import {
     NeedsAttentionToggle,
     TransactionStatusFilter,
 } from '@/features/transactions/components/transaction-list-filters';
-import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction';
 import { useTransactionListFilters } from '@/features/transactions/hooks/use-transaction-list-filters';
-import type { ResponseType } from './columns';
+import { useTransactionListQuery } from '@/features/transactions/hooks/use-transaction-table';
 import { TransactionsDataTable } from './TransactionsDataTable';
 
 export default function TransactionsPage() {
@@ -41,7 +39,7 @@ export default function TransactionsPage() {
     );
     const [accountId, setAccountId] = useQueryState('accountId', parseAsString);
     const listFilters = useTransactionListFilters();
-    const transactionsQuery = useGetTransactions();
+    const exportTransactions = useExportTransactions();
     // Both are already loaded by the filter pickers.
     const customersQuery = useGetCustomers();
     const accountQuery = useGetAccount(accountId ?? undefined);
@@ -49,35 +47,12 @@ export default function TransactionsPage() {
     const newTransaction = useNewTransaction();
     const router = useRouter();
 
-    const exportTransactions = (format: 'csv' | 'md') => {
-        const transactions = listFilters.filterRows(
-            (transactionsQuery.data || []) as ResponseType[],
-        );
-        const payeeFilter = columnFilters.find(
-            (filter) => filter.id === 'payeeCustomerName',
-        )?.value;
-        const normalizedPayeeFilter =
-            typeof payeeFilter === 'string' ? payeeFilter.toLowerCase() : '';
-        const filteredTransactions = normalizedPayeeFilter
-            ? transactions.filter((transaction) =>
-                  (transaction.payeeCustomerName || transaction.payee || '')
-                      .toLowerCase()
-                      .includes(normalizedPayeeFilter),
-              )
-            : transactions;
-
-        if (filteredTransactions.length === 0) {
-            toast.error('No transactions to export with the current filters');
-            return;
-        }
-
-        downloadTransactionsExport(filteredTransactions, format);
-        toast.success(`Exported ${filteredTransactions.length} transactions`);
-    };
-
     const searchFilter = columnFilters.find(
         (filter) => filter.id === 'payeeCustomerName',
     )?.value;
+    const { filters, isReady } = useTransactionListQuery(
+        typeof searchFilter === 'string' ? searchFilter : undefined,
+    );
     const customerName = customersQuery.data?.find(
         (customer) => customer.id === customerId,
     )?.name;
@@ -168,15 +143,29 @@ export default function TransactionsPage() {
                                     Import…
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                    onClick={() => exportTransactions('csv')}
-                                    disabled={transactionsQuery.isLoading}
+                                    onClick={() =>
+                                        exportTransactions.mutate({
+                                            filters,
+                                            format: 'csv',
+                                        })
+                                    }
+                                    disabled={
+                                        !isReady || exportTransactions.isPending
+                                    }
                                 >
                                     <Download className="mr-2 h-4 w-4" />
                                     Export CSV
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                    onClick={() => exportTransactions('md')}
-                                    disabled={transactionsQuery.isLoading}
+                                    onClick={() =>
+                                        exportTransactions.mutate({
+                                            filters,
+                                            format: 'md',
+                                        })
+                                    }
+                                    disabled={
+                                        !isReady || exportTransactions.isPending
+                                    }
                                 >
                                     <FileText className="mr-2 h-4 w-4" />
                                     Export Markdown
@@ -196,6 +185,8 @@ export default function TransactionsPage() {
                         }
                     >
                         <TransactionsDataTable
+                            filters={filters}
+                            isReady={isReady}
                             columnFilters={columnFilters}
                             onColumnFiltersChange={setColumnFilters}
                             toolbar={

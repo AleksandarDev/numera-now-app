@@ -1,7 +1,7 @@
 'use client';
 
 import { TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
+import { parseAsString, useQueryStates } from 'nuqs';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -10,9 +10,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
+import { useGetAttentionCounts } from '@/features/transactions/api/use-get-attention-counts';
 import { useTransactionListFilters } from '@/features/transactions/hooks/use-transaction-list-filters';
-import { type AttentionRow, countAttention } from '@/lib/transaction-attention';
 import {
     TRANSACTION_STATUS_INFO,
     TRANSACTION_STATUSES,
@@ -54,18 +53,21 @@ export function TransactionStatusFilter() {
 }
 
 /**
- * Shows only rows that need attention, with how many there are among the
- * loaded rows. A specific reason from a dashboard link shows as a chip.
+ * Shows only rows that need attention, with how many there are in the
+ * period, for the account and customer picked. A specific reason from a
+ * dashboard link shows as a chip.
  */
 export function NeedsAttentionToggle() {
     const { attention, setAttention } = useTransactionListFilters();
-    const transactionsQuery = useGetTransactions();
-    const total = useMemo(
-        () =>
-            countAttention((transactionsQuery.data ?? []) as AttentionRow[])
-                .total,
-        [transactionsQuery.data],
-    );
+    const [{ accountId, customerId }] = useQueryStates({
+        accountId: parseAsString,
+        customerId: parseAsString,
+    });
+    const { data: counts } = useGetAttentionCounts({
+        accountId: accountId ?? undefined,
+        payeeCustomerId: customerId ?? undefined,
+    });
+    const total = counts?.total ?? 0;
     const isOn = attention !== null;
 
     return (
@@ -86,7 +88,7 @@ export function NeedsAttentionToggle() {
                 )}
             />
             Needs attention
-            {transactionsQuery.data && (
+            {counts && (
                 <span className="tabular-nums text-muted-foreground">
                     ({total})
                 </span>

@@ -36,10 +36,7 @@ export const YearClosingWizard = () => {
     const createEntriesMutation = useCreateClosingEntries();
     const closePeriodMutation = useCloseAccountingPeriod();
 
-    const previewData =
-        previewMutation.data && 'data' in previewMutation.data
-            ? previewMutation.data.data
-            : undefined;
+    const previewData = previewMutation.data?.data;
 
     const handleClose = () => {
         onClose();
@@ -299,6 +296,15 @@ export const YearClosingWizard = () => {
                                     {previewData.expenseAccounts.length} expense
                                     account(s) will be closed.
                                 </div>
+
+                                {previewData.draftCount > 0 && (
+                                    <p className="text-sm text-warning">
+                                        {previewData.draftCount} draft
+                                        transaction(s) in this period
+                                        aren&apos;t included. Complete them
+                                        first if they belong in this year.
+                                    </p>
+                                )}
 
                                 <div className="flex gap-2">
                                     <Button

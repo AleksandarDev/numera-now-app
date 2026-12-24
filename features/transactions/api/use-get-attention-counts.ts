@@ -9,17 +9,27 @@ import { client } from '@/lib/hono';
  * the filtered list it links to. Keyed under `transactions` so every
  * transaction change refreshes it.
  */
-export const useGetAttentionCounts = () => {
+export const useGetAttentionCounts = ({
+    accountId,
+    payeeCustomerId,
+}: {
+    accountId?: string;
+    payeeCustomerId?: string;
+} = {}) => {
     const period = usePeriod();
     const from = period.from ?? undefined;
     const to = period.to ?? undefined;
 
     const query = useQuery({
         enabled: period.isReady,
-        queryKey: ['transactions', 'attention', { from, to }],
+        queryKey: [
+            'transactions',
+            'attention',
+            { from, to, accountId, payeeCustomerId },
+        ],
         queryFn: async () => {
             const response = await client.api.transactions.attention.$get({
-                query: { from, to },
+                query: { from, to, accountId, payeeCustomerId },
             });
 
             if (!response.ok) {

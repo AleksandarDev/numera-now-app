@@ -10,10 +10,13 @@ import { Button } from '@/components/ui/button';
  */
 export function DataTableBulkBar({
     count,
+    elsewhere = 0,
     onClear,
     children,
 }: {
     count: number;
+    /** How many of them are on other pages, out of sight. */
+    elsewhere?: number;
     onClear: () => void;
     children?: ReactNode;
 }) {
@@ -26,6 +29,13 @@ export function DataTableBulkBar({
             >
                 <span className="whitespace-nowrap text-sm font-medium tabular-nums">
                     {count} selected
+                    {elsewhere > 0 && (
+                        <span className="sr-only font-normal text-muted-foreground md:not-sr-only">
+                            {elsewhere === 1
+                                ? ' · 1 on another page'
+                                : ` · ${elsewhere} on other pages`}
+                        </span>
+                    )}
                 </span>
                 <Button
                     variant="ghost"

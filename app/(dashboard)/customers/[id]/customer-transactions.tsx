@@ -15,9 +15,12 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { usePeriod } from '@/features/period/use-period';
 import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-delete-transactions';
-import { useGetTransactions } from '@/features/transactions/api/use-get-transactions';
 import { downloadTransactionsExport } from '@/features/transactions/export-transactions';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
+import {
+    useCustomerTransactionsQuery,
+    useTransactionTable,
+} from '@/features/transactions/hooks/use-transaction-table';
 import { toTransactionStatus } from '@/lib/transaction-status';
 
 // The same tints as the Transactions list.
@@ -82,40 +85,36 @@ function CustomerTransactionCard({
 /** The customer's transactions in the period, as in the Transactions list. */
 export function CustomerTransactions({ customerId }: { customerId: string }) {
     const period = usePeriod();
-    const transactionsQuery = useGetTransactions({ customerId });
+    const tableProps = useTransactionTable({
+        paginationKey: 'customerTransactions',
+        ...useCustomerTransactionsQuery(customerId),
+        emptyState: (
+            <EmptyState
+                icon={Receipt}
+                title="No transactions in this period"
+                description={
+                    period.label
+                        ? `Nothing with this customer in ${period.label}.`
+                        : undefined
+                }
+            />
+        ),
+    });
     const bulkDeleteMutation = useBulkDeleteTransactions();
     const { onOpen } = useOpenTransaction();
-    // The hook types a split group's status as a plain string; the rows
-    // carry the same data the columns expect.
-    const transactions = (transactionsQuery.data ?? []) as ResponseType[];
 
     return (
         <DataTable
-            paginationKey="customerTransactions"
-            pageResetKey={[customerId, period.from, period.to].join('|')}
+            {...tableProps}
             columns={columns}
             // Every row is this customer; the column can still be shown.
             initialColumnVisibility={{ payeeCustomerName: false }}
-            data={transactions}
-            getRowId={(transaction) => transaction.id}
-            isLoading={transactionsQuery.isLoading}
             busy={bulkDeleteMutation.isPending}
             onRowClick={(row) => onOpen(row.original.id)}
             getRowClassName={getRowClassName}
             renderCard={(row) => (
                 <CustomerTransactionCard transaction={row.original} />
             )}
-            emptyState={
-                <EmptyState
-                    icon={Receipt}
-                    title="No transactions in this period"
-                    description={
-                        period.label
-                            ? `Nothing with this customer in ${period.label}.`
-                            : undefined
-                    }
-                />
-            }
             bulkActions={(selected, clearSelection) => (
                 <>
                     <Button

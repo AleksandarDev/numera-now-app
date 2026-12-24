@@ -1,7 +1,17 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth';
 import { zValidator } from '@hono/zod-validator';
 import { createId } from '@paralleldrive/cuid2';
-import { and, desc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import {
+    and,
+    desc,
+    eq,
+    gte,
+    inArray,
+    isNotNull,
+    isNull,
+    lte,
+    or,
+} from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
@@ -9,8 +19,145 @@ import {
     accountingPeriods,
     accounts,
     insertAccountingPeriodSchema,
+    settings,
     transactions,
 } from '@/db/schema';
+import { buildClosingEntries, summarizeClosing } from '@/lib/year-closing';
+
+const toDay = (date: Date) => date.toISOString().slice(0, 10);
+
+/** Every account a transaction names, on either side or as a single entry. */
+const namesAccount = or(
+    eq(transactions.accountId, accounts.id),
+    eq(transactions.creditAccountId, accounts.id),
+    eq(transactions.debitAccountId, accounts.id),
+);
+
+/**
+ * Everything a period's closing is based on: the profit and loss and retained
+ * earnings accounts, checked to be the user's, and the income and expenses to
+ * close. The preview and the closing entries both start here.
+ */
+const loadClosing = async ({
+    userId,
+    startDate,
+    endDate,
+    profitAndLossAccountId,
+    retainedEarningsAccountId,
+}: {
+    userId: string;
+    startDate: Date;
+    endDate: Date;
+    profitAndLossAccountId: string;
+    retainedEarningsAccountId?: string;
+}) => {
+    const targets = await db
+        .select({ id: accounts.id, name: accounts.name, code: accounts.code })
+        .from(accounts)
+        .where(
+            and(
+                eq(accounts.userId, userId),
+                inArray(
+                    accounts.id,
+                    [profitAndLossAccountId, retainedEarningsAccountId].filter(
+                        (id) => id !== undefined,
+                    ),
+                ),
+            ),
+        );
+    const profitAndLossAccount = targets.find(
+        ({ id }) => id === profitAndLossAccountId,
+    );
+    if (!profitAndLossAccount) {
+        return {
+            error: 'Profit and loss account not found.',
+            status: 404 as const,
+        };
+    }
+    const retainedEarningsAccount =
+        targets.find(({ id }) => id === retainedEarningsAccountId) ?? null;
+    if (retainedEarningsAccountId && !retainedEarningsAccount) {
+        return {
+            error: 'Retained earnings account not found.',
+            status: 404 as const,
+        };
+    }
+
+    // Closing again would add a second set of entries. They count whatever
+    // their date or status, through the period they belong to. When that
+    // period was deleted, only their date is left to go by.
+    const [closed] = await db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .innerJoin(accounts, namesAccount)
+        .leftJoin(
+            accountingPeriods,
+            eq(accountingPeriods.id, transactions.closingPeriodId),
+        )
+        .where(
+            and(
+                eq(accounts.userId, userId),
+                isNotNull(transactions.closingPeriodId),
+                isNull(transactions.deletedAt),
+                or(
+                    and(
+                        lte(accountingPeriods.startDate, endDate),
+                        gte(accountingPeriods.endDate, startDate),
+                    ),
+                    and(
+                        isNull(accountingPeriods.id),
+                        gte(transactions.date, startDate),
+                        lte(transactions.date, endDate),
+                    ),
+                ),
+            ),
+        )
+        .limit(1);
+    if (closed) {
+        return {
+            error: 'This period already has closing entries. Delete its "Year closing" transactions before closing it again.',
+            status: 409 as const,
+        };
+    }
+
+    const rows = await db
+        .select({
+            transactionId: transactions.id,
+            status: transactions.status,
+            amount: transactions.amount,
+            singleAccountId: transactions.accountId,
+            creditAccountId: transactions.creditAccountId,
+            debitAccountId: transactions.debitAccountId,
+            accountId: accounts.id,
+            accountName: accounts.name,
+            accountCode: accounts.code,
+            accountClass: accounts.accountClass,
+            accountType: accounts.accountType,
+        })
+        .from(transactions)
+        .innerJoin(accounts, namesAccount)
+        .where(
+            and(
+                eq(accounts.userId, userId),
+                inArray(accounts.accountClass, ['income', 'expense']),
+                or(
+                    isNull(transactions.splitType),
+                    eq(transactions.splitType, 'child'),
+                ),
+                isNull(transactions.deletedAt),
+                // Another period's closing entries can be dated in this one.
+                isNull(transactions.closingPeriodId),
+                gte(transactions.date, startDate),
+                lte(transactions.date, endDate),
+            ),
+        );
+
+    return {
+        profitAndLossAccount,
+        retainedEarningsAccount,
+        summary: summarizeClosing(rows),
+    };
+};
 
 const app = new Hono()
     .get('/', clerkMiddleware(), async (ctx) => {
@@ -305,149 +452,22 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
-            // Get all income and expense accounts with their balances for the period
-            const accountBalances = await db
-                .select({
-                    accountId: accounts.id,
-                    accountName: accounts.name,
-                    accountCode: accounts.code,
-                    accountClass: accounts.accountClass,
-                    accountType: accounts.accountType,
-                    balance: transactions.amount,
-                })
-                .from(transactions)
-                .innerJoin(
-                    accounts,
-                    or(
-                        eq(transactions.accountId, accounts.id),
-                        eq(transactions.creditAccountId, accounts.id),
-                        eq(transactions.debitAccountId, accounts.id),
-                    ),
-                )
-                .where(
-                    and(
-                        eq(accounts.userId, auth.userId),
-                        or(
-                            eq(accounts.accountClass, 'income'),
-                            eq(accounts.accountClass, 'expense'),
-                        ),
-                        or(
-                            isNull(transactions.splitType),
-                            eq(transactions.splitType, 'child'),
-                        ),
-                        isNull(transactions.deletedAt),
-                        gte(transactions.date, startDate),
-                        lte(transactions.date, endDate),
-                    ),
-                );
-
-            // Aggregate balances by account
-            const balanceMap = new Map<
-                string,
-                {
-                    accountId: string;
-                    accountName: string;
-                    accountCode: string | null;
-                    accountClass: string | null;
-                    accountType: string;
-                    balance: number;
-                }
-            >();
-
-            for (const row of accountBalances) {
-                const key = row.accountId;
-                const existing = balanceMap.get(key);
-                const amount = row.balance || 0;
-
-                if (existing) {
-                    existing.balance += amount;
-                } else {
-                    balanceMap.set(key, {
-                        accountId: row.accountId,
-                        accountName: row.accountName,
-                        accountCode: row.accountCode,
-                        accountClass: row.accountClass,
-                        accountType: row.accountType,
-                        balance: amount,
-                    });
-                }
-            }
-
-            const balances = Array.from(balanceMap.values());
-            const incomeAccounts = balances.filter(
-                (b) => b.accountClass === 'income',
-            );
-            const expenseAccounts = balances.filter(
-                (b) => b.accountClass === 'expense',
-            );
-
-            const totalIncome = incomeAccounts.reduce(
-                (sum, acc) => sum + acc.balance,
-                0,
-            );
-            const totalExpenses = expenseAccounts.reduce(
-                (sum, acc) => sum + acc.balance,
-                0,
-            );
-            const netResult = totalIncome + totalExpenses; // Expenses are typically negative
-
-            // Validate accounts exist
-            const [profitAndLossAccount] = await db
-                .select()
-                .from(accounts)
-                .where(
-                    and(
-                        eq(accounts.id, profitAndLossAccountId),
-                        eq(accounts.userId, auth.userId),
-                    ),
-                );
-
-            if (!profitAndLossAccount) {
-                return ctx.json(
-                    { error: 'Profit and loss account not found.' },
-                    404,
-                );
-            }
-
-            let retainedEarningsAccount = null;
-            if (retainedEarningsAccountId) {
-                [retainedEarningsAccount] = await db
-                    .select()
-                    .from(accounts)
-                    .where(
-                        and(
-                            eq(accounts.id, retainedEarningsAccountId),
-                            eq(accounts.userId, auth.userId),
-                        ),
-                    );
-
-                if (!retainedEarningsAccount) {
-                    return ctx.json(
-                        { error: 'Retained earnings account not found.' },
-                        404,
-                    );
-                }
+            const closing = await loadClosing({
+                userId: auth.userId,
+                startDate,
+                endDate,
+                profitAndLossAccountId,
+                retainedEarningsAccountId,
+            });
+            if ('error' in closing) {
+                return ctx.json({ error: closing.error }, closing.status);
             }
 
             return ctx.json({
                 data: {
-                    incomeAccounts,
-                    expenseAccounts,
-                    totalIncome,
-                    totalExpenses,
-                    netResult,
-                    profitAndLossAccount: {
-                        id: profitAndLossAccount.id,
-                        name: profitAndLossAccount.name,
-                        code: profitAndLossAccount.code,
-                    },
-                    retainedEarningsAccount: retainedEarningsAccount
-                        ? {
-                              id: retainedEarningsAccount.id,
-                              name: retainedEarningsAccount.name,
-                              code: retainedEarningsAccount.code,
-                          }
-                        : null,
+                    ...closing.summary,
+                    profitAndLossAccount: closing.profitAndLossAccount,
+                    retainedEarningsAccount: closing.retainedEarningsAccount,
                 },
             });
         },
@@ -496,225 +516,61 @@ const app = new Hono()
                 return ctx.json({ error: 'Period not found.' }, 404);
             }
 
-            // Get all income and expense accounts with their balances for the period
-            const accountBalances = await db
-                .select({
-                    accountId: accounts.id,
-                    accountName: accounts.name,
-                    accountCode: accounts.code,
-                    accountClass: accounts.accountClass,
-                    accountType: accounts.accountType,
-                    balance: transactions.amount,
-                })
-                .from(transactions)
-                .innerJoin(
-                    accounts,
-                    or(
-                        eq(transactions.accountId, accounts.id),
-                        eq(transactions.creditAccountId, accounts.id),
-                        eq(transactions.debitAccountId, accounts.id),
-                    ),
-                )
-                .where(
-                    and(
-                        eq(accounts.userId, auth.userId),
-                        or(
-                            eq(accounts.accountClass, 'income'),
-                            eq(accounts.accountClass, 'expense'),
-                        ),
-                        or(
-                            isNull(transactions.splitType),
-                            eq(transactions.splitType, 'child'),
-                        ),
-                        isNull(transactions.deletedAt),
-                        gte(transactions.date, period.startDate),
-                        lte(transactions.date, period.endDate),
-                    ),
-                );
-
-            // Aggregate balances by account
-            const balanceMap = new Map<string, number>();
-            for (const row of accountBalances) {
-                const key = row.accountId;
-                const existing = balanceMap.get(key) || 0;
-                balanceMap.set(key, existing + (row.balance || 0));
+            const closing = await loadClosing({
+                userId: auth.userId,
+                startDate: period.startDate,
+                endDate: period.endDate,
+                profitAndLossAccountId,
+                retainedEarningsAccountId,
+            });
+            if ('error' in closing) {
+                return ctx.json({ error: closing.error }, closing.status);
             }
 
-            // Get user settings for double-entry mode
-            const { settings } = await import('@/db/schema');
             const [userSettings] = await db
-                .select()
+                .select({ doubleEntryMode: settings.doubleEntryMode })
                 .from(settings)
                 .where(eq(settings.userId, auth.userId));
 
-            const doubleEntryMode = userSettings?.doubleEntryMode ?? false;
-
-            // Create closing entries
-            const createdTransactions = [];
-            const splitGroupId = createId();
-
-            // In double-entry mode, create journal entries
-            if (doubleEntryMode) {
-                // Close income accounts (credit balance) -> debit income, credit P&L
-                // Close expense accounts (debit balance) -> debit P&L, credit expense
-                for (const [accountId, balance] of balanceMap.entries()) {
-                    if (balance === 0) continue;
-
-                    const [account] = await db
-                        .select()
-                        .from(accounts)
-                        .where(eq(accounts.id, accountId));
-
-                    if (!account) continue;
-
-                    const transactionId = createId();
-                    let creditAccountId: string;
-                    let debitAccountId: string;
-
-                    if (account.accountClass === 'income') {
-                        // Close income: debit income account, credit P&L
-                        debitAccountId = accountId;
-                        creditAccountId = profitAndLossAccountId;
-                    } else {
-                        // Close expense: debit P&L, credit expense account
-                        debitAccountId = profitAndLossAccountId;
-                        creditAccountId = accountId;
-                    }
-
-                    const [transaction] = await db
-                        .insert(transactions)
-                        .values({
-                            id: transactionId,
-                            amount: Math.abs(balance),
-                            payee: `Year closing - ${account.name}`,
-                            notes: `Closing entry for period ${period.startDate.toISOString().split('T')[0]} to ${period.endDate.toISOString().split('T')[0]}`,
-                            date: closingDate,
-                            creditAccountId,
-                            debitAccountId,
-                            status: transactionStatus,
-                            statusChangedAt: new Date(),
-                            statusChangedBy: auth.userId,
-                            splitGroupId,
-                            splitType: 'child',
-                            closingPeriodId: periodId,
-                        })
-                        .returning();
-
-                    createdTransactions.push(transaction);
-                }
-
-                // If retained earnings account is specified, transfer P&L to it
-                if (retainedEarningsAccountId) {
-                    // Calculate net result
-                    const netResult = Array.from(balanceMap.values()).reduce(
-                        (sum, balance) => sum + balance,
-                        0,
-                    );
-
-                    if (netResult !== 0) {
-                        const transactionId = createId();
-                        let creditAccountId: string;
-                        let debitAccountId: string;
-
-                        if (netResult > 0) {
-                            // Profit: debit P&L, credit Retained Earnings
-                            debitAccountId = profitAndLossAccountId;
-                            creditAccountId = retainedEarningsAccountId;
-                        } else {
-                            // Loss: debit Retained Earnings, credit P&L
-                            debitAccountId = retainedEarningsAccountId;
-                            creditAccountId = profitAndLossAccountId;
-                        }
-
-                        const [transaction] = await db
-                            .insert(transactions)
-                            .values({
-                                id: transactionId,
-                                amount: Math.abs(netResult),
-                                payee: 'Year closing - Transfer to Retained Earnings',
-                                notes: `Transfer net result to retained earnings for period ${period.startDate.toISOString().split('T')[0]} to ${period.endDate.toISOString().split('T')[0]}`,
-                                date: closingDate,
-                                creditAccountId,
-                                debitAccountId,
-                                status: transactionStatus,
-                                statusChangedAt: new Date(),
-                                statusChangedBy: auth.userId,
-                                splitGroupId,
-                                splitType: 'child',
-                                closingPeriodId: periodId,
-                            })
-                            .returning();
-
-                        createdTransactions.push(transaction);
-                    }
-                }
-            } else {
-                // Single-entry mode: create simple transactions
-                for (const [accountId, balance] of balanceMap.entries()) {
-                    if (balance === 0) continue;
-
-                    const [account] = await db
-                        .select()
-                        .from(accounts)
-                        .where(eq(accounts.id, accountId));
-
-                    if (!account) continue;
-
-                    const transactionId = createId();
-
-                    // Close the account by reversing its balance
-                    const [transaction] = await db
-                        .insert(transactions)
-                        .values({
-                            id: transactionId,
-                            amount: -balance, // Reverse the balance
-                            payee: `Year closing - ${account.name}`,
-                            notes: `Closing entry for period ${period.startDate.toISOString().split('T')[0]} to ${period.endDate.toISOString().split('T')[0]}`,
-                            date: closingDate,
-                            accountId,
-                            status: transactionStatus,
-                            statusChangedAt: new Date(),
-                            statusChangedBy: auth.userId,
-                            splitGroupId,
-                            splitType: 'child',
-                            closingPeriodId: periodId,
-                        })
-                        .returning();
-
-                    createdTransactions.push(transaction);
-                }
-
-                // Transfer net result to P&L account
-                const netResult = Array.from(balanceMap.values()).reduce(
-                    (sum, balance) => sum + balance,
-                    0,
-                );
-
-                if (netResult !== 0) {
-                    const transactionId = createId();
-                    const [transaction] = await db
-                        .insert(transactions)
-                        .values({
-                            id: transactionId,
-                            amount: netResult,
-                            payee: 'Year closing - Net Result',
-                            notes: `Net result for period ${period.startDate.toISOString().split('T')[0]} to ${period.endDate.toISOString().split('T')[0]}`,
-                            date: closingDate,
-                            accountId: profitAndLossAccountId,
-                            status: transactionStatus,
-                            statusChangedAt: new Date(),
-                            statusChangedBy: auth.userId,
-                            splitGroupId,
-                            splitType: 'child',
-                            closingPeriodId: periodId,
-                        })
-                        .returning();
-
-                    createdTransactions.push(transaction);
-                }
+            const entries = buildClosingEntries(closing.summary, {
+                doubleEntryMode: userSettings?.doubleEntryMode ?? false,
+                profitAndLossAccountId,
+                retainedEarningsAccountId,
+            });
+            if (entries.length === 0) {
+                return ctx.json({ data: [] });
             }
 
-            return ctx.json({ data: createdTransactions });
+            const days = `${toDay(period.startDate)} to ${toDay(period.endDate)}`;
+            const notes = {
+                account: `Closing entry for period ${days}`,
+                'net-result': `Net result for period ${days}`,
+                'retained-earnings': `Transfer net result to retained earnings for period ${days}`,
+            };
+            const splitGroupId = createId();
+            const statusChangedAt = new Date();
+
+            // One statement, so either every entry is written or none is.
+            // The production driver (neon-http) has no `db.transaction`.
+            const data = await db
+                .insert(transactions)
+                .values(
+                    entries.map(({ kind, ...entry }) => ({
+                        ...entry,
+                        id: createId(),
+                        notes: notes[kind],
+                        date: closingDate,
+                        status: transactionStatus,
+                        statusChangedAt,
+                        statusChangedBy: auth.userId,
+                        splitGroupId,
+                        splitType: 'child',
+                        closingPeriodId: periodId,
+                    })),
+                )
+                .returning();
+
+            return ctx.json({ data });
         },
     );
 
