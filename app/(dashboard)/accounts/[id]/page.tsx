@@ -25,6 +25,7 @@ import { downloadLedgerCsv } from '@/features/accounts/export-ledger';
 import { useOpenTransaction } from '@/features/transactions/hooks/use-open-transaction';
 import { ACCOUNT_CLASS_LABELS } from '@/lib/accounting';
 import { formatDayLong, formatPeriodLabel } from '@/lib/period';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { toTransactionStatus } from '@/lib/transaction-status';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,8 @@ const formatMonth = (month: string) => {
     return format(new Date(year, monthIndex - 1, 1), 'MMMM yyyy');
 };
 
-const formatEntryDate = (date: string) => format(new Date(date), 'dd.MM.yyyy');
+const formatEntryDate = (date: string) =>
+    format(toDisplayDate(date), 'dd.MM.yyyy');
 
 const entryName = (entry: AccountLedgerEntry) =>
     entry.customerName || entry.payee;

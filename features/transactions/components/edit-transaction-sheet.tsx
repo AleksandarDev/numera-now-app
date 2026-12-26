@@ -41,6 +41,7 @@ import type {
 } from '@/features/transactions/schemas/transaction-form';
 import { useConfirm } from '@/hooks/use-confirm';
 import { client } from '@/lib/hono';
+import { toDisplayDate } from '@/lib/transaction-date';
 import {
     fromNewTransactionDefaults,
     type SplitTransactionData,
@@ -184,6 +185,7 @@ export const TransactionSheet = () => {
         return editMutation.mutateAsync(
             toEditTransactionInput(values, {
                 currentStatus,
+                storedDate: transactionQuery.data?.date,
                 existingPayee: transactionQuery.data?.payee,
                 autoDraftToPending:
                     settingsQuery.data?.autoDraftToPending ?? false,
@@ -222,7 +224,7 @@ export const TransactionSheet = () => {
                       ) ?? [],
                   amount: String(transactionQuery.data.amount),
                   date: transactionQuery.data.date
-                      ? new Date(transactionQuery.data.date)
+                      ? toDisplayDate(transactionQuery.data.date)
                       : new Date(),
                   payeeCustomerId: transactionQuery.data.payeeCustomerId ?? '',
                   notes: transactionQuery.data.notes ?? '',

@@ -9,6 +9,7 @@ import {
     formatDocumentAmount,
 } from '@/features/documents/lib/format';
 import type { client } from '@/lib/hono';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { DocumentActions } from './actions';
 
 export type ResponseType = InferResponseType<
@@ -125,7 +126,10 @@ export const getColumns = ({
                         <div className="flex items-center text-sm">
                             <Link2 className="mr-1 h-3 w-3" />
                             {doc.transactionDate
-                                ? format(new Date(doc.transactionDate), 'MMM d')
+                                ? format(
+                                      toDisplayDate(doc.transactionDate),
+                                      'MMM d',
+                                  )
                                 : 'View'}
                             {doc.transactionPayee &&
                                 ` - ${doc.transactionPayee.length > MAX_PAYEE_LENGTH ? `${doc.transactionPayee.slice(0, MAX_PAYEE_LENGTH)}...` : doc.transactionPayee}`}

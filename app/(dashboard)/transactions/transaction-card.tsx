@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { Amount } from '@/components/amount';
 import { StatusBadge } from '@/components/status-badge';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { toTransactionStatus } from '@/lib/transaction-status';
 import type { ResponseType } from './columns';
 
@@ -37,7 +38,7 @@ export function TransactionCard({
                     )}
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
-                    {format(new Date(transaction.date), 'dd.MM.yyyy')}
+                    {format(toDisplayDate(transaction.date), 'dd.MM.yyyy')}
                     {accounts && ` · ${accounts}`}
                 </p>
             </div>

@@ -14,6 +14,7 @@ import {
 } from '@/features/documents/api/use-get-document-suggestions';
 import { useLinkDocumentToTransaction } from '@/features/documents/api/use-link-document-to-transaction';
 import { client } from '@/lib/hono';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { convertAmountFromMiliunits } from '@/lib/utils';
 
 /** The days around the document the transaction search covers. */
@@ -46,7 +47,7 @@ function SuggestionRow({
                         {transactionLabel(transaction)}
                     </p>
                     <p className="truncate text-sm text-muted-foreground">
-                        {format(new Date(transaction.date), 'MMM d, yyyy')}
+                        {format(toDisplayDate(transaction.date), 'MMM d, yyyy')}
                         {transaction.account ? ` · ${transaction.account}` : ''}
                     </p>
                 </div>
@@ -59,7 +60,7 @@ function SuggestionRow({
                         variant="outline"
                         onClick={onAttach}
                         disabled={disabled}
-                        aria-label={`Attach to ${transactionLabel(transaction)} on ${format(new Date(transaction.date), 'MMM d, yyyy')}`}
+                        aria-label={`Attach to ${transactionLabel(transaction)} on ${format(toDisplayDate(transaction.date), 'MMM d, yyyy')}`}
                     >
                         {attaching ? (
                             <Loader2
@@ -171,7 +172,7 @@ function FindTransaction({
                     <div className="min-w-0 flex-1">
                         <p className="truncate">{option.label}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                            {format(new Date(option.date), 'MMM d, yyyy')}
+                            {format(toDisplayDate(option.date), 'MMM d, yyyy')}
                             {option.account ? ` · ${option.account}` : ''}
                         </p>
                     </div>

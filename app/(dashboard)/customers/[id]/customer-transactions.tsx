@@ -21,6 +21,7 @@ import {
     useCustomerTransactionsQuery,
     useTransactionTable,
 } from '@/features/transactions/hooks/use-transaction-table';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { toTransactionStatus } from '@/lib/transaction-status';
 
 // The same tints as the Transactions list.
@@ -63,7 +64,7 @@ function CustomerTransactionCard({
         <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
                 <p className="font-medium">
-                    {format(new Date(transaction.date), 'dd.MM.yyyy')}
+                    {format(toDisplayDate(transaction.date), 'dd.MM.yyyy')}
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
                     {accounts || 'No accounts'}
