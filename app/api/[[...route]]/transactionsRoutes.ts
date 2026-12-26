@@ -7,12 +7,10 @@ import {
     asc,
     desc,
     eq,
-    gte,
     ilike,
     inArray,
     isNotNull,
     isNull,
-    lte,
     or,
     sql,
 } from 'drizzle-orm';
@@ -20,7 +18,6 @@ import { type Context, Hono } from 'hono';
 import { type ZodIssue, z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
-    accountingPeriods,
     accounts,
     createTransactionSchema,
     customers,
@@ -31,7 +28,11 @@ import {
     transactions,
     transactionTags,
 } from '@/db/schema';
-import { validateDateNotInClosedPeriod } from '@/lib/accounting-periods';
+import { getPeriodDays, isInPeriod } from '@/lib/accounting-period-days';
+import {
+    getClosedPeriods,
+    validateDateNotInClosedPeriod,
+} from '@/lib/accounting-periods';
 import { writeAuditEvent } from '@/lib/audit';
 import { getAuditRequestId } from '@/lib/audit-hono';
 import {
@@ -278,29 +279,12 @@ const validateImportDates = async (
     userId: string,
     dates: Date[],
 ): Promise<string | null> => {
-    const sorted = dates.toSorted((a, b) => a.getTime() - b.getTime());
-    if (sorted.length === 0) return null;
-    const closed = await db
-        .select({
-            startDate: accountingPeriods.startDate,
-            endDate: accountingPeriods.endDate,
-        })
-        .from(accountingPeriods)
-        .where(
-            and(
-                eq(accountingPeriods.userId, userId),
-                eq(accountingPeriods.status, 'closed'),
-                lte(accountingPeriods.startDate, sorted[sorted.length - 1]),
-                gte(accountingPeriods.endDate, sorted[0]),
-            ),
-        );
-    const blocked = closed.find(({ startDate, endDate }) =>
-        dates.some((date) => date >= startDate && date <= endDate),
+    const blocked = (await getClosedPeriods(userId)).find((period) =>
+        dates.some((date) => isInPeriod(date, period)),
     );
     if (!blocked) return null;
-    const start = blocked.startDate.toISOString().slice(0, 10);
-    const end = blocked.endDate.toISOString().slice(0, 10);
-    return `An import date falls within a closed accounting period (${start} to ${end}).`;
+    const { from, to } = getPeriodDays(blocked);
+    return `An import date falls within a closed accounting period (${from} to ${to}).`;
 };
 
 const readJsonPayload = async (ctx: Context) => {

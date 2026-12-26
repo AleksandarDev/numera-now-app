@@ -318,16 +318,3 @@ export function matchCustomer(
           }
         : null;
 }
-
-/** Whether a row's date falls inside one of the closed accounting periods. */
-export function inClosedPeriod(
-    date: string,
-    closedPeriods: { startDate: string; endDate: string }[],
-): boolean {
-    const day = dayNumber(date);
-    return closedPeriods.some(
-        (period) =>
-            day >= dayNumber(period.startDate) &&
-            day <= dayNumber(period.endDate),
-    );
-}

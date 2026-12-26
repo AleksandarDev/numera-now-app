@@ -23,6 +23,18 @@ import { useDeleteAccountingPeriod } from '@/features/accounting-periods/api/use
 import { useGetAccountingPeriods } from '@/features/accounting-periods/api/use-get-accounting-periods';
 import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-year-closing-wizard';
 import { useConfirm } from '@/hooks/use-confirm';
+import { getPeriodDays } from '@/lib/accounting-period-days';
+import { dayToLocalDate } from '@/lib/period';
+
+const formatPeriodDays = (period: { startDate: string; endDate: string }) => {
+    const { from, to } = getPeriodDays({
+        startDate: new Date(period.startDate),
+        endDate: new Date(period.endDate),
+    });
+    return [from, to]
+        .map((day) => format(dayToLocalDate(day), 'MMM d, yyyy'))
+        .join(' - ');
+};
 
 export const AccountingPeriodsSettingsCard = () => {
     const { data: periods, isLoading } = useGetAccountingPeriods();
@@ -85,19 +97,7 @@ export const AccountingPeriodsSettingsCard = () => {
                                         <TableRow key={period.id}>
                                             <TableCell>
                                                 <div className="font-medium">
-                                                    {format(
-                                                        new Date(
-                                                            period.startDate,
-                                                        ),
-                                                        'MMM d, yyyy',
-                                                    )}{' '}
-                                                    -{' '}
-                                                    {format(
-                                                        new Date(
-                                                            period.endDate,
-                                                        ),
-                                                        'MMM d, yyyy',
-                                                    )}
+                                                    {formatPeriodDays(period)}
                                                 </div>
                                                 {period.notes && (
                                                     <div className="text-sm text-muted-foreground">
