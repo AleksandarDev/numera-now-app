@@ -11,13 +11,14 @@ import {
 
 import { db } from '@/db/drizzle';
 import {
-    accountingPeriods,
     accounts,
     customers,
     settings,
     transactions,
     transactionTags,
 } from '@/db/schema';
+import { isInPeriod } from '@/lib/accounting-period-days';
+import { getClosedPeriods } from '@/lib/accounting-periods';
 import type { AuditEventInput } from '@/lib/audit';
 import { insertAuditRows, toAuditRows } from '@/lib/audit-batch';
 import {
@@ -120,18 +121,7 @@ const loadTargets = async (
 
     const rows = [...byId.values()];
     const [closedPeriods, tagRows] = await Promise.all([
-        db
-            .select({
-                startDate: accountingPeriods.startDate,
-                endDate: accountingPeriods.endDate,
-            })
-            .from(accountingPeriods)
-            .where(
-                and(
-                    eq(accountingPeriods.userId, userId),
-                    eq(accountingPeriods.status, 'closed'),
-                ),
-            ),
+        getClosedPeriods(userId),
         change.type === 'tags' && rows.length > 0
             ? db
                   .select({
@@ -158,9 +148,8 @@ const loadTargets = async (
         rows: rows.map(({ date, ...row }) => ({
             ...row,
             tagIds: [...(tagsById.get(row.id) ?? [])],
-            isInClosedPeriod: closedPeriods.some(
-                ({ startDate, endDate }) =>
-                    date >= startDate && date <= endDate,
+            isInClosedPeriod: closedPeriods.some((period) =>
+                isInPeriod(date, period),
             ),
         })),
         missing: ids.filter((id) => !found.has(id)),

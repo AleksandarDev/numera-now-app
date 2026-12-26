@@ -17,6 +17,7 @@ import { useCreateClosingEntries } from '@/features/accounting-periods/api/use-c
 import { usePreviewClosing } from '@/features/accounting-periods/api/use-preview-closing';
 import { useYearClosingWizard } from '@/features/accounting-periods/hooks/use-year-closing-wizard';
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts';
+import { localDateToDay } from '@/lib/period';
 import { convertAmountFromMiliunits, formatCurrency } from '@/lib/utils';
 
 export const YearClosingWizard = () => {
@@ -55,8 +56,8 @@ export const YearClosingWizard = () => {
 
         createPeriodMutation.mutate(
             {
-                startDate,
-                endDate,
+                startDate: localDateToDay(startDate),
+                endDate: localDateToDay(endDate),
                 status: 'open',
             },
             {
@@ -73,8 +74,8 @@ export const YearClosingWizard = () => {
 
         previewMutation.mutate(
             {
-                startDate,
-                endDate,
+                startDate: localDateToDay(startDate),
+                endDate: localDateToDay(endDate),
                 profitAndLossAccountId,
                 retainedEarningsAccountId:
                     retainedEarningsAccountId || undefined,
@@ -99,7 +100,7 @@ export const YearClosingWizard = () => {
                 profitAndLossAccountId,
                 retainedEarningsAccountId:
                     retainedEarningsAccountId || undefined,
-                closingDate: finalClosingDate,
+                closingDate: localDateToDay(finalClosingDate),
                 transactionStatus: 'completed',
             },
             {

@@ -9,7 +9,6 @@ import {
 } from '../lib/import/invoices.ts';
 import {
     findDuplicates,
-    inClosedPeriod,
     matchCustomer,
     normalizeName,
     similarNames,
@@ -153,17 +152,6 @@ test('matchCustomer uses the IBAN first, then the name', () => {
         matchCustomer({ payee: 'Unknown shop', payeeIban: null }, customers),
         null,
     );
-});
-
-test('inClosedPeriod checks whole days', () => {
-    const closed = [
-        {
-            startDate: '2025-01-01T00:00:00.000Z',
-            endDate: '2025-12-31T00:00:00.000Z',
-        },
-    ];
-    assert.ok(inClosedPeriod('2025-12-31', closed));
-    assert.ok(!inClosedPeriod('2026-01-01', closed));
 });
 
 const invoice = {

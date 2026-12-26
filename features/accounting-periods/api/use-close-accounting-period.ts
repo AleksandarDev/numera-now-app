@@ -7,11 +7,13 @@ type ResponseType = InferResponseType<
     (typeof client.api)['accounting-periods'][':id']['close']['$patch']
 >;
 
+type SuccessResponse = Extract<ResponseType, { data: unknown }>;
+
 export const useCloseAccountingPeriod = () => {
     const queryClient = useQueryClient();
 
     const mutation = useMutation<
-        ResponseType,
+        SuccessResponse,
         Error,
         { id: string; notes?: string }
     >({
@@ -22,15 +24,26 @@ export const useCloseAccountingPeriod = () => {
                 param: { id },
                 json: { notes },
             });
-            return await response.json();
+
+            const result: ResponseType = await response.json();
+
+            if (!response.ok || !('data' in result)) {
+                throw new Error(
+                    'error' in result
+                        ? result.error
+                        : 'Failed to close accounting period',
+                );
+            }
+
+            return result;
         },
         onSuccess: () => {
             toast.success('Accounting period closed');
             queryClient.invalidateQueries({ queryKey: ['accounting-periods'] });
             queryClient.invalidateQueries({ queryKey: ['transactions'] });
         },
-        onError: () => {
-            toast.error('Failed to close accounting period');
+        onError: (error) => {
+            toast.error(error.message || 'Failed to close accounting period');
         },
     });
 

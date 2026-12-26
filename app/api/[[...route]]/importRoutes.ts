@@ -1,15 +1,16 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
-import { accountingPeriods, customerIbans, customers } from '@/db/schema';
+import { customerIbans, customers } from '@/db/schema';
+import { isInPeriod } from '@/lib/accounting-period-days';
+import { getClosedPeriods } from '@/lib/accounting-periods';
 import { clerkMiddleware, getAuth } from '@/lib/finance-route-auth';
 import {
     type CustomerCandidate,
     type ExistingTransaction,
     findDuplicates,
-    inClosedPeriod,
     matchCustomer,
 } from '@/lib/import/match';
 import { listTransactions } from '@/lib/services/finance-entities';
@@ -95,26 +96,7 @@ const app = new Hono().post(
                             eq(customerIbans.isDeleted, false),
                         ),
                     ),
-                db
-                    .select({
-                        startDate: accountingPeriods.startDate,
-                        endDate: accountingPeriods.endDate,
-                    })
-                    .from(accountingPeriods)
-                    .where(
-                        and(
-                            eq(accountingPeriods.userId, userId),
-                            eq(accountingPeriods.status, 'closed'),
-                            lte(
-                                accountingPeriods.startDate,
-                                new Date(`${to}T23:59:59.999Z`),
-                            ),
-                            gte(
-                                accountingPeriods.endDate,
-                                new Date(`${from}T00:00:00.000Z`),
-                            ),
-                        ),
-                    ),
+                getClosedPeriods(userId),
             ]);
 
         const existing: ExistingTransaction[] = transactionRows
@@ -147,10 +129,6 @@ const app = new Hono().post(
                 ibans: ibansByCustomer.get(customer.id) ?? [],
             }),
         );
-        const closed = closedPeriods.map((period) => ({
-            startDate: period.startDate.toISOString(),
-            endDate: period.endDate.toISOString(),
-        }));
 
         const duplicates = findDuplicates(rows, existing, {
             accountId,
@@ -165,7 +143,9 @@ const app = new Hono().post(
                     daysApart: match.daysApart,
                 })),
                 customer: matchCustomer(row, candidates),
-                inClosedPeriod: inClosedPeriod(row.date, closed),
+                inClosedPeriod: closedPeriods.some((period) =>
+                    isInPeriod(new Date(row.date), period),
+                ),
             })),
         });
     },

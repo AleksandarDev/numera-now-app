@@ -17,8 +17,8 @@ The year closing feature consists of:
 #### `accounting_periods` Table
 - `id`: Unique identifier
 - `userId`: Owner of the period
-- `startDate`: Period start date
-- `endDate`: Period end date
+- `startDate`: First day of the period, as midnight UTC
+- `endDate`: Last day of the period, as midnight UTC; the whole day is in the period (see [Period Days](#period-days))
 - `status`: Either 'open' or 'closed'
 - `closedAt`: Timestamp when period was closed
 - `closedBy`: User who closed the period
@@ -30,6 +30,12 @@ The year closing feature consists of:
 
 #### Transaction Updates
 - `closingPeriodId`: Links closing entry transactions to their period
+
+### Period Days
+
+A period covers whole UTC days, from the start of its first day to the end of its last, like the dashboard and the account ledger. `lib/accounting-period-days.ts` holds that rule, and every check reads periods through it: closing, transaction locking, the import review and the overlap check.
+
+`startDate` and `endDate` each stand for a day, not for a moment. Periods created before this rule were saved with the local midnights of the wizard's date picker, so 1 January from Zagreb is stored as 31 December 23:00 UTC. Those rows are left as they are and read as the day they were picked for: the nearest midnight UTC.
 
 ### API Endpoints
 
@@ -51,6 +57,8 @@ Period locking is enforced in:
 - `PATCH /api/transactions/:id` - Updating transactions
 - `DELETE /api/transactions/:id` - Deleting transactions
 - `POST /api/transactions/bulk-delete` - Bulk deleting transactions
+- `POST /api/transactions/bulk-create` - Importing transactions
+- `POST /api/transactions/bulk-update` - Skips the ones in a closed period
 
 When a transaction operation is attempted for a date within a closed period, the API returns a 400 error with a descriptive message.
 

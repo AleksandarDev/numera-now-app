@@ -9,7 +9,8 @@ import {
     inArray,
     isNotNull,
     isNull,
-    lte,
+    lt,
+    notInArray,
     or,
 } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -22,9 +23,14 @@ import {
     settings,
     transactions,
 } from '@/db/schema';
+import {
+    getPeriodBounds,
+    getPeriodDays,
+    periodsOverlap,
+    toPeriodDate,
+    toPeriodDates,
+} from '@/lib/accounting-period-days';
 import { buildClosingEntries, summarizeClosing } from '@/lib/year-closing';
-
-const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Every account a transaction names, on either side or as a single entry. */
 const namesAccount = or(
@@ -32,6 +38,21 @@ const namesAccount = or(
     eq(transactions.creditAccountId, accounts.id),
     eq(transactions.debitAccountId, accounts.id),
 );
+
+/** The user's periods, and which of them share a day with the given dates. */
+const loadPeriods = async (
+    userId: string,
+    dates: { startDate: Date; endDate: Date },
+) => {
+    const periods = await db
+        .select()
+        .from(accountingPeriods)
+        .where(eq(accountingPeriods.userId, userId));
+    return {
+        periods,
+        overlapping: periods.filter((period) => periodsOverlap(period, dates)),
+    };
+};
 
 /**
  * Everything a period's closing is based on: the profit and loss and retained
@@ -83,31 +104,39 @@ const loadClosing = async ({
         };
     }
 
+    const { start, before } = getPeriodBounds({ startDate, endDate });
+    const isDatedInPeriod = and(
+        gte(transactions.date, start),
+        lt(transactions.date, before),
+    );
+
     // Closing again would add a second set of entries. They count whatever
     // their date or status, through the period they belong to. When that
     // period was deleted, only their date is left to go by.
+    const { periods, overlapping } = await loadPeriods(userId, {
+        startDate,
+        endDate,
+    });
     const [closed] = await db
         .select({ id: transactions.id })
         .from(transactions)
         .innerJoin(accounts, namesAccount)
-        .leftJoin(
-            accountingPeriods,
-            eq(accountingPeriods.id, transactions.closingPeriodId),
-        )
         .where(
             and(
                 eq(accounts.userId, userId),
                 isNotNull(transactions.closingPeriodId),
                 isNull(transactions.deletedAt),
                 or(
-                    and(
-                        lte(accountingPeriods.startDate, endDate),
-                        gte(accountingPeriods.endDate, startDate),
+                    inArray(
+                        transactions.closingPeriodId,
+                        overlapping.map(({ id }) => id),
                     ),
                     and(
-                        isNull(accountingPeriods.id),
-                        gte(transactions.date, startDate),
-                        lte(transactions.date, endDate),
+                        notInArray(
+                            transactions.closingPeriodId,
+                            periods.map(({ id }) => id),
+                        ),
+                        isDatedInPeriod,
                     ),
                 ),
             ),
@@ -147,8 +176,7 @@ const loadClosing = async ({
                 isNull(transactions.deletedAt),
                 // Another period's closing entries can be dated in this one.
                 isNull(transactions.closingPeriodId),
-                gte(transactions.date, startDate),
-                lte(transactions.date, endDate),
+                isDatedInPeriod,
             ),
         );
 
@@ -224,44 +252,10 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401);
             }
 
-            // Check for overlapping periods
-            const overlappingPeriods = await db
-                .select()
-                .from(accountingPeriods)
-                .where(
-                    and(
-                        eq(accountingPeriods.userId, auth.userId),
-                        or(
-                            // New period starts during an existing period
-                            and(
-                                lte(
-                                    accountingPeriods.startDate,
-                                    values.startDate,
-                                ),
-                                gte(
-                                    accountingPeriods.endDate,
-                                    values.startDate,
-                                ),
-                            ),
-                            // New period ends during an existing period
-                            and(
-                                lte(
-                                    accountingPeriods.startDate,
-                                    values.endDate,
-                                ),
-                                gte(accountingPeriods.endDate, values.endDate),
-                            ),
-                            // New period completely encompasses an existing period
-                            and(
-                                gte(
-                                    accountingPeriods.startDate,
-                                    values.startDate,
-                                ),
-                                lte(accountingPeriods.endDate, values.endDate),
-                            ),
-                        ),
-                    ),
-                );
+            const { overlapping: overlappingPeriods } = await loadPeriods(
+                auth.userId,
+                values,
+            );
 
             if (overlappingPeriods.length > 0) {
                 return ctx.json(
@@ -278,6 +272,7 @@ const app = new Hono()
                 .values({
                     id: createId(),
                     ...values,
+                    ...toPeriodDates(values),
                     userId: auth.userId,
                 })
                 .returning();
@@ -541,7 +536,8 @@ const app = new Hono()
                 return ctx.json({ data: [] });
             }
 
-            const days = `${toDay(period.startDate)} to ${toDay(period.endDate)}`;
+            const { from, to } = getPeriodDays(period);
+            const days = `${from} to ${to}`;
             const notes = {
                 account: `Closing entry for period ${days}`,
                 'net-result': `Net result for period ${days}`,
@@ -559,7 +555,7 @@ const app = new Hono()
                         ...entry,
                         id: createId(),
                         notes: notes[kind],
-                        date: closingDate,
+                        date: toPeriodDate(closingDate),
                         status: transactionStatus,
                         statusChangedAt,
                         statusChangedBy: auth.userId,

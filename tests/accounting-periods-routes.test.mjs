@@ -1,8 +1,8 @@
 /**
  * Year closing against a real Postgres (PGlite, every migration applied) and
- * made-up books: `/preview-closing` and `/create-closing-entries` in
- * `accountingPeriodsRoutes.ts`. Every test keeps its own books under its own
- * user, so they can't see each other's entries.
+ * made-up books: `accountingPeriodsRoutes.ts`, and the closed-period checks
+ * on writing and importing transactions. Every test keeps its own books under
+ * its own user, so they can't see each other's entries.
  */
 
 import assert from 'node:assert/strict';
@@ -19,6 +19,13 @@ import {
 
 const pg = new PGlite();
 const db = drizzle(pg);
+// Creating a transaction uses Neon's batch, which PGlite doesn't have. In
+// order is enough here: no test makes one fail part-way.
+db.batch = async (statements) => {
+    const results = [];
+    for (const statement of statements) results.push(await statement);
+    return results;
+};
 
 // The routes read `db` from `@/db/drizzle` and the user from Clerk; give
 // them the fixture database and whichever user the test signed in as.
@@ -53,13 +60,21 @@ const hooks = registerHooks({
 });
 
 let periodRoutes;
+let transactionsRoutes;
+let importRoutes;
+let summaryRoutes;
+let accountsRoutes;
 
 before(async () => {
     globalThis.closingFixtureDb = db;
     await migrate(db, { migrationsFolder: './drizzle' });
-    periodRoutes = (
-        await import('../app/api/[[...route]]/accountingPeriodsRoutes.ts')
-    ).default;
+    const load = async (name) =>
+        (await import(`../app/api/[[...route]]/${name}.ts`)).default;
+    periodRoutes = await load('accountingPeriodsRoutes');
+    transactionsRoutes = await load('transactionsRoutes');
+    importRoutes = await load('importRoutes');
+    summaryRoutes = await load('summaryRoutes');
+    accountsRoutes = await load('accountsRoutes');
 });
 
 after(async () => {
@@ -70,12 +85,29 @@ after(async () => {
 const START = '2025-01-01';
 const END = '2025-12-31';
 
+// 2025 as a period can be stored. The wizard used to send its date picker's
+// local midnights, here from Zagreb, and those rows are still there.
+const DAYS_2025 = ['2025-01-01T00:00:00.000Z', '2025-12-31T00:00:00.000Z'];
+const ZAGREB_2025 = ['2024-12-31T23:00:00.000Z', '2025-12-30T23:00:00.000Z'];
+const STORED_2025 = [
+    ['days', DAYS_2025],
+    ['local midnights', ZAGREB_2025],
+];
+
 /**
  * Books for one user: a bank, two income and two expense accounts, the
  * profit and loss and retained earnings accounts, a 2025 period and the
  * given transactions. Account names are short; ids get the user as a prefix.
  */
-const setUpBooks = async (user, { doubleEntry = true, transactions = [] }) => {
+const setUpBooks = async (
+    user,
+    {
+        doubleEntry = true,
+        transactions = [],
+        period = DAYS_2025,
+        status = 'open',
+    },
+) => {
     const id = (name) => (name ? `${user}-${name}` : null);
     await pg.query(
         'insert into settings(user_id, double_entry_mode) values ($1, $2)',
@@ -96,8 +128,8 @@ const setUpBooks = async (user, { doubleEntry = true, transactions = [] }) => {
         );
     }
     await pg.query(
-        'insert into accounting_periods(id, user_id, start_date, end_date) values ($1, $2, $3, $4)',
-        [id('2025'), user, START, END],
+        'insert into accounting_periods(id, user_id, start_date, end_date, status) values ($1, $2, $3, $4, $5)',
+        [id('2025'), user, ...period, status],
     );
     for (const [index, row] of transactions.entries()) {
         await pg.query(
@@ -119,17 +151,21 @@ const setUpBooks = async (user, { doubleEntry = true, transactions = [] }) => {
         );
     }
 
-    const post = (path, body) => {
+    const send = (routes, method, path, body) => {
         globalThis.closingFixtureUser = user;
-        return periodRoutes.request(path, {
-            method: 'POST',
+        return routes.request(path, {
+            method,
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
+            body: body && JSON.stringify(body),
         });
     };
+    const post = (path, body) => send(periodRoutes, 'POST', path, body);
 
     return {
         id,
+        send,
+        createPeriod: (startDate, endDate) =>
+            post('/', { startDate, endDate, status: 'open' }),
         preview: (body = {}) =>
             post('/preview-closing', {
                 startDate: START,
@@ -548,6 +584,303 @@ test('a failure part-way writes no entries at all', async (t) => {
     } finally {
         await pg.exec('drop trigger refuse_transfer on transactions');
     }
+});
+
+for (const [storedAs, period] of STORED_2025) {
+    test(`stored as ${storedAs}: a period runs from the start of its first day to the end of its last`, async () => {
+        // One amount per date, so the total says which ones were counted.
+        const books = await setUpBooks(`whole-days-${storedAs}`, {
+            period,
+            transactions: [
+                sale(1000, { date: '2025-01-01T00:00:00.000Z' }),
+                rent(300, { date: '2025-01-01T08:30:00.000Z' }),
+                // Imported: midnight UTC on the last day.
+                sale(10000, { date: '2025-12-31T00:00:00.000Z' }),
+                // Entered during the last day.
+                sale(100000, { date: '2025-12-31T13:00:00.000Z' }),
+                sale(1000000, { date: '2025-12-31T23:59:59.999Z' }),
+                // The days before and after.
+                sale(70000000, { date: '2024-12-31T23:59:59.999Z' }),
+                sale(80000000, { date: '2026-01-01T00:00:00.000Z' }),
+                sale(90000000, { date: '2026-01-01T09:00:00.000Z' }),
+            ],
+        });
+
+        // The dashboard and the ledger for the same dates, before closing.
+        const summary = await readData(
+            await books.send(summaryRoutes, 'GET', `/?from=${START}&to=${END}`),
+        );
+        const ledger = await readData(
+            await books.send(
+                accountsRoutes,
+                'GET',
+                `/${books.id('sales')}/ledger?from=${START}&to=${END}`,
+            ),
+        );
+        assert.equal(summary.incomeAmount, 1111000);
+        assert.equal(summary.expensesAmount, 300);
+        assert.equal(ledger.entries.length, 4);
+
+        const preview = await readData(
+            // A tab from before this change sends what it stored.
+            await books.preview({ startDate: period[0], endDate: period[1] }),
+        );
+        assert.equal(preview.totalIncome, summary.incomeAmount);
+        assert.equal(preview.totalExpenses, summary.expensesAmount);
+        assert.equal(preview.netResult, summary.netAmount);
+
+        await readData(await books.close());
+        assertEntries(await books.entries(), [
+            { amount: 1111000, debit: 'sales', credit: 'pl' },
+            { amount: 300, debit: 'pl', credit: 'rent' },
+            { amount: 1110700, debit: 'pl', credit: 're' },
+        ]);
+    });
+
+    test(`stored as ${storedAs}: the lock covers the last day and stops there`, async () => {
+        const books = await setUpBooks(`lock-${storedAs}`, {
+            period,
+            status: 'closed',
+            transactions: [
+                sale(1000, { date: '2025-12-31T00:00:00.000Z' }),
+                sale(1000, { date: '2025-12-31T13:00:00.000Z' }),
+                sale(1000, { date: '2026-01-01T00:00:00.000Z' }),
+            ],
+        });
+        const transaction = (date) => ({
+            date,
+            amount: 1000,
+            debitAccountId: books.id('bank'),
+            creditAccountId: books.id('sales'),
+            payee: 'Acme',
+            status: 'pending',
+        });
+
+        for (const [date, locked] of [
+            ['2024-12-31T23:59:59.999Z', false],
+            ['2025-01-01T00:00:00.000Z', true],
+            ['2025-12-31T00:00:00.000Z', true],
+            ['2025-12-31T13:00:00.000Z', true],
+            ['2025-12-31T23:59:59.999Z', true],
+            ['2026-01-01T00:00:00.000Z', false],
+        ]) {
+            const created = await books.send(
+                transactionsRoutes,
+                'POST',
+                '/',
+                transaction(date),
+            );
+            assert.equal(created.status, locked ? 400 : 200, `new, ${date}`);
+            if (locked) {
+                assert.match(
+                    (await created.json()).error,
+                    /closed accounting period \(2025-01-01 to 2025-12-31\)/,
+                );
+            }
+
+            const imported = await books.send(
+                transactionsRoutes,
+                'POST',
+                '/bulk-create',
+                [transaction('2026-06-01T00:00:00.000Z'), transaction(date)],
+            );
+            assert.equal(
+                imported.status,
+                locked ? 400 : 200,
+                `imported, ${date}`,
+            );
+            if (locked) {
+                assert.match(
+                    (await imported.json()).error,
+                    /closed accounting period \(2025-01-01 to 2025-12-31\)/,
+                );
+            }
+        }
+
+        // Rows already there: t0 was imported, t1 entered during the day.
+        for (const [row, locked] of [
+            ['t0', true],
+            ['t1', true],
+            ['t2', false],
+        ]) {
+            const removed = await books.send(
+                transactionsRoutes,
+                'POST',
+                '/bulk-delete',
+                { ids: [books.id(row)] },
+            );
+            assert.equal(removed.status, locked ? 400 : 200, `delete ${row}`);
+        }
+        const change = await readData(
+            await books.send(
+                transactionsRoutes,
+                'POST',
+                '/bulk-update/preview',
+                {
+                    ids: [books.id('t0'), books.id('t1')],
+                    change: { type: 'status', status: 'pending' },
+                },
+            ),
+        );
+        assert.deepEqual(
+            change.skipped.map(({ reason, count }) => [reason, count]),
+            [['closed-period', 2]],
+        );
+    });
+
+    test(`stored as ${storedAs}: the import review flags the same days`, async () => {
+        const books = await setUpBooks(`review-${storedAs}`, {
+            period,
+            status: 'closed',
+        });
+        const check = async (days) =>
+            (
+                await readData(
+                    await books.send(importRoutes, 'POST', '/check', {
+                        rows: days.map((date) => ({
+                            key: date,
+                            date,
+                            amount: 1000,
+                            payee: null,
+                            payeeIban: null,
+                        })),
+                    }),
+                )
+            ).map(({ key, inClosedPeriod }) => [key, inClosedPeriod]);
+
+        assert.deepEqual(
+            await check([
+                '2024-12-31',
+                '2025-01-01',
+                '2025-12-31',
+                '2026-01-01',
+            ]),
+            [
+                ['2024-12-31', false],
+                ['2025-01-01', true],
+                ['2025-12-31', true],
+                ['2026-01-01', false],
+            ],
+        );
+        // The last day on its own.
+        assert.deepEqual(await check(['2025-12-31']), [['2025-12-31', true]]);
+    });
+
+    test(`stored as ${storedAs}: neighbouring periods don’t overlap, a shared day does`, async () => {
+        const books = await setUpBooks(`overlap-${storedAs}`, { period });
+        const refused = async (startDate, endDate) => {
+            const response = await books.createPeriod(startDate, endDate);
+            assert.equal(response.status, 400, `${startDate} to ${endDate}`);
+            assert.equal(
+                (await response.json()).error,
+                'This period overlaps with an existing accounting period.',
+            );
+        };
+        await refused('2025-12-31', '2026-12-31');
+        await refused('2024-01-01', '2025-01-01');
+        await refused('2025-03-01', '2025-03-31');
+        await refused('2024-01-01', '2026-12-31');
+
+        // The day after, as the wizard sends it now, and the day before, as
+        // a tab from before this change does.
+        const after = await readData(
+            await books.createPeriod('2026-01-01', '2026-12-31'),
+        );
+        assert.equal(after.startDate, '2026-01-01T00:00:00.000Z');
+        assert.equal(after.endDate, '2026-12-31T00:00:00.000Z');
+        const before = await readData(
+            await books.createPeriod(
+                '2023-12-31T23:00:00.000Z',
+                '2024-12-30T23:00:00.000Z',
+            ),
+        );
+        assert.equal(before.startDate, '2024-01-01T00:00:00.000Z');
+        assert.equal(before.endDate, '2024-12-31T00:00:00.000Z');
+
+        // Rows already stored stay as they are.
+        const [stored] = (
+            await pg.query(
+                'select start_date, end_date from accounting_periods where id = $1',
+                [books.id('2025')],
+            )
+        ).rows;
+        assert.deepEqual(
+            [stored.start_date, stored.end_date].map((date) =>
+                new Date(
+                    date.getTime() - date.getTimezoneOffset() * 60000,
+                ).toISOString(),
+            ),
+            period,
+        );
+    });
+
+    test(`stored as ${storedAs}: closing entries are dated and described by day`, async () => {
+        const books = await setUpBooks(`dated-${storedAs}`, {
+            period,
+            transactions: [sale(1000)],
+        });
+        const created = await readData(
+            await books.close({ closingDate: period[1] }),
+        );
+        for (const entry of created) {
+            assert.equal(entry.date, '2025-12-31T00:00:00.000Z');
+            assert.match(entry.notes, /period 2025-01-01 to 2025-12-31$/);
+        }
+        assert.equal((await books.close()).status, 409);
+    });
+
+    test(`stored as ${storedAs}: last year’s closing doesn’t block this year’s`, async () => {
+        const user = `neighbour-${storedAs}`;
+        const books = await setUpBooks(user, {
+            period,
+            transactions: [
+                sale(1000000),
+                // 2024 was closed on its last day.
+                {
+                    amount: 500000,
+                    debit: 'sales',
+                    credit: 'pl',
+                    date: '2024-12-31T13:00:00.000Z',
+                    closingPeriodId: `${user}-2024`,
+                },
+            ],
+        });
+        await pg.query(
+            "insert into accounting_periods(id, user_id, start_date, end_date, status) values ($1, $2, '2024-01-01', '2024-12-31', 'closed')",
+            [`${user}-2024`, user],
+        );
+        assert.equal(
+            (await readData(await books.preview())).netResult,
+            1000000,
+        );
+
+        // 2024 itself has its entries, whichever way its dates are sent.
+        for (const [startDate, endDate] of [
+            ['2024-01-01', '2024-12-31'],
+            ['2023-12-31T23:00:00.000Z', '2024-12-30T23:00:00.000Z'],
+        ]) {
+            assert.equal(
+                (await books.preview({ startDate, endDate })).status,
+                409,
+            );
+        }
+    });
+}
+
+test('entries left by a deleted period count on the whole last day', async () => {
+    const books = await setUpBooks('orphaned-late', {
+        transactions: [
+            sale(1000000),
+            {
+                amount: 1000000,
+                debit: 'sales',
+                credit: 'pl',
+                date: '2025-12-31T13:00:00.000Z',
+                closingPeriodId: 'another-deleted-period',
+            },
+        ],
+    });
+    assert.equal((await books.preview()).status, 409);
 });
 
 test('a period with nothing to close creates nothing', async () => {
