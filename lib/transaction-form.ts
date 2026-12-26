@@ -8,6 +8,7 @@
  * ("12.50"); the API takes integer miliunits (12500).
  */
 
+import { fromPickedDate, isSameTransactionDay } from './transaction-date.ts';
 import type { TransactionStatus } from './transaction-status.ts';
 import {
     convertAmountFromMiliunits,
@@ -16,6 +17,7 @@ import {
 
 /** The single-entry fields the form submits, as the form holds them. */
 export type TransactionFormEntry = {
+    /** The picked day, in the browser's time zone. */
     date: Date;
     payeeCustomerId?: string | null;
     creditAccountId?: string | null;
@@ -82,7 +84,7 @@ export function isNonZeroFormAmount(value: string | null | undefined) {
 /** Form values → the unified create input (`useCreateUnifiedTransaction`). */
 export function toCreateTransactionInput(values: TransactionFormEntry) {
     return {
-        date: values.date,
+        date: fromPickedDate(values.date),
         payeeCustomerId: values.payeeCustomerId || undefined,
         notes: values.notes || undefined,
         tagIds: values.tagIds?.length ? values.tagIds : undefined,
@@ -138,6 +140,8 @@ export function shouldAutoPromoteDraftToPending({
 
 type EditContext = {
     currentStatus: TransactionStatus;
+    /** The date as saved, to tell whether another day was picked. */
+    storedDate?: Date | string | null;
     /** The imported payee text; dropped once a customer is picked. */
     existingPayee?: string | null;
     autoDraftToPending: boolean;
@@ -149,6 +153,7 @@ export function toEditTransactionInput(
     values: TransactionFormEntry,
     {
         currentStatus,
+        storedDate,
         existingPayee,
         autoDraftToPending,
         doubleEntryMode,
@@ -167,7 +172,12 @@ export function toEditTransactionInput(
     });
 
     return {
-        date: values.date,
+        // Left out when the day is unchanged, so saving something else keeps
+        // a payment's time of day, and locked ones don't count it as an edit.
+        date:
+            storedDate && isSameTransactionDay(values.date, storedDate)
+                ? undefined
+                : fromPickedDate(values.date),
         // Left out (not cleared) when empty, as before.
         creditAccountId: values.creditAccountId || undefined,
         debitAccountId: values.debitAccountId || undefined,

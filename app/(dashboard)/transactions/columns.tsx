@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { Amount } from '@/components/amount';
 import { CustomerLink } from '@/features/customers/components/customer-link';
 import type { TransactionRow } from '@/features/transactions/api/use-get-transaction-page';
+import { toDisplayDate } from '@/lib/transaction-date';
 import type { SplitMeta } from '@/lib/transaction-list';
 import { AccountColumn } from './account-column';
 import { Actions } from './actions';
@@ -132,7 +133,7 @@ export const columns: ColumnDef<ResponseType>[] = [
         header: 'Date',
         cell: ({ row }) => {
             const date = row.getValue('date') as Date;
-            return <span>{format(date, 'dd.MM.yyyy')}</span>;
+            return <span>{format(toDisplayDate(date), 'dd.MM.yyyy')}</span>;
         },
     },
     {

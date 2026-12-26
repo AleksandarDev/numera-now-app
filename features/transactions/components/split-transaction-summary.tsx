@@ -2,6 +2,7 @@ import { Amount } from '@/components/amount';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { toDisplayDate } from '@/lib/transaction-date';
 import { toTransactionStatus } from '@/lib/transaction-status';
 
 export type SplitTransactionSummaryItem = {
@@ -36,7 +37,7 @@ const formatDate = (date?: string | Date | null) => {
         return '-';
     }
 
-    return new Date(date).toLocaleDateString();
+    return toDisplayDate(date).toLocaleDateString();
 };
 
 const getCustomerLabel = (transaction: SplitTransactionSummaryItem) =>
