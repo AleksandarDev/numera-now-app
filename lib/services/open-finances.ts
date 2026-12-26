@@ -84,6 +84,9 @@ async function calculateOpenFinancesValues(
                     eq(transactions.splitType, 'child'),
                 ),
                 ne(transactions.status, 'draft'), // Exclude draft transactions
+                // Year-closing entries move the result to equity; only the
+                // balance below includes them
+                isNull(transactions.closingPeriodId),
                 isNull(transactions.deletedAt),
             ),
         );

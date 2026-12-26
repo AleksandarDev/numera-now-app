@@ -22,6 +22,8 @@ import {
  * - `documents`: required documents missing (drafts are exempt);
  * - `draft`: still a draft;
  * - `other`: any other warning or error the row shows.
+ *
+ * Year-closing entries are written by the app, so only `draft` applies.
  */
 export const ATTENTION_REASONS = [
     'customer',
@@ -127,8 +129,13 @@ export function getAttentionReasons(
         else reasons.add('other');
     }
     if (typeof row.hasAllRequiredDocuments === 'boolean') {
-        // Drafts are exempt, as in the row's own warning.
-        if (row.status !== 'draft' && !row.hasAllRequiredDocuments) {
+        // Drafts and year-closing entries are exempt, as in the row's own
+        // warning.
+        if (
+            row.status !== 'draft' &&
+            !row.closingPeriodId &&
+            !row.hasAllRequiredDocuments
+        ) {
             reasons.add('documents');
         } else {
             reasons.delete('documents');

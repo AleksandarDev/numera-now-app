@@ -480,6 +480,7 @@ export const getCustomerSummary = async (
             debitAccountId: transactions.debitAccountId,
             creditAccountClass: creditAccounts.accountClass,
             debitAccountClass: debitAccounts.accountClass,
+            closingPeriodId: transactions.closingPeriodId,
         })
         .from(transactions)
         .leftJoin(accounts, eq(transactions.accountId, accounts.id))
@@ -998,6 +999,7 @@ export const listTransactions = async (
             statusChangedBy: transactions.statusChangedBy,
             splitGroupId: transactions.splitGroupId,
             splitType: transactions.splitType,
+            closingPeriodId: transactions.closingPeriodId,
             stripePaymentId: transactions.stripePaymentId,
             deletedAt: transactions.deletedAt,
             deletedBy: transactions.deletedBy,

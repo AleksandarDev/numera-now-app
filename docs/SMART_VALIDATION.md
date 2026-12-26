@@ -111,14 +111,14 @@ Credit: Expense Account (Utilities)  →  Amount: $75  →  Debit: Asset Account
 
 This would be flagged as an error unless:
 - The transaction is marked as "draft" (allowing entry to be completed later)
-- It's a closing entry or adjustment (can be indicated by specific tags)
+- It's a closing entry written by closing a year (it has a `closingPeriodId`), which isn't checked at all
 
 ## Edge Cases Handled
 
 The validation system is designed to minimize false positives:
 
 1. **Draft Transactions**: Validation is more lenient for draft transactions
-2. **Closing Entries**: System can be configured to detect closing entries (currently via tags/notes)
+2. **Closing Entries**: The entries that closing a year writes (`closingPeriodId`) aren't checked, so they never need attention unless they're drafts
 3. **Corrections and Reversals**: Unusual operations are allowed with warnings
 4. **Missing Account Classes**: No validation errors if account class is not set (graceful degradation)
 
@@ -126,12 +126,11 @@ The validation system is designed to minimize false positives:
 
 Potential improvements to consider:
 
-1. **Smart Detection of Closing Entries**: Automatically detect year-end closing entries
-2. **Form-Level Validation**: Show warnings in real-time as users fill out transaction forms
-3. **Override Capability**: Allow users to explicitly mark unusual entries as reviewed/correct
-4. **Transaction Templates**: Suggest common transaction patterns based on account selections
-5. **Batch Validation**: Check consistency across multiple transactions
-6. **Configurable Rules**: Allow users to customize validation severity per account
+1. **Form-Level Validation**: Show warnings in real-time as users fill out transaction forms
+2. **Override Capability**: Allow users to explicitly mark unusual entries as reviewed/correct
+3. **Transaction Templates**: Suggest common transaction patterns based on account selections
+4. **Batch Validation**: Check consistency across multiple transactions
+5. **Configurable Rules**: Allow users to customize validation severity per account
 
 ## Testing Recommendations
 
